@@ -1,0 +1,1391 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Crystal Glass Nature Sanctuary — Extreme Optical Transparency</title>
+  <!-- Latest Tailwind CSS v4 Play CDN — Zero custom CSS, zero <style> tags, zero inline styles -->
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+</head>
+<body class="relative min-h-screen overflow-x-hidden bg-slate-950 font-sans text-white antialiased selection:bg-white/25 selection:text-white">
+
+  <!-- Hidden Tailwind v4 Utility Pre-Compiler Cache for Instant Zero-Flicker Preset Switching -->
+  <div
+    aria-hidden="true"
+    class="hidden bg-transparent bg-white/[0.02] bg-white/[0.05] bg-white/[0.12] bg-white/[0.08] bg-white/[0.14] backdrop-blur-none backdrop-blur-[2px] backdrop-blur-[6px] backdrop-blur-[14px] bg-black/0 bg-black/15 bg-black/30"
+  ></div>
+
+  <!-- Full-Bleed Fixed Nature Photography Background (Zero inline styles) -->
+  <img
+    id="nature-bg"
+    src="https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=2400&q=85"
+    alt="Alpine Emerald Lake surrounded by granite peaks and pine forests"
+    onerror="this.onerror=null;this.src='https://placehold.co/1920x1080/064e3b/ffffff?text=Crystal+Glass+Nature+Sanctuary';"
+    class="fixed inset-0 -z-20 h-full w-full object-cover opacity-100 transition-opacity duration-500"
+  />
+
+  <!-- Separate Fixed Contrast Scrim Overlay (Controlled live by Transparency Lab: 0% / 15% / 30%) -->
+  <div
+    id="bg-scrim"
+    aria-hidden="true"
+    class="fixed inset-0 -z-10 bg-black/15 transition-colors duration-500"
+  ></div>
+
+  <!-- Ultra-Transparent Floating Toast Notification (Replaces alert()) -->
+  <div
+    id="crystal-toast"
+    role="status"
+    aria-live="polite"
+    class="glass-surface pointer-events-none fixed right-4 bottom-4 z-50 flex max-w-sm translate-y-4 items-center gap-2.5 rounded-2xl border border-white/25 border-t-white/45 border-l-white/30 bg-white/[0.02] px-4 py-3 text-xs font-medium text-white opacity-0 shadow-[0_8px_32px_rgba(0,0,0,0.2)] ring-1 ring-inset ring-white/10 backdrop-blur-[2px] transition-all duration-300"
+  >
+    <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-white/35 bg-white/[0.06] text-emerald-200 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+      <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+      </svg>
+    </span>
+    <span id="crystal-toast-msg" class="drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">Optical setting updated</span>
+  </div>
+
+  <!-- =====================================================================
+       STICKY ULTRA-TRANSPARENT NAVIGATION BAR + LIVE QUICK LAB BAR
+       ===================================================================== -->
+  <header class="sticky top-0 z-40 px-3 pt-3 sm:px-6 lg:px-8">
+    <nav
+      aria-label="Primary Navigation and Optical Controls"
+      class="glass-surface mx-auto max-w-7xl rounded-3xl border border-white/25 border-t-white/45 border-l-white/30 bg-white/[0.02] px-4 py-3 shadow-[0_8px_32px_rgba(0,0,0,0.2)] ring-1 ring-inset ring-white/10 backdrop-blur-[2px] transition-all duration-300 sm:px-6"
+    >
+      <!-- Top Row: Brand, Section Links, Nature Scene Switcher -->
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <!-- Brand Identity -->
+        <a
+          href="#overview"
+          class="group flex items-center gap-2.5 rounded-2xl pr-1 focus:outline-none focus:ring-2 focus:ring-white/50"
+        >
+          <span class="flex h-9 w-9 items-center justify-center rounded-2xl border border-white/30 border-t-white/55 bg-white/[0.03] text-white shadow-[0_4px_16px_rgba(0,0,0,0.2)] transition-transform duration-300 group-hover:scale-105">
+            <svg class="h-5 w-5 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 3l8 6-8 12L4 9l8-6z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 9h16M12 3v18" />
+            </svg>
+          </span>
+          <span class="leading-tight">
+            <span class="block text-sm font-bold tracking-wide text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] sm:text-base">
+              Crystal Glass
+            </span>
+            <span class="block text-[10px] font-semibold tracking-[0.2em] text-white/85 uppercase drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+              Nature Sanctuary
+            </span>
+          </span>
+        </a>
+
+        <!-- Jump Links -->
+        <div class="hidden items-center gap-1 md:flex">
+          <a href="#overview" class="rounded-xl px-3 py-1.5 text-xs font-semibold tracking-wide text-white/90 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-colors hover:bg-white/[0.08] hover:text-white">Overview</a>
+          <a href="#cards" class="rounded-xl px-3 py-1.5 text-xs font-semibold tracking-wide text-white/90 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-colors hover:bg-white/[0.08] hover:text-white">Cards</a>
+          <a href="#table" class="rounded-xl px-3 py-1.5 text-xs font-semibold tracking-wide text-white/90 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-colors hover:bg-white/[0.08] hover:text-white">Table</a>
+          <a href="#journal" class="rounded-xl px-3 py-1.5 text-xs font-semibold tracking-wide text-white/90 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-colors hover:bg-white/[0.08] hover:text-white">Journal</a>
+        </div>
+
+        <!-- 4 Nature Scene Switcher Pills -->
+        <div
+          role="group"
+          aria-label="Nature Photography Scene Switcher"
+          class="flex flex-wrap items-center gap-1 rounded-2xl border border-white/25 bg-transparent p-1"
+        >
+          <button
+            type="button"
+            data-scene="lake"
+            class="scene-btn cursor-pointer rounded-xl border border-white/45 bg-white/[0.12] px-2.5 py-1.5 text-[11px] font-semibold text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all hover:bg-white/[0.14]"
+          >
+            Alpine Lake
+          </button>
+          <button
+            type="button"
+            data-scene="valley"
+            class="scene-btn cursor-pointer rounded-xl border border-transparent bg-transparent px-2.5 py-1.5 text-[11px] font-medium text-white/85 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all hover:border-white/25 hover:bg-white/[0.06] hover:text-white"
+          >
+            Misty Valley
+          </button>
+          <button
+            type="button"
+            data-scene="forest"
+            class="scene-btn cursor-pointer rounded-xl border border-transparent bg-transparent px-2.5 py-1.5 text-[11px] font-medium text-white/85 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all hover:border-white/25 hover:bg-white/[0.06] hover:text-white"
+          >
+            Emerald Forest
+          </button>
+          <button
+            type="button"
+            data-scene="cascade"
+            class="scene-btn cursor-pointer rounded-xl border border-transparent bg-transparent px-2.5 py-1.5 text-[11px] font-medium text-white/85 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all hover:border-white/25 hover:bg-white/[0.06] hover:text-white"
+          >
+            Glacial Cascade
+          </button>
+        </div>
+      </div>
+
+      <!-- Bottom Compact Sticky Bar: Instant Transparency Scratch Controls while Scrolling -->
+      <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-white/15 pt-2.5">
+        <div class="flex flex-wrap items-center gap-2 text-[11px]">
+          <span class="font-bold tracking-wider text-white/90 uppercase drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+            Lab:
+          </span>
+
+          <!-- Quick Fill Presets -->
+          <div role="group" aria-label="Sticky Fill Opacity" class="flex flex-wrap items-center gap-1">
+            <button type="button" data-fill="0" class="fill-btn cursor-pointer rounded-lg border border-white/20 bg-transparent px-2 py-1 font-medium text-white/85 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all hover:border-white/45 hover:bg-white/[0.06]">0%</button>
+            <button type="button" data-fill="2" class="fill-btn cursor-pointer rounded-lg border border-white/50 bg-white/[0.12] px-2 py-1 font-semibold text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all">2%</button>
+            <button type="button" data-fill="5" class="fill-btn cursor-pointer rounded-lg border border-white/20 bg-transparent px-2 py-1 font-medium text-white/85 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all hover:border-white/45 hover:bg-white/[0.06]">5%</button>
+            <button type="button" data-fill="12" class="fill-btn cursor-pointer rounded-lg border border-white/20 bg-transparent px-2 py-1 font-medium text-white/85 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all hover:border-white/45 hover:bg-white/[0.06]">12%</button>
+          </div>
+
+          <span aria-hidden="true" class="text-white/35">|</span>
+
+          <!-- Quick Blur Presets -->
+          <div role="group" aria-label="Sticky Optical Blur" class="flex flex-wrap items-center gap-1">
+            <button type="button" data-blur="0" class="blur-btn cursor-pointer rounded-lg border border-white/20 bg-transparent px-2 py-1 font-medium text-white/85 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all hover:border-white/45 hover:bg-white/[0.06]">0px</button>
+            <button type="button" data-blur="2" class="blur-btn cursor-pointer rounded-lg border border-white/50 bg-white/[0.12] px-2 py-1 font-semibold text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all">2px</button>
+            <button type="button" data-blur="6" class="blur-btn cursor-pointer rounded-lg border border-white/20 bg-transparent px-2 py-1 font-medium text-white/85 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all hover:border-white/45 hover:bg-white/[0.06]">6px</button>
+            <button type="button" data-blur="14" class="blur-btn cursor-pointer rounded-lg border border-white/20 bg-transparent px-2 py-1 font-medium text-white/85 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all hover:border-white/45 hover:bg-white/[0.06]">14px</button>
+          </div>
+
+          <span aria-hidden="true" class="hidden text-white/35 sm:inline">|</span>
+
+          <!-- Quick Scrim Presets -->
+          <div role="group" aria-label="Sticky Scrim Contrast" class="flex flex-wrap items-center gap-1">
+            <button type="button" data-scrim="0" class="scrim-btn cursor-pointer rounded-lg border border-white/20 bg-transparent px-2 py-1 font-medium text-white/85 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all hover:border-white/45 hover:bg-white/[0.06]">0% Raw</button>
+            <button type="button" data-scrim="15" class="scrim-btn cursor-pointer rounded-lg border border-white/50 bg-white/[0.12] px-2 py-1 font-semibold text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all">15%</button>
+            <button type="button" data-scrim="30" class="scrim-btn cursor-pointer rounded-lg border border-white/20 bg-transparent px-2 py-1 font-medium text-white/85 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all hover:border-white/45 hover:bg-white/[0.06]">30%</button>
+          </div>
+        </div>
+
+        <!-- Compact Live Class Badge -->
+        <div class="hidden items-center gap-2 lg:flex">
+          <code
+            data-live-readout
+            class="rounded-full border border-white/30 bg-transparent px-3 py-1 font-mono text-[11px] font-medium text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]"
+          >
+            bg-white/[0.02] · backdrop-blur-[2px] · bg-black/15
+          </code>
+        </div>
+      </div>
+    </nav>
+  </header>
+
+  <!-- =====================================================================
+       MAIN CONTENT FLOW
+       ===================================================================== -->
+  <main class="mx-auto max-w-7xl space-y-12 px-4 pt-8 pb-20 sm:px-6 sm:pt-10 lg:space-y-16 lg:px-8">
+
+    <!-- ===================================================================
+         HERO SECTION + FULL OPTICAL TRANSPARENCY LAB
+         =================================================================== -->
+    <section
+      id="overview"
+      aria-labelledby="hero-title"
+      class="glass-surface relative rounded-3xl border border-white/25 border-t-white/45 border-l-white/30 bg-white/[0.02] p-6 shadow-[0_8px_32px_rgba(0,0,0,0.2)] ring-1 ring-inset ring-white/10 backdrop-blur-[2px] transition-all duration-300 sm:p-10 lg:p-12"
+    >
+      <div class="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start">
+        <!-- Hero Left Display Copy -->
+        <div class="space-y-5 lg:col-span-7">
+          <div class="inline-flex items-center gap-2 rounded-full border border-white/30 border-t-white/50 bg-transparent px-3.5 py-1.5 text-xs font-semibold tracking-wider text-white uppercase drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+            <span class="h-2 w-2 rounded-full bg-emerald-300 shadow-[0_0_8px_rgba(110,231,183,0.9)]"></span>
+            <span id="active-scene-label">Alpine Emerald Lake</span> · 2% Ghost Glass Default
+          </div>
+
+          <h1
+            id="hero-title"
+            class="text-4xl font-extrabold tracking-tight text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)] sm:text-5xl lg:text-6xl lg:leading-[1.06]"
+          >
+            Pure Crystal Optics Over Untouched Wilderness.
+          </h1>
+
+          <p class="max-w-2xl text-base leading-relaxed text-white/95 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] sm:text-lg">
+            Pushed to the razor edge of visibility. Every panel, card, table, and editorial column floats on near-zero fill opacity with hairline specular light edges—so the alpine photography breathes uninterrupted right through the glass.
+          </p>
+
+          <!-- Action Buttons -->
+          <div class="flex flex-wrap items-center gap-3 pt-1">
+            <button
+              id="btn-pure-zero"
+              type="button"
+              class="cursor-pointer rounded-2xl border border-white/45 border-t-white/70 bg-white/[0.04] px-5 py-3 text-sm font-semibold text-white shadow-[0_8px_24px_rgba(0,0,0,0.25)] drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all duration-200 hover:-translate-y-0.5 hover:border-white/70 hover:bg-white/[0.1] focus:outline-none focus:ring-2 focus:ring-white/60"
+            >
+              Scratch to Absolute 0% Crystal
+            </button>
+            <button
+              id="btn-reset-ghost"
+              type="button"
+              class="cursor-pointer rounded-2xl border border-white/25 bg-transparent px-5 py-3 text-sm font-semibold text-white/95 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all duration-200 hover:-translate-y-0.5 hover:border-white/50 hover:bg-white/[0.06] focus:outline-none focus:ring-2 focus:ring-white/50"
+            >
+              Reset 2% Ghost Default
+            </button>
+          </div>
+        </div>
+
+        <!-- Hero Right: Dedicated Optical Transparency Lab Panel -->
+        <div class="lg:col-span-5">
+          <div
+            class="glass-surface rounded-3xl border border-white/25 border-t-white/45 border-l-white/30 bg-white/[0.02] p-5 shadow-[0_8px_32px_rgba(0,0,0,0.2)] ring-1 ring-inset ring-white/10 backdrop-blur-[2px] transition-all duration-300 sm:p-6"
+          >
+            <div class="flex items-center justify-between gap-2 border-b border-white/20 pb-3">
+              <div>
+                <p class="text-[11px] font-bold tracking-[0.2em] text-white/85 uppercase drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+                  Optical Transparency Lab
+                </p>
+                <p class="text-xs text-white/80 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+                  Tune every surface in real time
+                </p>
+              </div>
+              <button
+                id="btn-copy-classes"
+                type="button"
+                class="cursor-pointer rounded-xl border border-white/30 bg-transparent px-3 py-1.5 text-[11px] font-semibold text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all hover:border-white/60 hover:bg-white/[0.08]"
+              >
+                Copy Classes
+              </button>
+            </div>
+
+            <!-- Live Readout Pill -->
+            <div class="mt-4 rounded-2xl border border-white/25 bg-transparent px-3.5 py-2.5">
+              <span class="block text-[10px] font-bold tracking-widest text-white/75 uppercase drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+                Active Tailwind Classes
+              </span>
+              <code
+                data-live-readout
+                class="mt-1 block break-words font-mono text-xs font-semibold text-emerald-200 drop-shadow-[0_1px_6px_rgba(0,0,0,0.9)]"
+              >
+                bg-white/[0.02] · backdrop-blur-[2px] · bg-black/15
+              </code>
+            </div>
+
+            <!-- Control Group A: Fill Opacity -->
+            <div class="mt-4 space-y-2">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-semibold text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">Fill Opacity</span>
+                <span id="label-fill" class="font-mono text-[11px] text-white/85 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">2% Ghost</span>
+              </div>
+              <div role="group" aria-label="Hero Fill Opacity Presets" class="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                <button type="button" data-fill="0" class="fill-btn cursor-pointer rounded-xl border border-white/25 bg-transparent px-2.5 py-2 text-[11px] font-medium text-white/90 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all hover:border-white/55 hover:bg-white/[0.06]">0% Pure Crystal</button>
+                <button type="button" data-fill="2" class="fill-btn cursor-pointer rounded-xl border border-white/55 bg-white/[0.12] px-2.5 py-2 text-[11px] font-semibold text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all">2% Ghost</button>
+                <button type="button" data-fill="5" class="fill-btn cursor-pointer rounded-xl border border-white/25 bg-transparent px-2.5 py-2 text-[11px] font-medium text-white/90 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all hover:border-white/55 hover:bg-white/[0.06]">5% Dew</button>
+                <button type="button" data-fill="12" class="fill-btn cursor-pointer rounded-xl border border-white/25 bg-transparent px-2.5 py-2 text-[11px] font-medium text-white/90 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all hover:border-white/55 hover:bg-white/[0.06]">12% Mist</button>
+              </div>
+            </div>
+
+            <!-- Control Group B: Optical Blur -->
+            <div class="mt-4 space-y-2">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-semibold text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">Optical Blur</span>
+                <span id="label-blur" class="font-mono text-[11px] text-white/85 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">2px Whisper</span>
+              </div>
+              <div role="group" aria-label="Hero Optical Blur Presets" class="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                <button type="button" data-blur="0" class="blur-btn cursor-pointer rounded-xl border border-white/25 bg-transparent px-2.5 py-2 text-[11px] font-medium text-white/90 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all hover:border-white/55 hover:bg-white/[0.06]">0px Clear</button>
+                <button type="button" data-blur="2" class="blur-btn cursor-pointer rounded-xl border border-white/55 bg-white/[0.12] px-2.5 py-2 text-[11px] font-semibold text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all">2px Whisper</button>
+                <button type="button" data-blur="6" class="blur-btn cursor-pointer rounded-xl border border-white/25 bg-transparent px-2.5 py-2 text-[11px] font-medium text-white/90 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all hover:border-white/55 hover:bg-white/[0.06]">6px Thin</button>
+                <button type="button" data-blur="14" class="blur-btn cursor-pointer rounded-xl border border-white/25 bg-transparent px-2.5 py-2 text-[11px] font-medium text-white/90 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all hover:border-white/55 hover:bg-white/[0.06]">14px Frost</button>
+              </div>
+            </div>
+
+            <!-- Control Group C: Background Scrim Contrast -->
+            <div class="mt-4 space-y-2">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-semibold text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">Background Scrim</span>
+                <span id="label-scrim" class="font-mono text-[11px] text-white/85 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">15% Light</span>
+              </div>
+              <div role="group" aria-label="Hero Scrim Presets" class="grid grid-cols-3 gap-1.5">
+                <button type="button" data-scrim="0" class="scrim-btn cursor-pointer rounded-xl border border-white/25 bg-transparent px-2.5 py-2 text-[11px] font-medium text-white/90 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all hover:border-white/55 hover:bg-white/[0.06]">0% Raw</button>
+                <button type="button" data-scrim="15" class="scrim-btn cursor-pointer rounded-xl border border-white/55 bg-white/[0.12] px-2.5 py-2 text-[11px] font-semibold text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all">15% Light</button>
+                <button type="button" data-scrim="30" class="scrim-btn cursor-pointer rounded-xl border border-white/25 bg-transparent px-2.5 py-2 text-[11px] font-medium text-white/90 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all hover:border-white/55 hover:bg-white/[0.06]">30% Deep</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         SECTION 1: KPI METRIC CARDS (4-COLUMN ULTRA-CLEAR GRID)
+         =================================================================== -->
+    <section id="cards" aria-labelledby="kpi-heading" class="space-y-6">
+      <div class="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p class="text-xs font-bold tracking-[0.2em] text-white/85 uppercase drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+            Live Atmospheric Telemetry
+          </p>
+          <h2 id="kpi-heading" class="mt-1 text-2xl font-bold tracking-tight text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)] sm:text-3xl">
+            Sanctuary Optical Metrics
+          </h2>
+        </div>
+        <span class="glass-surface rounded-full border border-white/25 border-t-white/45 border-l-white/30 bg-white/[0.02] px-3.5 py-1.5 text-xs font-semibold text-white shadow-[0_8px_32px_rgba(0,0,0,0.2)] ring-1 ring-inset ring-white/10 backdrop-blur-[2px] drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+          Sensor Array · North Alpine Crest
+        </span>
+      </div>
+
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <!-- KPI 1: Elevation -->
+        <article class="glass-surface group rounded-3xl border border-white/25 border-t-white/45 border-l-white/30 bg-white/[0.02] p-5 shadow-[0_8px_32px_rgba(0,0,0,0.2)] ring-1 ring-inset ring-white/10 backdrop-blur-[2px] transition-all duration-300 hover:-translate-y-1 hover:border-white/55 hover:bg-white/[0.06]">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold tracking-wider text-white/85 uppercase drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">Elevation</span>
+            <span class="flex h-9 w-9 items-center justify-center rounded-2xl border border-white/30 bg-transparent text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+              <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 19l6.5-11 4.5 7 3-4.5L21 19H3z" />
+              </svg>
+            </span>
+          </div>
+          <p class="mt-4 text-3xl font-extrabold tracking-tight text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)]">
+            2,940 <span class="text-base font-semibold text-white/80">m</span>
+          </p>
+          <p class="mt-2 text-xs font-medium text-white/85 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+            Sub-alpine granite observatory rim
+          </p>
+        </article>
+
+        <!-- KPI 2: Canopy Transparency -->
+        <article class="glass-surface group rounded-3xl border border-white/25 border-t-white/45 border-l-white/30 bg-white/[0.02] p-5 shadow-[0_8px_32px_rgba(0,0,0,0.2)] ring-1 ring-inset ring-white/10 backdrop-blur-[2px] transition-all duration-300 hover:-translate-y-1 hover:border-white/55 hover:bg-white/[0.06]">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold tracking-wider text-white/85 uppercase drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">Canopy Transparency</span>
+            <span class="flex h-9 w-9 items-center justify-center rounded-2xl border border-white/30 bg-transparent text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+              <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2m0 14v2m9-9h-2M5 12H3m15.364 6.364l-1.414-1.414M7.05 7.05L5.636 5.636m12.728 0l-1.414 1.414M7.05 16.95l-1.414 1.414M12 8a4 4 0 100 8 4 4 0 000-8z" />
+              </svg>
+            </span>
+          </div>
+          <p class="mt-4 text-3xl font-extrabold tracking-tight text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)]">
+            98.2 <span class="text-base font-semibold text-white/80">%</span>
+          </p>
+          <p class="mt-2 text-xs font-medium text-white/85 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+            Direct light refraction through crown
+          </p>
+        </article>
+
+        <!-- KPI 3: Watershed Clarity -->
+        <article class="glass-surface group rounded-3xl border border-white/25 border-t-white/45 border-l-white/30 bg-white/[0.02] p-5 shadow-[0_8px_32px_rgba(0,0,0,0.2)] ring-1 ring-inset ring-white/10 backdrop-blur-[2px] transition-all duration-300 hover:-translate-y-1 hover:border-white/55 hover:bg-white/[0.06]">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold tracking-wider text-white/85 uppercase drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">Watershed Clarity</span>
+            <span class="flex h-9 w-9 items-center justify-center rounded-2xl border border-white/30 bg-transparent text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+              <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 3.25C8.5 8.2 6 11.4 6 14.5a6 6 0 1012 0c0-3.1-2.5-6.3-6-11.25z" />
+              </svg>
+            </span>
+          </div>
+          <p class="mt-4 text-3xl font-extrabold tracking-tight text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)]">
+            26.4 <span class="text-base font-semibold text-white/80">m</span>
+          </p>
+          <p class="mt-2 text-xs font-medium text-white/85 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+            Glacial tarn Secchi optical depth
+          </p>
+        </article>
+
+        <!-- KPI 4: Alpine Wind -->
+        <article class="glass-surface group rounded-3xl border border-white/25 border-t-white/45 border-l-white/30 bg-white/[0.02] p-5 shadow-[0_8px_32px_rgba(0,0,0,0.2)] ring-1 ring-inset ring-white/10 backdrop-blur-[2px] transition-all duration-300 hover:-translate-y-1 hover:border-white/55 hover:bg-white/[0.06]">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold tracking-wider text-white/85 uppercase drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">Alpine Wind</span>
+            <span class="flex h-9 w-9 items-center justify-center rounded-2xl border border-white/30 bg-transparent text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+              <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9.59 4.59A2 2 0 1111 8H2m10.59 11.41A2 2 0 1014 16H2m15.73-8.27A2.5 2.5 0 1119.5 12H2" />
+              </svg>
+            </span>
+          </div>
+          <p class="mt-4 text-3xl font-extrabold tracking-tight text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)]">
+            9.6 <span class="text-base font-semibold text-white/80">km/h</span>
+          </p>
+          <p class="mt-2 text-xs font-medium text-white/85 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+            NNW crisp laminar valley flow
+          </p>
+        </article>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         SECTION 2: EXPANDABLE SANCTUARY ZONE CARDS (3-COLUMN GRID)
+         =================================================================== -->
+    <section aria-labelledby="zones-heading" class="space-y-6">
+      <div>
+        <p class="text-xs font-bold tracking-[0.2em] text-white/85 uppercase drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+          Biosphere Sectors
+        </p>
+        <h2 id="zones-heading" class="mt-1 text-2xl font-bold tracking-tight text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)] sm:text-3xl">
+          Sanctuary Zone Telemetry
+        </h2>
+      </div>
+
+      <div class="grid grid-cols-1 gap-6 md:grid-cols-3">
+        <!-- Zone Card 1: Alpine Basin -->
+        <article
+          data-zone-card="basin"
+          class="glass-surface flex flex-col justify-between rounded-3xl border border-white/25 border-t-white/45 border-l-white/30 bg-white/[0.02] p-6 shadow-[0_8px_32px_rgba(0,0,0,0.2)] ring-1 ring-inset ring-white/10 backdrop-blur-[2px] transition-all duration-300 hover:-translate-y-1 hover:border-white/55 hover:bg-white/[0.06]"
+        >
+          <div>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap gap-1.5">
+                <span class="rounded-full border border-white/30 bg-transparent px-2.5 py-1 text-[11px] font-semibold text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">Glacial Tarn</span>
+                <span class="rounded-full border border-white/25 bg-transparent px-2.5 py-1 text-[11px] font-medium text-white/90 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">2,180 m</span>
+              </div>
+              <svg class="h-5 w-5 text-white/90 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 15a4 4 0 004 4h10a4 4 0 004-4M12 3v12m0 0l-3-3m3 3l3-3" />
+              </svg>
+            </div>
+
+            <h3 class="mt-5 text-xl font-bold text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)]">
+              Alpine Basin
+            </h3>
+            <p class="mt-2.5 text-sm leading-relaxed text-white/90 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+              Mirror-clear meltwater bowls sculpted by retreating ice sheets. Suspended rock flour settles cleanly along quartz beds, preserving extraordinary underwater visibility.
+            </p>
+
+            <!-- Click-to-Expand Field Telemetry Drawer -->
+            <div
+              id="drawer-basin"
+              class="mt-4 hidden space-y-2 rounded-2xl border border-white/25 bg-transparent p-4 text-xs"
+            >
+              <div class="flex justify-between border-b border-white/15 pb-1.5">
+                <span class="text-white/80 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">Water Temperature</span>
+                <span class="font-mono font-semibold text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">4.6 °C</span>
+              </div>
+              <div class="flex justify-between border-b border-white/15 pb-1.5">
+                <span class="text-white/80 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">Dissolved Oxygen</span>
+                <span class="font-mono font-semibold text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">11.8 mg/L</span>
+              </div>
+              <div class="flex justify-between">
+                <span class="text-white/80 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">Turbidity Index</span>
+                <span class="font-mono font-semibold text-emerald-200 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">0.14 NTU</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="mt-6 border-t border-white/15 pt-4">
+            <button
+              type="button"
+              data-zone-toggle="basin"
+              aria-expanded="false"
+              class="flex w-full cursor-pointer items-center justify-between rounded-2xl border border-white/30 bg-transparent px-4 py-2.5 text-xs font-semibold text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all hover:border-white/60 hover:bg-white/[0.08]"
+            >
+              <span data-toggle-label>Inspect Field Telemetry</span>
+              <svg data-toggle-icon class="h-4 w-4 transition-transform duration-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+              </svg>
+            </button>
+          </div>
+        </article>
+
+        <!-- Zone Card 2: Old-Growth Canopy -->
+        <article
+          data-zone-card="canopy"
+          class="glass-surface flex flex-col justify-between rounded-3xl border border-white/25 border-t-white/45 border-l-white/30 bg-white/[0.02] p-6 shadow-[0_8px_32px_rgba(0,0,0,0.2)] ring-1 ring-inset ring-white/10 backdrop-blur-[2px] transition-all duration-300 hover:-translate-y-1 hover:border-white/55 hover:bg-white/[0.06]"
+        >
+          <div>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap gap-1.5">
+                <span class="rounded-full border border-white/30 bg-transparent px-2.5 py-1 text-[11px] font-semibold text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">Ancient Conifers</span>
+                <span class="rounded-full border border-white/25 bg-transparent px-2.5 py-1 text-[11px] font-medium text-white/90 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">1,420 m</span>
+              </div>
+              <svg class="h-5 w-5 text-white/90 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 2L5 12h4l-3 7h12l-3-7h4L12 2zm0 17v3" />
+              </svg>
+            </div>
+
+            <h3 class="mt-5 text-xl font-bold text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)]">
+              Old-Growth Canopy
+            </h3>
+            <p class="mt-2.5 text-sm leading-relaxed text-white/90 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+              Six-hundred-year-old hemlock and Douglas fir stands filtering sunlight into slender emerald columns across damp moss corridors and undisturbed fungal networks.
+            </p>
+
+            <!-- Click-to-Expand Field Telemetry Drawer -->
+            <div
+              id="drawer-canopy"
+              class="mt-4 hidden space-y-2 rounded-2xl border border-white/25 bg-transparent p-4 text-xs"
+            >
+              <div class="flex justify-between border-b border-white/15 pb-1.5">
+                <span class="text-white/80 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">Mean Crown Age</span>
+                <span class="font-mono font-semibold text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">580 Years</span>
+              </div>
+              <div class="flex justify-between border-b border-white/15 pb-1.5">
+                <span class="text-white/80 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">Carbon Density</span>
+                <span class="font-mono font-semibold text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">425 tCO₂e/ha</span>
+              </div>
+              <div class="flex justify-between">
+                <span class="text-white/80 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">Ambient Quietude</span>
+                <span class="font-mono font-semibold text-emerald-200 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">21 dBA</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="mt-6 border-t border-white/15 pt-4">
+            <button
+              type="button"
+              data-zone-toggle="canopy"
+              aria-expanded="false"
+              class="flex w-full cursor-pointer items-center justify-between rounded-2xl border border-white/30 bg-transparent px-4 py-2.5 text-xs font-semibold text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all hover:border-white/60 hover:bg-white/[0.08]"
+            >
+              <span data-toggle-label>Inspect Field Telemetry</span>
+              <svg data-toggle-icon class="h-4 w-4 transition-transform duration-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+              </svg>
+            </button>
+          </div>
+        </article>
+
+        <!-- Zone Card 3: Subalpine Ridge -->
+        <article
+          data-zone-card="ridge"
+          class="glass-surface flex flex-col justify-between rounded-3xl border border-white/25 border-t-white/45 border-l-white/30 bg-white/[0.02] p-6 shadow-[0_8px_32px_rgba(0,0,0,0.2)] ring-1 ring-inset ring-white/10 backdrop-blur-[2px] transition-all duration-300 hover:-translate-y-1 hover:border-white/55 hover:bg-white/[0.06]"
+        >
+          <div>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap gap-1.5">
+                <span class="rounded-full border border-white/30 bg-transparent px-2.5 py-1 text-[11px] font-semibold text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">Granite Crest</span>
+                <span class="rounded-full border border-white/25 bg-transparent px-2.5 py-1 text-[11px] font-medium text-white/90 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">3,260 m</span>
+              </div>
+              <svg class="h-5 w-5 text-white/90 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 18L10 6l4 7 2-3 4 8H4z" />
+              </svg>
+            </div>
+
+            <h3 class="mt-5 text-xl font-bold text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)]">
+              Subalpine Ridge
+            </h3>
+            <p class="mt-2.5 text-sm leading-relaxed text-white/90 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+              Exposed skyward arêtes above timberline where crisp low-humidity air yields panoramic sightlines exceeding 110 kilometers across adjacent mountain ranges.
+            </p>
+
+            <!-- Click-to-Expand Field Telemetry Drawer -->
+            <div
+              id="drawer-ridge"
+              class="mt-4 hidden space-y-2 rounded-2xl border border-white/25 bg-transparent p-4 text-xs"
+            >
+              <div class="flex justify-between border-b border-white/15 pb-1.5">
+                <span class="text-white/80 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">Barometric Pressure</span>
+                <span class="font-mono font-semibold text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">684 hPa</span>
+              </div>
+              <div class="flex justify-between border-b border-white/15 pb-1.5">
+                <span class="text-white/80 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">Horizon Sightline</span>
+                <span class="font-mono font-semibold text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">114 km</span>
+              </div>
+              <div class="flex justify-between">
+                <span class="text-white/80 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">Endemic Flora</span>
+                <span class="font-mono font-semibold text-emerald-200 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">72 Species</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="mt-6 border-t border-white/15 pt-4">
+            <button
+              type="button"
+              data-zone-toggle="ridge"
+              aria-expanded="false"
+              class="flex w-full cursor-pointer items-center justify-between rounded-2xl border border-white/30 bg-transparent px-4 py-2.5 text-xs font-semibold text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all hover:border-white/60 hover:bg-white/[0.08]"
+            >
+              <span data-toggle-label>Inspect Field Telemetry</span>
+              <svg data-toggle-icon class="h-4 w-4 transition-transform duration-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+              </svg>
+            </button>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         SECTION 3: INTERACTIVE ULTRA-TRANSPARENT GLASS TABLE
+         =================================================================== -->
+    <section
+      id="table"
+      aria-labelledby="table-heading"
+      class="glass-surface rounded-3xl border border-white/25 border-t-white/45 border-l-white/30 bg-white/[0.02] p-6 shadow-[0_8px_32px_rgba(0,0,0,0.2)] ring-1 ring-inset ring-white/10 backdrop-blur-[2px] transition-all duration-300 sm:p-8"
+    >
+      <!-- Table Controls Header -->
+      <div class="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+        <div>
+          <p class="text-xs font-bold tracking-[0.2em] text-white/85 uppercase drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+            Biosphere Directory
+          </p>
+          <h2 id="table-heading" class="mt-1 text-2xl font-bold tracking-tight text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)] sm:text-3xl">
+            Nature Trails &amp; Monitoring Stations
+          </h2>
+          <p class="mt-1 text-sm text-white/85 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+            Search live stations, filter by trail difficulty, sort any column, or click a row for field notes.
+          </p>
+        </div>
+
+        <!-- Search Input + Difficulty Filter Pills -->
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div class="relative w-full sm:w-64">
+            <svg class="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-white/80 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z" />
+            </svg>
+            <input
+              id="station-search"
+              type="search"
+              placeholder="Search stations or trails..."
+              aria-label="Search stations or trails"
+              class="w-full rounded-2xl border border-white/30 bg-transparent py-2.5 pr-4 pl-10 text-sm text-white placeholder-white/70 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all focus:border-white/65 focus:bg-white/[0.06] focus:outline-none focus:ring-1 focus:ring-white/40"
+            />
+          </div>
+
+          <div
+            role="group"
+            aria-label="Filter trails by difficulty"
+            class="flex flex-wrap items-center gap-1 rounded-2xl border border-white/25 bg-transparent p-1"
+          >
+            <button type="button" data-difficulty="All" class="diff-btn cursor-pointer rounded-xl border border-white/50 bg-white/[0.12] px-3 py-1.5 text-xs font-semibold text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all">All</button>
+            <button type="button" data-difficulty="Easy" class="diff-btn cursor-pointer rounded-xl border border-transparent bg-transparent px-3 py-1.5 text-xs font-medium text-white/85 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all hover:border-white/30 hover:bg-white/[0.06]">Easy</button>
+            <button type="button" data-difficulty="Moderate" class="diff-btn cursor-pointer rounded-xl border border-transparent bg-transparent px-3 py-1.5 text-xs font-medium text-white/85 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all hover:border-white/30 hover:bg-white/[0.06]">Moderate</button>
+            <button type="button" data-difficulty="Strenuous" class="diff-btn cursor-pointer rounded-xl border border-transparent bg-transparent px-3 py-1.5 text-xs font-medium text-white/85 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all hover:border-white/30 hover:bg-white/[0.06]">Strenuous</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Hairline Ultra-Clear Table Frame -->
+      <div class="mt-6 overflow-x-auto rounded-2xl border border-white/25 bg-transparent">
+        <table class="min-w-full divide-y divide-white/15 text-left text-sm">
+          <thead class="border-b border-white/20 bg-white/[0.03] text-xs font-bold tracking-wider text-white uppercase drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+            <tr>
+              <th scope="col" class="px-5 py-4">
+                <button type="button" data-sort="name" class="inline-flex cursor-pointer items-center gap-1.5 transition-opacity hover:opacity-80">
+                  <span>Station / Trail</span>
+                  <span data-sort-arrow="name" class="text-white/60">↕</span>
+                </button>
+              </th>
+              <th scope="col" class="px-5 py-4">
+                <button type="button" data-sort="elevation" class="inline-flex cursor-pointer items-center gap-1.5 transition-opacity hover:opacity-80">
+                  <span>Elevation</span>
+                  <span data-sort-arrow="elevation" class="text-white/60">↕</span>
+                </button>
+              </th>
+              <th scope="col" class="px-5 py-4">
+                <button type="button" data-sort="distance" class="inline-flex cursor-pointer items-center gap-1.5 transition-opacity hover:opacity-80">
+                  <span>Distance</span>
+                  <span data-sort-arrow="distance" class="text-white/60">↕</span>
+                </button>
+              </th>
+              <th scope="col" class="px-5 py-4">
+                <button type="button" data-sort="visibility" class="inline-flex cursor-pointer items-center gap-1.5 transition-opacity hover:opacity-80">
+                  <span>Visibility</span>
+                  <span data-sort-arrow="visibility" class="text-white/60">↕</span>
+                </button>
+              </th>
+              <th scope="col" class="px-5 py-4">
+                <button type="button" data-sort="difficulty" class="inline-flex cursor-pointer items-center gap-1.5 transition-opacity hover:opacity-80">
+                  <span>Difficulty</span>
+                  <span data-sort-arrow="difficulty" class="text-white/60">↕</span>
+                </button>
+              </th>
+              <th scope="col" class="px-5 py-4">
+                <button type="button" data-sort="status" class="inline-flex cursor-pointer items-center gap-1.5 transition-opacity hover:opacity-80">
+                  <span>Status</span>
+                  <span data-sort-arrow="status" class="text-white/60">↕</span>
+                </button>
+              </th>
+            </tr>
+          </thead>
+          <tbody id="station-tbody" class="divide-y divide-white/15 text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+            <!-- Populated by inline vanilla JS -->
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Table Footer Metadata -->
+      <div class="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-white/85 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+        <p id="station-count" class="font-medium">Showing 8 of 8 stations</p>
+        <p>Select any station row to reveal ecological field notes below.</p>
+      </div>
+
+      <!-- Ultra-Transparent Ecological Field Note Detail Strip -->
+      <div
+        id="row-detail-strip"
+        class="glass-surface mt-4 hidden rounded-2xl border border-white/35 border-t-white/55 border-l-white/40 bg-white/[0.02] p-5 shadow-[0_8px_32px_rgba(0,0,0,0.2)] ring-1 ring-inset ring-white/10 backdrop-blur-[2px] transition-all duration-300"
+      >
+        <div class="flex flex-wrap items-start justify-between gap-4">
+          <div class="space-y-1.5">
+            <span class="text-[11px] font-bold tracking-[0.2em] text-emerald-200 uppercase drop-shadow-[0_1px_6px_rgba(0,0,0,0.9)]">
+              Ecological Field Note
+            </span>
+            <h3 id="detail-title" class="text-lg font-bold text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)]"></h3>
+            <p id="detail-note" class="max-w-3xl text-sm leading-relaxed text-white/95 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]"></p>
+          </div>
+          <button
+            id="detail-dismiss"
+            type="button"
+            class="cursor-pointer rounded-xl border border-white/30 bg-transparent px-3.5 py-2 text-xs font-semibold text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all hover:border-white/60 hover:bg-white/[0.08]"
+          >
+            Close Note
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         SECTION 4: EDITORIAL TEXTS & PARAGRAPHS (CRYSTAL FIELD JOURNAL)
+         =================================================================== -->
+    <section
+      id="journal"
+      aria-labelledby="journal-heading"
+      class="glass-surface rounded-3xl border border-white/25 border-t-white/45 border-l-white/30 bg-white/[0.02] p-6 shadow-[0_8px_32px_rgba(0,0,0,0.2)] ring-1 ring-inset ring-white/10 backdrop-blur-[2px] transition-all duration-300 sm:p-10 lg:p-12"
+    >
+      <div class="mx-auto max-w-5xl space-y-8">
+        <!-- Formal Journal Header -->
+        <header class="space-y-3 border-b border-white/20 pb-7">
+          <p class="text-xs font-bold tracking-[0.22em] text-white/85 uppercase drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+            Crystal Field Journal · Monograph 09
+          </p>
+          <h2
+            id="journal-heading"
+            class="text-3xl font-extrabold tracking-tight text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)] sm:text-4xl lg:text-5xl"
+          >
+            Light, Water, and Zero-Opacity Restraint
+          </h2>
+          <p class="max-w-3xl text-base leading-relaxed text-white/95 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] sm:text-lg">
+            Observations on high-altitude atmospheric clarity, glacial watershed preservation, and the optical discipline required to suspend typography over raw natural photography.
+          </p>
+        </header>
+
+        <!-- Multi-Column Editorial Essay (4 Rich Paragraphs) -->
+        <div class="grid grid-cols-1 gap-8 text-sm leading-7 text-white/95 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] sm:text-base md:grid-cols-2">
+          <div class="space-y-5">
+            <h3 class="text-lg font-bold text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)]">
+              I. High-Altitude Mountain Ecology
+            </h3>
+            <p>
+              Above two thousand meters, the mountain atmosphere sheds nearly all airborne particulate matter. Morning light arrives virtually unscattered, illuminating granite faces, needle-thin spruce canopies, and mirror-still glacial tarns with crisp spectral fidelity. Every organism in this elevation band—from golden cushion moss to soaring peregrine falcons—adapts to rapid thermal shifts while relying on clean snowmelt corridors for survival.
+            </p>
+            <p>
+              Within the basin watersheds, natural filtration operates continuously through porous alpine gravel and ancient root matrices. By the time glacial runoff reaches the lower emerald lakes, turbidity falls below a fraction of a unit, allowing sunlight to penetrate more than twenty-five meters beneath the water surface and nourish cold-water micro-ecosystems undisturbed by human infrastructure.
+            </p>
+          </div>
+
+          <div class="space-y-5">
+            <h3 class="text-lg font-bold text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)]">
+              II. The Discipline of Optical Glass Clarity
+            </h3>
+            <p>
+              Conventional frosted interfaces often mask the very imagery they intend to celebrate behind heavy milky fills and dense blur filters. True crystal glass takes the opposite approach: reducing surface fill down to two percent—or literal zero—so architectural structure comes exclusively from specular top-left light edges, delicate inset rings, and feather-light elevation shadows.
+            </p>
+            <p>
+              When background opacity approaches zero, typographic craft becomes paramount. Calibrated drop shadows anchor crisp white letterforms directly against bright snowfields, sunlit foliage, and deep shadowed pines alike. The viewer experiences information as if etched onto an ultra-thin sheet of optical quartz held effortlessly before the open valley.
+            </p>
+          </div>
+        </div>
+
+        <!-- Left-Bordered Crystal Glass Blockquote -->
+        <blockquote class="rounded-r-2xl border-l-2 border-white/75 bg-white/[0.02] py-4 pr-4 pl-6">
+          <p class="font-serif text-lg leading-relaxed text-white italic drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)] sm:text-2xl">
+            &ldquo;The purest glass does not call attention to itself; it catches a whisper of daylight along its rim and lets the mountain speak without interruption.&rdquo;
+          </p>
+          <footer class="mt-3 text-xs font-semibold tracking-wider text-white/85 uppercase drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+            — Dr. Clara Lindholm · Alpine Hydrology &amp; Optical Ecology Archive
+          </footer>
+        </blockquote>
+
+        <!-- Bulleted Observation Checklist -->
+        <div class="rounded-2xl border border-white/25 bg-transparent p-6">
+          <h3 class="text-sm font-bold tracking-widest text-white uppercase drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+            Field Observation Checklist
+          </h3>
+          <ul class="mt-4 grid grid-cols-1 gap-3 text-sm text-white/95 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] sm:grid-cols-2">
+            <li class="flex items-start gap-2.5">
+              <span class="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-white/40 text-emerald-200">
+                <svg class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                </svg>
+              </span>
+              <span>Record morning Secchi clarity depth prior to thermal valley wind onset.</span>
+            </li>
+            <li class="flex items-start gap-2.5">
+              <span class="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-white/40 text-emerald-200">
+                <svg class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                </svg>
+              </span>
+              <span>Verify passive solar telemetry nodes along timberline ridge stations.</span>
+            </li>
+            <li class="flex items-start gap-2.5">
+              <span class="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-white/40 text-emerald-200">
+                <svg class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                </svg>
+              </span>
+              <span>Maintain zero-footprint trail discipline across sensitive alpine meadows.</span>
+            </li>
+            <li class="flex items-start gap-2.5">
+              <span class="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-white/40 text-emerald-200">
+                <svg class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                </svg>
+              </span>
+              <span>Test 0% Pure Crystal and 0px Clear modes to verify optical legibility.</span>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         MINIMAL ULTRA-TRANSPARENT FOOTER
+         =================================================================== -->
+    <footer class="glass-surface rounded-3xl border border-white/25 border-t-white/45 border-l-white/30 bg-white/[0.02] px-6 py-5 shadow-[0_8px_32px_rgba(0,0,0,0.2)] ring-1 ring-inset ring-white/10 backdrop-blur-[2px] transition-all duration-300">
+      <div class="flex flex-col items-center justify-between gap-3 text-center sm:flex-row sm:text-left">
+        <p class="text-xs font-medium text-white/90 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+          Crystal Glass Nature Sanctuary · Pure Tailwind CSS v4 Utility Architecture · Zero Custom CSS
+        </p>
+        <a
+          href="#overview"
+          class="rounded-xl border border-white/30 bg-transparent px-3.5 py-1.5 text-xs font-semibold text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all hover:border-white/60 hover:bg-white/[0.08]"
+        >
+          Return to Top ↑
+        </a>
+      </div>
+    </footer>
+  </main>
+
+  <!-- =====================================================================
+       INLINE VANILLA JAVASCRIPT (ZERO element.style MUTATIONS)
+       ===================================================================== -->
+  <script>
+    (() => {
+      'use strict';
+
+      try {
+        // -----------------------------------------------------------------
+        // 1. TOAST NOTIFICATION HELPER (PURE TAILWIND CLASS TOGGLING)
+        // -----------------------------------------------------------------
+        const toastEl = document.getElementById('crystal-toast');
+        const toastMsg = document.getElementById('crystal-toast-msg');
+        let toastTimer = null;
+
+        function showToast(message) {
+          if (!toastEl || !toastMsg) return;
+          toastMsg.textContent = message;
+          toastEl.classList.remove('opacity-0', 'translate-y-4');
+          toastEl.classList.add('opacity-100', 'translate-y-0');
+          clearTimeout(toastTimer);
+          toastTimer = setTimeout(() => {
+            toastEl.classList.remove('opacity-100', 'translate-y-0');
+            toastEl.classList.add('opacity-0', 'translate-y-4');
+          }, 2400);
+        }
+
+        // -----------------------------------------------------------------
+        // 2. OPTICAL TRANSPARENCY LAB (FILL %, BLUR PX, SCRIM %)
+        // -----------------------------------------------------------------
+        const FILL_MAP = {
+          '0':  { cls: 'bg-transparent',   label: '0% Pure Crystal' },
+          '2':  { cls: 'bg-white/[0.02]',  label: '2% Ghost' },
+          '5':  { cls: 'bg-white/[0.05]',  label: '5% Dew' },
+          '12': { cls: 'bg-white/[0.12]',  label: '12% Mist' }
+        };
+
+        const BLUR_MAP = {
+          '0':  { cls: 'backdrop-blur-none',   label: '0px Clear' },
+          '2':  { cls: 'backdrop-blur-[2px]',  label: '2px Whisper' },
+          '6':  { cls: 'backdrop-blur-[6px]',  label: '6px Thin' },
+          '14': { cls: 'backdrop-blur-[14px]', label: '14px Frost' }
+        };
+
+        const SCRIM_MAP = {
+          '0':  { cls: 'bg-black/0',  label: '0% Raw' },
+          '15': { cls: 'bg-black/15', label: '15% Light' },
+          '30': { cls: 'bg-black/30', label: '30% Deep' }
+        };
+
+        const ALL_FILL_CLASSES = Object.values(FILL_MAP).map((v) => v.cls);
+        const ALL_BLUR_CLASSES = Object.values(BLUR_MAP).map((v) => v.cls);
+        const ALL_SCRIM_CLASSES = Object.values(SCRIM_MAP).map((v) => v.cls);
+
+        const labState = {
+          fill: '2',
+          blur: '2',
+          scrim: '15'
+        };
+
+        const bgScrim = document.getElementById('bg-scrim');
+        const readoutNodes = document.querySelectorAll('[data-live-readout]');
+        const labelFill = document.getElementById('label-fill');
+        const labelBlur = document.getElementById('label-blur');
+        const labelScrim = document.getElementById('label-scrim');
+
+        function syncPillButtons(selector, attrName, activeKey) {
+          document.querySelectorAll(selector).forEach((btn) => {
+            const isActive = btn.getAttribute(attrName) === activeKey;
+            btn.classList.toggle('border-white/55', isActive);
+            btn.classList.toggle('border-white/50', isActive);
+            btn.classList.toggle('bg-white/[0.12]', isActive);
+            btn.classList.toggle('font-semibold', isActive);
+            btn.classList.toggle('text-white', isActive);
+
+            btn.classList.toggle('border-white/25', !isActive);
+            btn.classList.toggle('bg-transparent', !isActive);
+            btn.classList.toggle('font-medium', !isActive);
+            btn.classList.toggle('text-white/90', !isActive);
+          });
+        }
+
+        function applyOpticalLab(announce) {
+          const fillCfg = FILL_MAP[labState.fill];
+          const blurCfg = BLUR_MAP[labState.blur];
+          const scrimCfg = SCRIM_MAP[labState.scrim];
+
+          // Update every .glass-surface container across the entire page
+          document.querySelectorAll('.glass-surface').forEach((el) => {
+            el.classList.remove(...ALL_FILL_CLASSES, ...ALL_BLUR_CLASSES);
+            el.classList.add(fillCfg.cls, blurCfg.cls);
+          });
+
+          // Update fixed background scrim contrast layer
+          if (bgScrim) {
+            bgScrim.classList.remove(...ALL_SCRIM_CLASSES);
+            bgScrim.classList.add(scrimCfg.cls);
+          }
+
+          // Update live readout pills & labels
+          const summary = `${fillCfg.cls} · ${blurCfg.cls} · ${scrimCfg.cls}`;
+          readoutNodes.forEach((node) => {
+            node.textContent = summary;
+          });
+          if (labelFill) labelFill.textContent = fillCfg.label;
+          if (labelBlur) labelBlur.textContent = blurCfg.label;
+          if (labelScrim) labelScrim.textContent = scrimCfg.label;
+
+          // Sync both sticky header and hero lab buttons
+          syncPillButtons('.fill-btn', 'data-fill', labState.fill);
+          syncPillButtons('.blur-btn', 'data-blur', labState.blur);
+          syncPillButtons('.scrim-btn', 'data-scrim', labState.scrim);
+
+          if (announce) {
+            showToast(`${fillCfg.label} · ${blurCfg.label} · ${scrimCfg.label}`);
+          }
+        }
+
+        // Bind Fill, Blur, and Scrim preset buttons
+        document.querySelectorAll('.fill-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            labState.fill = btn.getAttribute('data-fill');
+            applyOpticalLab(true);
+          });
+        });
+
+        document.querySelectorAll('.blur-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            labState.blur = btn.getAttribute('data-blur');
+            applyOpticalLab(true);
+          });
+        });
+
+        document.querySelectorAll('.scrim-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            labState.scrim = btn.getAttribute('data-scrim');
+            applyOpticalLab(true);
+          });
+        });
+
+        // Quick Hero Action: Scratch all the way to 0% / 0px / 0%
+        const btnPureZero = document.getElementById('btn-pure-zero');
+        if (btnPureZero) {
+          btnPureZero.addEventListener('click', () => {
+            labState.fill = '0';
+            labState.blur = '0';
+            labState.scrim = '0';
+            applyOpticalLab(true);
+          });
+        }
+
+        // Quick Hero Action: Reset to 2% Ghost Glass Default
+        const btnResetGhost = document.getElementById('btn-reset-ghost');
+        if (btnResetGhost) {
+          btnResetGhost.addEventListener('click', () => {
+            labState.fill = '2';
+            labState.blur = '2';
+            labState.scrim = '15';
+            applyOpticalLab(true);
+          });
+        }
+
+        // Copy active Tailwind classes using document.execCommand('copy')
+        const btnCopyClasses = document.getElementById('btn-copy-classes');
+        if (btnCopyClasses) {
+          btnCopyClasses.addEventListener('click', () => {
+            const fillCfg = FILL_MAP[labState.fill];
+            const blurCfg = BLUR_MAP[labState.blur];
+            const copyText = `${fillCfg.cls} ${blurCfg.cls} border border-white/25 border-t-white/45 border-l-white/30 ring-1 ring-inset ring-white/10 shadow-[0_8px_32px_rgba(0,0,0,0.2)]`;
+
+            const tempArea = document.createElement('textarea');
+            tempArea.value = copyText;
+            tempArea.setAttribute('readonly', '');
+            tempArea.className = 'fixed -top-96 left-0 opacity-0';
+            document.body.appendChild(tempArea);
+            tempArea.select();
+            try {
+              document.execCommand('copy');
+              showToast('Copied active crystal glass Tailwind classes');
+            } catch (copyErr) {
+              showToast('Could not copy classes automatically');
+            }
+            document.body.removeChild(tempArea);
+          });
+        }
+
+        // -----------------------------------------------------------------
+        // 3. NATURE PHOTOGRAPHY SCENE SWITCHER (4 UNSPLASH LANDSCAPES)
+        // -----------------------------------------------------------------
+        const SCENES = {
+          lake: {
+            name: 'Alpine Emerald Lake',
+            url: 'https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=2400&q=85',
+            alt: 'Alpine Emerald Lake surrounded by granite peaks and pine forests'
+          },
+          valley: {
+            name: 'Misty Pine Valley',
+            url: 'https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?auto=format&fit=crop&w=2400&q=85',
+            alt: 'Misty Pine Valley bathed in soft golden alpine fog'
+          },
+          forest: {
+            name: 'Sunlit Emerald Forest',
+            url: 'https://images.unsplash.com/photo-1441974231531-c6227db76b6e?auto=format&fit=crop&w=2400&q=85',
+            alt: 'Sunlit Emerald Forest with rays of morning sunlight filtering through trees'
+          },
+          cascade: {
+            name: 'Glacial Cascade',
+            url: 'https://images.unsplash.com/photo-1433086966358-54859d0ed716?auto=format&fit=crop&w=2400&q=85',
+            alt: 'Glacial Cascade flowing beneath a stone arch bridge in mossy canyon'
+          }
+        };
+
+        const natureBg = document.getElementById('nature-bg');
+        const activeSceneLabel = document.getElementById('active-scene-label');
+        const sceneButtons = document.querySelectorAll('.scene-btn');
+
+        function setScene(key) {
+          const scene = SCENES[key];
+          if (!scene || !natureBg) return;
+
+          natureBg.classList.remove('opacity-100');
+          natureBg.classList.add('opacity-0');
+
+          setTimeout(() => {
+            natureBg.src = scene.url;
+            natureBg.alt = scene.alt;
+            const reveal = () => {
+              natureBg.classList.remove('opacity-0');
+              natureBg.classList.add('opacity-100');
+            };
+            natureBg.onload = reveal;
+            if (natureBg.complete) reveal();
+          }, 180);
+
+          if (activeSceneLabel) {
+            activeSceneLabel.textContent = scene.name;
+          }
+
+          sceneButtons.forEach((btn) => {
+            const isActive = btn.getAttribute('data-scene') === key;
+            btn.classList.toggle('border-white/45', isActive);
+            btn.classList.toggle('bg-white/[0.12]', isActive);
+            btn.classList.toggle('font-semibold', isActive);
+            btn.classList.toggle('text-white', isActive);
+
+            btn.classList.toggle('border-transparent', !isActive);
+            btn.classList.toggle('bg-transparent', !isActive);
+            btn.classList.toggle('font-medium', !isActive);
+            btn.classList.toggle('text-white/85', !isActive);
+          });
+
+          showToast(`Backdrop switched to ${scene.name}`);
+        }
+
+        sceneButtons.forEach((btn) => {
+          btn.addEventListener('click', () => setScene(btn.getAttribute('data-scene')));
+        });
+
+        // -----------------------------------------------------------------
+        // 4. EXPANDABLE SANCTUARY ZONE CARDS
+        // -----------------------------------------------------------------
+        document.querySelectorAll('[data-zone-toggle]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const key = btn.getAttribute('data-zone-toggle');
+            const drawer = document.getElementById(`drawer-${key}`);
+            const card = document.querySelector(`[data-zone-card="${key}"]`);
+            const icon = btn.querySelector('[data-toggle-icon]');
+            const label = btn.querySelector('[data-toggle-label]');
+            if (!drawer || !card) return;
+
+            const willOpen = drawer.classList.contains('hidden');
+            drawer.classList.toggle('hidden', !willOpen);
+            btn.setAttribute('aria-expanded', String(willOpen));
+            if (icon) icon.classList.toggle('rotate-180', willOpen);
+            if (label) label.textContent = willOpen ? 'Hide Field Telemetry' : 'Inspect Field Telemetry';
+            card.classList.toggle('border-white/55', willOpen);
+          });
+        });
+
+        // -----------------------------------------------------------------
+        // 5. INTERACTIVE GLASS TABLE (SEARCH, DIFFICULTY FILTER, SORT, NOTES)
+        // -----------------------------------------------------------------
+        const STATIONS = [
+          {
+            id: 1,
+            name: 'Emerald Tarn Perimeter',
+            elevation: 2180,
+            distance: 4.8,
+            visibility: '98 km',
+            difficulty: 'Easy',
+            status: 'Open',
+            note: 'Gentle gravel shoreline circling our clearest glacial tarn. Morning reflections peak between 06:15 and 08:00 before valley breezes stir the water surface.'
+          },
+          {
+            id: 2,
+            name: 'Cedar Mist Corridor',
+            elevation: 1420,
+            distance: 6.4,
+            visibility: '42 km',
+            difficulty: 'Easy',
+            status: 'Open',
+            note: 'Shaded old-growth loop under ancient western redcedars. Acoustic sensors report minimal ambient noise and abundant winter wren song.'
+          },
+          {
+            id: 3,
+            name: 'North Crest Observatory',
+            elevation: 2940,
+            distance: 11.2,
+            visibility: '114 km',
+            difficulty: 'Strenuous',
+            status: 'Advisory',
+            note: 'Steep granite switchbacks ascending to our primary optical sensor array. Gusty ridge thermals develop after 13:00; bring wind shells.'
+          },
+          {
+            id: 4,
+            name: 'Glacial Cascade Gorge',
+            elevation: 1860,
+            distance: 7.9,
+            visibility: '64 km',
+            difficulty: 'Moderate',
+            status: 'Open',
+            note: 'Mist-drenched basalt gorge crossed by twin timber footbridges. Cool microclimate sustains rare alpine maidenhair ferns along wet ledges.'
+          },
+          {
+            id: 5,
+            name: 'Quartz Meadow Boardwalk',
+            elevation: 1690,
+            distance: 3.2,
+            visibility: '78 km',
+            difficulty: 'Easy',
+            status: 'Open',
+            note: 'Elevated step-free cedar walkway protecting delicate wildflower sedge fens. Ideal vantage point for golden-hour photography.'
+          },
+          {
+            id: 6,
+            name: 'Skyline Arête Traverse',
+            elevation: 3260,
+            distance: 14.6,
+            visibility: '122 km',
+            difficulty: 'Strenuous',
+            status: 'Protected',
+            note: 'High-altitude subalpine ridge corridor with panoramic views across three glacial basins. Access limited to permitted conservation teams.'
+          },
+          {
+            id: 7,
+            name: 'Larch Basin Overlook',
+            elevation: 2490,
+            distance: 9.1,
+            visibility: '92 km',
+            difficulty: 'Moderate',
+            status: 'Open',
+            note: 'Switchbacking pine ascent opening onto an amphitheater of golden subalpine larches and turquoise glacial melt pools.'
+          },
+          {
+            id: 8,
+            name: 'Whispering Moraine Station',
+            elevation: 2710,
+            distance: 10.4,
+            visibility: '105 km',
+            difficulty: 'Moderate',
+            status: 'Advisory',
+            note: 'Active hydrological monitoring point along loose glacial till. Meltwater stream crossings run brisk during warm afternoons.'
+          }
+        ];
+
+        const tableState = {
+          search: '',
+          difficulty: 'All',
+          sortKey: 'elevation',
+          sortDir: 'desc',
+          selectedId: null
+        };
+
+        const tbody = document.getElementById('station-tbody');
+        const searchInput = document.getElementById('station-search');
+        const diffButtons = document.querySelectorAll('.diff-btn');
+        const sortButtons = document.querySelectorAll('[data-sort]');
+        const countNode = document.getElementById('station-count');
+        const detailStrip = document.getElementById('row-detail-strip');
+        const detailTitle = document.getElementById('detail-title');
+        const detailNote = document.getElementById('detail-note');
+        const detailDismiss = document.getElementById('detail-dismiss');
+
+        function statusDotClass(status) {
+          if (status === 'Open') return 'bg-emerald-300';
+          if (status === 'Advisory') return 'bg-amber-300';
+          return 'bg-sky-300';
+        }
+
+        function renderStations() {
+          if (!tbody) return;
+          const q = tableState.search.trim().toLowerCase();
+
+          let list = STATIONS.filter((row) => {
+            const matchDiff = tableState.difficulty === 'All' || row.difficulty === tableState.difficulty;
+            const matchQuery =
+              !q ||
+              row.name.toLowerCase().includes(q) ||
+              row.difficulty.toLowerCase().includes(q) ||
+              row.status.toLowerCase().includes(q) ||
+              row.visibility.toLowerCase().includes(q);
+            return matchDiff && matchQuery;
+          });
+
+          list.sort((a, b) => {
+            const key = tableState.sortKey;
+            let valA = a[key];
+            let valB = b[key];
+
+            // Parse numeric visibility km cleanly
+            if (key === 'visibility') {
+              valA = parseFloat(valA);
+              valB = parseFloat(valB);
+            }
+
+            let diff = 0;
+            if (typeof valA === 'number' && typeof valB === 'number') {
+              diff = valA - valB;
+            } else {
+              diff = String(valA).localeCompare(String(valB));
+            }
+            return tableState.sortDir === 'asc' ? diff : -diff;
+          });
+
+          // Update sort arrows
+          document.querySelectorAll('[data-sort-arrow]').forEach((el) => {
+            const k = el.getAttribute('data-sort-arrow');
+            if (k === tableState.sortKey) {
+              el.textContent = tableState.sortDir === 'asc' ? '↑' : '↓';
+              el.classList.remove('text-white/60');
+              el.classList.add('text-emerald-200');
+            } else {
+              el.textContent = '↕';
+              el.classList.remove('text-emerald-200');
+              el.classList.add('text-white/60');
+            }
+          });
+
+          tbody.innerHTML = '';
+
+          if (list.length === 0) {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+              <td colspan="6" class="px-5 py-10 text-center text-sm text-white/85">
+                No sanctuary stations match your current search or filter.
+              </td>
+            `;
+            tbody.appendChild(tr);
+          } else {
+            list.forEach((row) => {
+              const tr = document.createElement('tr');
+              const isSelected = row.id === tableState.selectedId;
+              tr.className = `cursor-pointer transition-colors duration-200 ${
+                isSelected ? 'bg-white/[0.12]' : 'hover:bg-white/[0.06]'
+              }`;
+
+              tr.innerHTML = `
+                <td class="whitespace-nowrap px-5 py-4 font-semibold text-white">${row.name}</td>
+                <td class="whitespace-nowrap px-5 py-4 font-mono text-xs text-white/95">${row.elevation.toLocaleString()} m</td>
+                <td class="whitespace-nowrap px-5 py-4 font-mono text-xs text-white/95">${row.distance.toFixed(1)} km</td>
+                <td class="whitespace-nowrap px-5 py-4 font-mono text-xs text-emerald-200">${row.visibility}</td>
+                <td class="whitespace-nowrap px-5 py-4">
+                  <span class="rounded-full border border-white/30 bg-transparent px-2.5 py-1 text-xs font-medium text-white">${row.difficulty}</span>
+                </td>
+                <td class="whitespace-nowrap px-5 py-4">
+                  <span class="inline-flex items-center gap-1.5 rounded-full border border-white/30 bg-transparent px-2.5 py-1 text-xs font-semibold text-white">
+                    <span class="h-1.5 w-1.5 rounded-full ${statusDotClass(row.status)}"></span>
+                    ${row.status}
+                  </span>
+                </td>
+              `;
+
+              tr.addEventListener('click', () => {
+                tableState.selectedId = row.id;
+                if (detailTitle) {
+                  detailTitle.textContent = `${row.name} · ${row.elevation.toLocaleString()} m (${row.distance.toFixed(1)} km)`;
+                }
+                if (detailNote) {
+                  detailNote.textContent = row.note;
+                }
+                if (detailStrip) {
+                  detailStrip.classList.remove('hidden');
+                }
+                renderStations();
+              });
+
+              tbody.appendChild(tr);
+            });
+          }
+
+          if (countNode) {
+            countNode.textContent = `Showing ${list.length} of ${STATIONS.length} stations`;
+          }
+        }
+
+        if (searchInput) {
+          searchInput.addEventListener('input', (e) => {
+            tableState.search = e.target.value;
+            renderStations();
+          });
+        }
+
+        diffButtons.forEach((btn) => {
+          btn.addEventListener('click', () => {
+            tableState.difficulty = btn.getAttribute('data-difficulty');
+            diffButtons.forEach((b) => {
+              const active = b.getAttribute('data-difficulty') === tableState.difficulty;
+              b.classList.toggle('border-white/50', active);
+              b.classList.toggle('bg-white/[0.12]', active);
+              b.classList.toggle('font-semibold', active);
+              b.classList.toggle('text-white', active);
+
+              b.classList.toggle('border-transparent', !active);
+              b.classList.toggle('bg-transparent', !active);
+              b.classList.toggle('font-medium', !active);
+              b.classList.toggle('text-white/85', !active);
+            });
+            renderStations();
+          });
+        });
+
+        sortButtons.forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const key = btn.getAttribute('data-sort');
+            if (tableState.sortKey === key) {
+              tableState.sortDir = tableState.sortDir === 'asc' ? 'desc' : 'asc';
+            } else {
+              tableState.sortKey = key;
+              tableState.sortDir = key === 'elevation' || key === 'distance' || key === 'visibility' ? 'desc' : 'asc';
+            }
+            renderStations();
+          });
+        });
+
+        if (detailDismiss) {
+          detailDismiss.addEventListener('click', () => {
+            tableState.selectedId = null;
+            if (detailStrip) detailStrip.classList.add('hidden');
+            renderStations();
+          });
+        }
+
+        // Initial Render
+        applyOpticalLab(false);
+        renderStations();
+      } catch (err) {
+        console.error('Crystal Glass Sanctuary initialization error:', err);
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -1,5 +1,6 @@
 import postgres from 'postgres';
 import { initLaborPgTables } from './pg-labor-schema';
+import { initTelegramPgTables } from './pg-telegram-schema';
 
 let sql: postgres.Sql<any> | null = null;
 let pgReady = false;
@@ -42,12 +43,13 @@ export const connectPostgres = async (): Promise<postgres.Sql<any> | null> => {
     await sql`SELECT 1`;
     console.log('✅ PostgreSQL (postgres-js) connected in Nuxt server');
 
-    // Auto-migrate Documents & Labor tables and wait for completion (F-06)
+    // Auto-migrate Documents, Labor & Telegram tables (documents must exist before Telegram FK)
     if (!pgTablesInitialized) {
       try {
+        await initDocumentsPgTable(sql);
         await Promise.all([
-          initDocumentsPgTable(sql),
-          initLaborPgTables(sql)
+          initLaborPgTables(sql),
+          initTelegramPgTables(sql)
         ]);
         pgTablesInitialized = true;
         pgReady = true;

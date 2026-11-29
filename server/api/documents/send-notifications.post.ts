@@ -1,6 +1,7 @@
-import { defineEventHandler, createError } from 'h3';
+import { defineEventHandler, createError, getQuery, readBody } from 'h3';
 import { getSql, connectPostgres } from '../../utils/pg.config';
 import { requireAuthSession } from '../../utils/auth';
+import { runTelegramExpiryCheck } from '../../utils/telegram-expiry-checker';
 
 export default defineEventHandler(async (event) => {
   let sql = getSql();
@@ -18,6 +19,10 @@ export default defineEventHandler(async (event) => {
   try {
     const session = await requireAuthSession(event);
     const firmId = String(session.firm_id);
+    const body = await readBody(event).catch(() => ({}));
+    const query = getQuery(event);
+    const dispatchTelegram = Boolean(body?.dispatchTelegram || query.telegram === '1');
+    const dryRun = Boolean(body?.dryRun || query.dryRun === '1');
 
     const today = new Date();
     const thirtyDaysLater = new Date();
@@ -51,6 +56,26 @@ export default defineEventHandler(async (event) => {
       };
     });
 
+    let telegramResult: any = null;
+    if (dispatchTelegram) {
+      const userDoc: any = event.context.userDoc;
+      const firmEntry = (userDoc?.firms || []).find(
+        (f: any) => String(f.firm?._id || f.firm) === firmId
+      );
+      const isAuthorizedDispatcher =
+        userDoc?.role === 'superadmin' ||
+        ['Owner', 'Admin', 'Manager'].includes(String(firmEntry?.grade || ''));
+
+      if (!isAuthorizedDispatcher) {
+        throw createError({
+          statusCode: 403,
+          statusMessage: 'Only Owner, Admin, or Manager can trigger firm-wide Telegram alerts manually.'
+        });
+      }
+
+      telegramResult = await runTelegramExpiryCheck({ firmId, dryRun });
+    }
+
     return {
       success: true,
       message: 'Notifications processed successfully',
@@ -59,7 +84,8 @@ export default defineEventHandler(async (event) => {
         expired: alerts.filter(a => a.alert_type === 'expired').length,
         expiring_soon: alerts.filter(a => a.alert_type === 'expiring_soon').length
       },
-      alerts
+      alerts,
+      ...(telegramResult ? { telegram: telegramResult } : {})
     };
   } catch (err: any) {
     console.error('[DOCUMENTS_NOTIFICATIONS] Error:', err);

@@ -24,6 +24,8 @@ export default defineEventHandler(async (event) => {
                               !path.startsWith('/api/_nuxt_icon/') && 
                               !(path === '/api/firms' && event.method === 'GET') &&
                               !path.startsWith('/api/health') && 
+                              !path.startsWith('/api/telegram/webhook') &&
+                              !path.startsWith('/api/cron/') &&
                               path !== '/api/info';
 
   if (!isProtectedApiRoute) {

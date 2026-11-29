@@ -1,7 +1,7 @@
 <template>
   <div class="h-[calc(100vh-64px)] flex flex-col p-4 bg-gray-50 dark:bg-black gap-3 overflow-hidden">
     <!-- Header -->
-    <DocHeader @add="openAddModal" />
+    <DocHeader @add="openAddModal" @telegram="isTelegramModalOpen = true" />
 
     <!-- Tab Selector using @nuxt/ui UButton -->
     <div class="flex items-center gap-1 bg-white/70 dark:bg-gray-900/70 border border-gray-200 dark:border-gray-800 p-0.5 rounded-lg w-fit self-start shrink-0 text-[10px] font-bold uppercase tracking-wider">
@@ -399,6 +399,31 @@
         </div>
       </template>
     </UModal>
+
+    <!-- Telegram Notifications Modal -->
+    <UModal v-model:open="isTelegramModalOpen" :ui="{ content: 'w-full sm:max-w-lg' }">
+      <template #content>
+        <div class="bg-white dark:bg-gray-900 rounded-xl overflow-hidden shadow-xl border border-gray-100 dark:border-gray-800 flex flex-col">
+          <div class="px-5 py-3.5 bg-gradient-to-r from-sky-500 to-teal-500 text-white flex justify-between items-center">
+            <h2 class="text-sm font-bold uppercase tracking-wider flex items-center gap-2">
+              <UIcon name="i-lucide-bell" class="w-4 h-4" />
+              <span>Telegram Expiry Notifications</span>
+            </h2>
+            <UButton
+              @click="isTelegramModalOpen = false"
+              icon="i-lucide-x"
+              size="xs"
+              color="neutral"
+              variant="ghost"
+              class="text-white hover:bg-white/20 cursor-pointer"
+            />
+          </div>
+          <div class="p-5">
+            <ConnectTelegramCard />
+          </div>
+        </div>
+      </template>
+    </UModal>
   </div>
 </template>
 
@@ -413,6 +438,7 @@ import DocHeader from '../components/documents/DocHeader.vue'
 import DocFilters from '../components/documents/DocFilters.vue'
 import DocTable from '../components/documents/DocTable.vue'
 import DocPagination from '../components/documents/DocPagination.vue'
+import ConnectTelegramCard from '../components/documents/ConnectTelegramCard.vue'
 
 Chart.register(BarController, BarElement, CategoryScale, LinearScale, Tooltip, Legend, ArcElement, DoughnutController)
 
@@ -439,6 +465,7 @@ const currentPage = ref(1)
 const pageSize = ref(10)
 
 const isModalOpen = ref(false)
+const isTelegramModalOpen = ref(false)
 const isEditMode = ref(false)
 const editingId = ref<string | null>(null)
 

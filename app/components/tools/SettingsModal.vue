@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { ref, reactive, onMounted, computed } from 'vue'
 import { usePrintSettings, type PrintConfig } from '@/composables/usePrintSettings'
+import ConnectTelegramCard from '@/components/documents/ConnectTelegramCard.vue'
 
 const emit = defineEmits(['close'])
 
 // Active tab in Settings Modal
-const activeTab = ref<'invoice' | 'interface' | 'utility' | 'data'>('invoice')
+const activeTab = ref<'invoice' | 'interface' | 'utility' | 'notifications' | 'data'>('invoice')
 
 // Global Utility Preferences
 const preferences = ref({
@@ -307,7 +308,30 @@ onMounted(async () => {
             </div>
           </button>
 
-          <!-- Tab 4: Backup & Data Sync -->
+          <!-- Tab 4: Notifications -->
+          <button
+            type="button"
+            class="flex items-center gap-3 px-3.5 py-3 rounded-2xl text-left text-xs font-bold transition cursor-pointer shrink-0 md:shrink"
+            :class="[
+              activeTab === 'notifications'
+                ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/20'
+                : 'text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800/60 hover:text-slate-900 dark:hover:text-white'
+            ]"
+            @click="activeTab = 'notifications'"
+          >
+            <div 
+              class="w-7 h-7 rounded-xl flex items-center justify-center shrink-0"
+              :class="activeTab === 'notifications' ? 'bg-white/20 text-white' : 'bg-slate-200/70 dark:bg-zinc-800 text-indigo-600 dark:text-indigo-400'"
+            >
+              <UIcon name="i-heroicons-bell-alert" class="w-4 h-4" />
+            </div>
+            <div class="flex-1 min-w-0">
+              <div class="truncate font-black">Telegram Alerts</div>
+              <div class="text-[10px] opacity-80 font-medium truncate">Document expiry bot</div>
+            </div>
+          </button>
+
+          <!-- Tab 5: Backup & Data Sync -->
           <button
             type="button"
             class="flex items-center gap-3 px-3.5 py-3 rounded-2xl text-left text-xs font-bold transition cursor-pointer shrink-0 md:shrink"
@@ -645,7 +669,15 @@ onMounted(async () => {
             </div>
           </div>
 
-          <!-- ================= TAB 4: BACKUP & DATA SYNC ================= -->
+          <!-- ================= TAB 4: TELEGRAM NOTIFICATIONS ================= -->
+          <div v-else-if="activeTab === 'notifications'" class="space-y-6 animate-in fade-in duration-150">
+            <h3 class="text-[10px] font-black text-slate-400 dark:text-zinc-500 uppercase tracking-widest pb-1 border-b border-slate-100 dark:border-zinc-800">
+              Document Expiry Notifications
+            </h3>
+            <ConnectTelegramCard />
+          </div>
+
+          <!-- ================= TAB 5: BACKUP & DATA SYNC ================= -->
           <div v-else-if="activeTab === 'data'" class="space-y-6 animate-in fade-in duration-150">
             <h3 class="text-[10px] font-black text-slate-400 dark:text-zinc-500 uppercase tracking-widest pb-1 border-b border-slate-100 dark:border-zinc-800">
               Configuration Sync & Backup

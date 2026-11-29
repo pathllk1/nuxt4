@@ -13,6 +13,16 @@
     </div>
 
     <div class="relative z-10 flex items-center gap-2">
+      <UButton
+        @click="$emit('telegram')"
+        icon="i-lucide-send"
+        size="xs"
+        color="neutral"
+        variant="solid"
+        class="bg-white/15 hover:bg-white/25 text-white border border-white/25 font-bold px-3 py-2 cursor-pointer transition shadow-xs"
+      >
+        Telegram Alerts
+      </UButton>
       <UButton 
         @click="$emit('add')"
         icon="i-lucide-plus"
@@ -30,5 +40,6 @@
 <script setup lang="ts">
 defineEmits<{
   (e: 'add'): void
+  (e: 'telegram'): void
 }>()
 </script>

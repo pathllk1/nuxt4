@@ -43,7 +43,13 @@ export default defineNuxtConfig({
   runtimeConfig: {
     gstAcceleratorApiKey: process.env.GST_ACCELERATOR_API_KEY || '',
     gstAcceleratorBaseUrl: process.env.GST_ACCELERATOR_BASE_URL || 'https://gstaccelerator.in',
+    telegramBotToken: process.env.TELEGRAM_BOT_TOKEN || '',
+    telegramBotUsername: process.env.TELEGRAM_BOT_USERNAME || '',
+    telegramWebhookSecret: process.env.TELEGRAM_WEBHOOK_SECRET || '',
+    cronSecret: process.env.CRON_SECRET || '',
+    appTimezone: process.env.APP_TIMEZONE || 'Asia/Kolkata',
     public: {
+      appUrl: process.env.NUXT_PUBLIC_APP_URL || 'http://localhost:3000',
       upstashRedisRestUrl: process.env.NUXT_PUBLIC_UPSTASH_REDIS_REST_URL || process.env.UPSTASH_REDIS_REST_URL || '',
       upstashRedisRestReadToken: process.env.NUXT_PUBLIC_UPSTASH_REDIS_REST_READ_TOKEN || '',
       firebase: {

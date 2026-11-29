@@ -174,6 +174,30 @@ export default defineEventHandler(async (event) => {
     }
   }
 
+  // 2b. Rate Limiting for Telegram link/preference mutations
+  if (
+    path.startsWith('/api/telegram/link') ||
+    path.startsWith('/api/telegram/preferences') ||
+    path.startsWith('/api/telegram/unlink')
+  ) {
+    const ip = getRequestIP(event, { xForwardedFor: true }) || 'unknown';
+    const routeKey = path.includes('/link') ? 'tg-link' : path.includes('/unlink') ? 'tg-unlink' : 'tg-prefs';
+    const maxReq = path.includes('/link') ? 10 : 20;
+    const limitCheck = await checkRateLimit(ip, routeKey, maxReq, 60 * 1000);
+
+    if (!limitCheck.allowed) {
+      setHeader(event, 'Retry-After', String(limitCheck.retryAfter) as any);
+      throw createError({
+        statusCode: 429,
+        statusMessage: 'Too Many Requests',
+        data: {
+          retryAfter: limitCheck.retryAfter,
+          message: `Too many requests. Please try again after ${limitCheck.retryAfter} seconds.`
+        }
+      });
+    }
+  }
+
   // 3. XSS Sanitization for Request Body & Query Parameters
   // Sanitize query params
   const query = getQuery(event);
