@@ -35,6 +35,8 @@ const isMemberSlideoverOpen = ref(false)
 const savingMember = ref(false)
 const selectedMember = ref<any>(null)
 const memberCategoryFilter = ref<'all' | 'Staff' | 'Supervisor' | 'Subcontractor'>('all')
+const confirmDeleteUserId = ref<string | null>(null)
+const deletingMemberId = ref<string | null>(null)
 
 const memberForm = reactive({
   name: '',
@@ -99,14 +101,6 @@ const statusOptions = [
 const roleOptions = [
   { label: 'Standard User', value: 'standard' },
   { label: 'SuperAdmin', value: 'superadmin' }
-]
-
-const memberColumns = [
-  { accessorKey: 'name', header: 'Member' },
-  { accessorKey: 'grade', header: 'Grade & Ledger Link' },
-  { accessorKey: 'role', header: 'System Role' },
-  { accessorKey: 'status', header: 'Status' },
-  { id: 'actions', header: 'Actions' }
 ]
 
 const filteredMembers = computed(() => {
@@ -220,7 +214,7 @@ const fetchDashboardSummary = async () => {
 
 const fetchData = async () => {
   if (!selectedFirmId.value) return
-  
+
   loading.value = true
   try {
     await Promise.all([
@@ -250,6 +244,7 @@ onMounted(() => {
 })
 
 watch([selectedFirmId, isOwnerOrAdmin], () => {
+  confirmDeleteUserId.value = null
   if (selectedFirmId.value) {
     fetchData()
   } else {
@@ -351,710 +346,830 @@ const onMemberSubmit = async () => {
   }
 }
 
-const deleteMember = async (userId: string) => {
+const requestDeleteMember = (userId: string) => {
   if (userId === user.value?.id) {
     toast.add({ title: 'Invalid action', description: 'You cannot remove yourself from the firm', color: 'error' })
     return
   }
-  if (confirm('Are you sure you want to remove this member from the firm?')) {
-    try {
-      const res = await api.delete(`/firms/${selectedFirmId.value}/members/${userId}`)
-      toast.add({ title: 'Success', description: res.message || 'Member removed', color: 'success' })
-      fetchMembers()
-    } catch (err: any) {
-      toast.add({ title: 'Error', description: err.message, color: 'error' })
-    }
+  confirmDeleteUserId.value = userId
+}
+
+const confirmDeleteMember = async (userId: string) => {
+  deletingMemberId.value = userId
+  try {
+    const res = await api.delete(`/firms/${selectedFirmId.value}/members/${userId}`)
+    toast.add({ title: 'Success', description: res.message || 'Member removed', color: 'success' })
+    confirmDeleteUserId.value = null
+    fetchMembers()
+  } catch (err: any) {
+    toast.add({ title: 'Error', description: err.message, color: 'error' })
+  } finally {
+    deletingMemberId.value = null
   }
 }
 </script>
 
 <template>
-  <div class="space-y-5 p-4 md:p-6 w-full max-w-none">
-    
-    <!-- Top Executive Header -->
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200/80 dark:border-slate-800">
-      <div>
-        <div class="flex items-center gap-2.5">
-          <h1 class="text-2xl font-black text-slate-800 dark:text-slate-100 tracking-tight">Dashboard</h1>
-          <UBadge v-if="activeFirmGrade" variant="subtle" color="primary" class="font-bold text-[10px] uppercase py-0.5 px-2">
-            {{ activeFirmGrade }}
-          </UBadge>
-        </div>
-        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-          <span class="font-bold text-slate-700 dark:text-slate-200">{{ activeFirmName }}</span>
-          <span class="mx-1.5">•</span>
-          <span>Welcome, {{ user?.name }}</span>
-        </p>
-      </div>
+  <div class="relative min-h-[calc(100vh-5rem)] w-full text-white antialiased selection:bg-white/25 selection:text-white">
+    <!-- Full-Bleed Local Emerald Forest Backdrop (0% Raw Scrim, Zero External Requests) -->
+    <img
+      src="/images/photo-1475924156734-496f6cac6ec1.jpg"
+      alt="Sunlit Emerald Forest backdrop"
+      class="pointer-events-none fixed inset-0 z-0 h-full w-full select-none object-cover"
+    />
+    <div
+      aria-hidden="true"
+      class="pointer-events-none fixed inset-0 z-0 bg-black/0"
+    />
 
-      <!-- Header Actions -->
-      <div class="flex items-center gap-2 self-start sm:self-auto">
-        <div v-if="!selectedFirmId" class="text-amber-600 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 px-3 py-1 rounded-full text-xs font-semibold animate-pulse">
-          Please select a firm to view data
-        </div>
+    <!-- Foreground Crystal Glass Workspace (0% Fill · 0px Blur · Specular Edges) -->
+    <div class="relative z-10 w-full max-w-none space-y-5 px-4 py-5 md:py-6 md:pr-6 md:pl-8">
 
-        <template v-else>
-          <UButton 
-            icon="i-heroicons-user-group" 
-            label="Master Roll" 
-            to="/master-roll" 
-            size="sm" 
-            variant="outline" 
-            color="neutral" 
-            class="font-bold text-xs" 
-          />
-
-          <UButton 
-            icon="i-heroicons-document-plus" 
-            label="Post Voucher" 
-            to="/accounting/daybook" 
-            size="sm" 
-            class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs" 
-          />
-        </template>
-      </div>
-    </div>
-
-    <!-- Segmented Navigation Tabs -->
-    <div class="flex items-center justify-between gap-2 border-b border-slate-200/60 dark:border-slate-800 pb-2">
-      <div class="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-900 p-1 rounded-xl">
-        <button
-          type="button"
-          @click="activeTab = 'overview'"
-          :class="activeTab === 'overview'
-            ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs font-bold'
-            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white font-medium'"
-          class="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs transition cursor-pointer"
-        >
-          <UIcon name="i-heroicons-chart-pie" class="w-4 h-4" />
-          <span>Executive Overview</span>
-        </button>
-
-        <button
-          v-if="isOwnerOrAdmin"
-          type="button"
-          @click="activeTab = 'team'"
-          :class="activeTab === 'team'
-            ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs font-bold'
-            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white font-medium'"
-          class="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs transition cursor-pointer"
-        >
-          <UIcon name="i-heroicons-user-group" class="w-4 h-4" />
-          <span>Team & Subcontractors</span>
-          <UBadge variant="subtle" size="sm" color="neutral" class="text-[9px] py-0 px-1 ml-0.5">
-            {{ members.length }}
-          </UBadge>
-        </button>
-
-        <button
-          v-if="isOwnerOrAdmin"
-          type="button"
-          @click="activeTab = 'settings'"
-          :class="activeTab === 'settings'
-            ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs font-bold'
-            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white font-medium'"
-          class="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs transition cursor-pointer"
-        >
-          <UIcon name="i-heroicons-cog-6-tooth" class="w-4 h-4" />
-          <span>Firm Settings & Audit</span>
-        </button>
-      </div>
-
-      <div class="hidden md:flex items-center gap-2 text-xs text-slate-500 font-medium">
-        <span class="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-        <span>GL Double-Entry Active</span>
-      </div>
-    </div>
-
-    <!-- ═══════════════════════════════════════════════════════════════════ -->
-    <!-- TAB 1: EXECUTIVE OVERVIEW                                           -->
-    <!-- ═══════════════════════════════════════════════════════════════════ -->
-    <div v-if="activeTab === 'overview'" class="space-y-5">
-      
-      <!-- 6-Grid KPI Cards -->
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3.5">
-        
-        <!-- Card 1: Gross Revenue -->
-        <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs rounded-xl p-3.5 transition hover:shadow-md hover:border-slate-300">
-          <div class="flex items-center justify-between">
-            <span class="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Gross Turnover</span>
-            <div class="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-900">
-              <UIcon name="i-heroicons-chart-bar" class="w-4 h-4" />
-            </div>
-          </div>
-          <p class="text-xl font-black text-slate-800 dark:text-slate-100 mt-2">
-            {{ formatINR(summary?.metrics?.revenue) }}
-          </p>
-          <p class="text-[10px] text-slate-400 mt-1 truncate">Current Period Sales</p>
-        </div>
-
-        <!-- Card 2: Receivables (Sundry Debtors) -->
-        <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs rounded-xl p-3.5 transition hover:shadow-md hover:border-slate-300">
-          <div class="flex items-center justify-between">
-            <span class="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Receivables (AR)</span>
-            <div class="p-1.5 rounded-lg bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border border-blue-100 dark:border-blue-900">
-              <UIcon name="i-heroicons-arrow-trending-up" class="w-4 h-4" />
-            </div>
-          </div>
-          <p class="text-xl font-black text-blue-600 dark:text-blue-400 mt-2">
-            {{ formatINR(summary?.metrics?.receivables) }}
-          </p>
-          <p class="text-[10px] text-slate-400 mt-1 truncate">Sundry Debtors Balance</p>
-        </div>
-
-        <!-- Card 3: Payables (Sundry Creditors) -->
-        <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs rounded-xl p-3.5 transition hover:shadow-md hover:border-slate-300">
-          <div class="flex items-center justify-between">
-            <span class="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Payables (AP)</span>
-            <div class="p-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 border border-amber-100 dark:border-amber-900">
-              <UIcon name="i-heroicons-arrow-trending-down" class="w-4 h-4" />
-            </div>
-          </div>
-          <p class="text-xl font-black text-amber-600 dark:text-amber-400 mt-2">
-            {{ formatINR(summary?.metrics?.payables) }}
-          </p>
-          <p class="text-[10px] text-slate-400 mt-1 truncate">Sundry Creditors Outstanding</p>
-        </div>
-
-        <!-- Card 4: Statutory Liabilities (GST + TDS) -->
-        <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs rounded-xl p-3.5 transition hover:shadow-md hover:border-slate-300">
-          <div class="flex items-center justify-between">
-            <span class="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Tax Liabilities</span>
-            <div class="p-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border border-rose-100 dark:border-rose-900">
-              <UIcon name="i-heroicons-receipt-percent" class="w-4 h-4" />
-            </div>
-          </div>
-          <p class="text-xl font-black text-rose-600 dark:text-rose-400 mt-2">
-            {{ formatINR(summary?.metrics?.statutoryTax) }}
-          </p>
-          <p class="text-[10px] text-slate-400 mt-1 truncate">
-            TDS: {{ formatINR(summary?.metrics?.tdsDue) }} | GST: {{ formatINR(summary?.metrics?.gstDue) }}
-          </p>
-        </div>
-
-        <!-- Card 5: Inventory Stock Value -->
-        <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs rounded-xl p-3.5 transition hover:shadow-md hover:border-slate-300">
-          <div class="flex items-center justify-between">
-            <span class="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Stock Valuation</span>
-            <div class="p-1.5 rounded-lg bg-teal-50 dark:bg-teal-950/40 text-teal-600 dark:text-teal-400 border border-teal-100 dark:border-teal-900">
-              <UIcon name="i-heroicons-cube" class="w-4 h-4" />
-            </div>
-          </div>
-          <p class="text-xl font-black text-teal-700 dark:text-teal-400 mt-2">
-            {{ formatINR(summary?.metrics?.stockValue) }}
-          </p>
-          <p class="text-[10px] text-slate-400 mt-1 truncate">Live Inventory Assets</p>
-        </div>
-
-        <!-- Card 6: Workforce & Bills -->
-        <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs rounded-xl p-3.5 transition hover:shadow-md hover:border-slate-300">
-          <div class="flex items-center justify-between">
-            <span class="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Muster Roll</span>
-            <div class="p-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 border border-indigo-100 dark:border-indigo-900">
-              <UIcon name="i-heroicons-user-group" class="w-4 h-4" />
-            </div>
-          </div>
-          <p class="text-xl font-black text-indigo-600 dark:text-indigo-400 mt-2">
-            {{ summary?.metrics?.activeWorkers ?? 0 }} <span class="text-xs font-normal text-slate-400">Workers</span>
-          </p>
-          <p class="text-[10px] text-slate-400 mt-1 truncate">{{ summary?.metrics?.activeBillsCount ?? 0 }} Registered Bills</p>
-        </div>
-      </div>
-
-      <!-- Compliance & Balance Status Alert -->
-      <div class="flex flex-col sm:flex-row items-center justify-between p-3 bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800 rounded-xl text-xs gap-2">
-        <div class="flex items-center gap-2 text-emerald-900 dark:text-emerald-200 font-medium">
-          <UIcon name="i-heroicons-check-badge" class="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-          <span>Accounting Engine Status: <strong>Double-Entry Invariant Verified</strong> across all journals</span>
-        </div>
-        <div class="flex items-center gap-2">
-          <UBadge variant="subtle" color="success" class="font-bold text-[10px]">
-            FY: {{ summary?.financialYear || '2026-27' }}
-          </UBadge>
-          <UBadge variant="subtle" :color="summary?.compliance?.isPeriodLocked ? 'error' : 'primary'" class="font-bold text-[10px]">
-            {{ summary?.compliance?.isPeriodLocked ? 'PERIOD LOCKED' : 'OPEN FOR POSTING' }}
-          </UBadge>
-        </div>
-      </div>
-
-      <!-- 2-Column Section: Recent Activity & Quick Navigation -->
-      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        
-        <!-- Left 2 Cols: Recent Financial Vouchers Activity -->
-        <UCard class="lg:col-span-2 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs rounded-xl" :ui="{ body: 'p-0', header: 'px-4 py-3 border-b border-slate-100 dark:border-slate-800' }">
-          <template #header>
-            <div class="flex items-center justify-between">
-              <div class="flex items-center gap-2">
-                <UIcon name="i-heroicons-queue-list" class="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                <h3 class="font-bold text-sm text-slate-800 dark:text-slate-100 uppercase tracking-wider">Recent Financial Activity</h3>
-              </div>
-              <UButton size="xs" variant="ghost" color="primary" label="View Daybook" to="/accounting/daybook" class="text-xs font-bold" />
-            </div>
-          </template>
-
-          <div v-if="summary?.recentVouchers?.length > 0" class="divide-y divide-slate-100 dark:divide-slate-800">
-            <div 
-              v-for="v in summary.recentVouchers" 
-              :key="v._id" 
-              class="flex items-center justify-between p-3.5 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition"
+      <!-- Top Executive Header -->
+      <header class="flex flex-col justify-between gap-4 rounded-3xl border border-white/25 border-t-white/45 border-l-white/30 bg-transparent p-5 shadow-[0_8px_32px_rgba(0,0,0,0.2)] ring-1 ring-inset ring-white/10 backdrop-blur-none sm:flex-row sm:items-center">
+        <div>
+          <div class="flex flex-wrap items-center gap-2.5">
+            <h1 class="text-2xl font-black tracking-tight text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)]">
+              Dashboard
+            </h1>
+            <span
+              v-if="activeFirmGrade"
+              class="rounded-full border border-white/35 bg-transparent px-2.5 py-0.5 text-[10px] font-bold tracking-wider text-emerald-200 uppercase drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]"
             >
-              <div class="flex items-center gap-3 min-w-0">
-                <div class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0 border border-slate-200/60 dark:border-slate-700">
-                  <UIcon 
-                    :name="v.voucherType === 'SALES' ? 'i-heroicons-arrow-up-right' : v.voucherType === 'PURCHASE' ? 'i-heroicons-arrow-down-left' : 'i-heroicons-arrows-right-left'" 
-                    class="w-4 h-4 text-slate-600 dark:text-slate-300"
-                  />
-                </div>
-                <div class="min-w-0">
-                  <div class="flex items-center gap-2">
-                    <p class="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">{{ v.accountHead }}</p>
-                    <UBadge variant="subtle" size="sm" :color="v.voucherType === 'SALES' ? 'success' : v.voucherType === 'PURCHASE' ? 'info' : 'neutral'" class="text-[9px] font-bold py-0 px-1.5 uppercase">
-                      {{ v.voucherType }}
-                    </UBadge>
+              {{ activeFirmGrade }}
+            </span>
+          </div>
+          <p class="mt-1 text-xs text-white/90 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+            <span class="font-bold text-white">{{ activeFirmName }}</span>
+            <span class="mx-1.5 text-white/60">•</span>
+            <span>Welcome, {{ user?.name }}</span>
+          </p>
+        </div>
+
+        <!-- Header Actions -->
+        <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <div
+            v-if="!selectedFirmId"
+            class="animate-pulse rounded-full border border-amber-300/60 bg-transparent px-3.5 py-1.5 text-xs font-semibold text-amber-200 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]"
+          >
+            Please select a firm to view data
+          </div>
+
+          <template v-else>
+            <NuxtLink
+              to="/master-roll"
+              class="inline-flex items-center gap-1.5 rounded-2xl border border-white/30 border-t-white/50 bg-transparent px-3.5 py-2 text-xs font-bold text-white no-underline drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all duration-200 hover:-translate-y-0.5 hover:border-white/60 hover:bg-white/[0.06]"
+            >
+              <UIcon name="i-heroicons-user-group" class="h-4 w-4" />
+              <span>Master Roll</span>
+            </NuxtLink>
+
+            <NuxtLink
+              to="/accounting/daybook"
+              class="inline-flex items-center gap-1.5 rounded-2xl border border-white/45 border-t-white/70 bg-transparent px-3.5 py-2 text-xs font-bold text-emerald-200 no-underline shadow-[0_8px_24px_rgba(0,0,0,0.2)] drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all duration-200 hover:-translate-y-0.5 hover:border-white/75 hover:bg-white/[0.08]"
+            >
+              <UIcon name="i-heroicons-document-plus" class="h-4 w-4" />
+              <span>Post Voucher</span>
+            </NuxtLink>
+          </template>
+        </div>
+      </header>
+
+      <!-- Segmented Navigation Tabs -->
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div
+          role="tablist"
+          aria-label="Dashboard Sections"
+          class="flex flex-wrap items-center gap-1 rounded-2xl border border-white/25 border-t-white/45 border-l-white/30 bg-transparent p-1 shadow-[0_8px_32px_rgba(0,0,0,0.2)] ring-1 ring-inset ring-white/10 backdrop-blur-none"
+        >
+          <button
+            type="button"
+            role="tab"
+            :aria-selected="activeTab === 'overview'"
+            :class="activeTab === 'overview'
+              ? 'border-white/55 bg-white/[0.08] font-bold text-white'
+              : 'border-transparent bg-transparent font-medium text-white/85 hover:border-white/25 hover:bg-white/[0.04] hover:text-white'"
+            class="flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-1.5 text-xs drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all"
+            @click="activeTab = 'overview'"
+          >
+            <UIcon name="i-heroicons-chart-pie" class="h-4 w-4" />
+            <span>Executive Overview</span>
+          </button>
+
+          <button
+            v-if="isOwnerOrAdmin"
+            type="button"
+            role="tab"
+            :aria-selected="activeTab === 'team'"
+            :class="activeTab === 'team'
+              ? 'border-white/55 bg-white/[0.08] font-bold text-white'
+              : 'border-transparent bg-transparent font-medium text-white/85 hover:border-white/25 hover:bg-white/[0.04] hover:text-white'"
+            class="flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-1.5 text-xs drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all"
+            @click="activeTab = 'team'"
+          >
+            <UIcon name="i-heroicons-user-group" class="h-4 w-4" />
+            <span>Team &amp; Subcontractors</span>
+            <span class="rounded-full border border-white/30 bg-transparent px-1.5 py-0 text-[9px] font-bold text-emerald-200">
+              {{ members.length }}
+            </span>
+          </button>
+
+          <button
+            v-if="isOwnerOrAdmin"
+            type="button"
+            role="tab"
+            :aria-selected="activeTab === 'settings'"
+            :class="activeTab === 'settings'
+              ? 'border-white/55 bg-white/[0.08] font-bold text-white'
+              : 'border-transparent bg-transparent font-medium text-white/85 hover:border-white/25 hover:bg-white/[0.04] hover:text-white'"
+            class="flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-1.5 text-xs drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all"
+            @click="activeTab = 'settings'"
+          >
+            <UIcon name="i-heroicons-cog-6-tooth" class="h-4 w-4" />
+            <span>Firm Settings &amp; Audit</span>
+          </button>
+        </div>
+
+        <div class="hidden items-center gap-2 rounded-full border border-white/25 bg-transparent px-3.5 py-1.5 text-xs font-medium text-white/95 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] md:flex">
+          <span class="inline-block h-2 w-2 animate-pulse rounded-full bg-emerald-300 shadow-[0_0_8px_rgba(110,231,183,0.9)]"></span>
+          <span>GL Double-Entry Active</span>
+        </div>
+      </div>
+
+      <!-- ═══════════════════════════════════════════════════════════════════ -->
+      <!-- TAB 1: EXECUTIVE OVERVIEW                                           -->
+      <!-- ═══════════════════════════════════════════════════════════════════ -->
+      <div v-if="activeTab === 'overview'" class="space-y-5">
+
+        <!-- 6-Grid KPI Cards -->
+        <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+
+          <!-- Card 1: Gross Revenue -->
+          <article class="rounded-3xl border border-white/25 border-t-white/45 border-l-white/30 bg-transparent p-4 shadow-[0_8px_32px_rgba(0,0,0,0.2)] ring-1 ring-inset ring-white/10 backdrop-blur-none transition-all duration-300 hover:-translate-y-0.5 hover:border-white/55 hover:bg-white/[0.05]">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-bold tracking-wider text-white/90 uppercase drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">Gross Turnover</span>
+              <span class="flex h-8 w-8 items-center justify-center rounded-2xl border border-white/30 bg-transparent text-emerald-200 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+                <UIcon name="i-heroicons-chart-bar" class="h-4 w-4" />
+              </span>
+            </div>
+            <p class="mt-2.5 text-xl font-black text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)]">
+              {{ formatINR(summary?.metrics?.revenue) }}
+            </p>
+            <p class="mt-1 truncate text-[10px] text-white/85 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">Current Period Sales</p>
+          </article>
+
+          <!-- Card 2: Receivables (Sundry Debtors) -->
+          <article class="rounded-3xl border border-white/25 border-t-white/45 border-l-white/30 bg-transparent p-4 shadow-[0_8px_32px_rgba(0,0,0,0.2)] ring-1 ring-inset ring-white/10 backdrop-blur-none transition-all duration-300 hover:-translate-y-0.5 hover:border-white/55 hover:bg-white/[0.05]">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-bold tracking-wider text-white/90 uppercase drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">Receivables (AR)</span>
+              <span class="flex h-8 w-8 items-center justify-center rounded-2xl border border-white/30 bg-transparent text-sky-200 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+                <UIcon name="i-heroicons-arrow-trending-up" class="h-4 w-4" />
+              </span>
+            </div>
+            <p class="mt-2.5 text-xl font-black text-sky-200 drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)]">
+              {{ formatINR(summary?.metrics?.receivables) }}
+            </p>
+            <p class="mt-1 truncate text-[10px] text-white/85 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">Sundry Debtors Balance</p>
+          </article>
+
+          <!-- Card 3: Payables (Sundry Creditors) -->
+          <article class="rounded-3xl border border-white/25 border-t-white/45 border-l-white/30 bg-transparent p-4 shadow-[0_8px_32px_rgba(0,0,0,0.2)] ring-1 ring-inset ring-white/10 backdrop-blur-none transition-all duration-300 hover:-translate-y-0.5 hover:border-white/55 hover:bg-white/[0.05]">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-bold tracking-wider text-white/90 uppercase drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">Payables (AP)</span>
+              <span class="flex h-8 w-8 items-center justify-center rounded-2xl border border-white/30 bg-transparent text-amber-200 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+                <UIcon name="i-heroicons-arrow-trending-down" class="h-4 w-4" />
+              </span>
+            </div>
+            <p class="mt-2.5 text-xl font-black text-amber-200 drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)]">
+              {{ formatINR(summary?.metrics?.payables) }}
+            </p>
+            <p class="mt-1 truncate text-[10px] text-white/85 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">Sundry Creditors Outstanding</p>
+          </article>
+
+          <!-- Card 4: Statutory Liabilities (GST + TDS) -->
+          <article class="rounded-3xl border border-white/25 border-t-white/45 border-l-white/30 bg-transparent p-4 shadow-[0_8px_32px_rgba(0,0,0,0.2)] ring-1 ring-inset ring-white/10 backdrop-blur-none transition-all duration-300 hover:-translate-y-0.5 hover:border-white/55 hover:bg-white/[0.05]">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-bold tracking-wider text-white/90 uppercase drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">Tax Liabilities</span>
+              <span class="flex h-8 w-8 items-center justify-center rounded-2xl border border-white/30 bg-transparent text-rose-200 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+                <UIcon name="i-heroicons-receipt-percent" class="h-4 w-4" />
+              </span>
+            </div>
+            <p class="mt-2.5 text-xl font-black text-rose-200 drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)]">
+              {{ formatINR(summary?.metrics?.statutoryTax) }}
+            </p>
+            <p class="mt-1 truncate text-[10px] text-white/85 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+              TDS: {{ formatINR(summary?.metrics?.tdsDue) }} | GST: {{ formatINR(summary?.metrics?.gstDue) }}
+            </p>
+          </article>
+
+          <!-- Card 5: Inventory Stock Value -->
+          <article class="rounded-3xl border border-white/25 border-t-white/45 border-l-white/30 bg-transparent p-4 shadow-[0_8px_32px_rgba(0,0,0,0.2)] ring-1 ring-inset ring-white/10 backdrop-blur-none transition-all duration-300 hover:-translate-y-0.5 hover:border-white/55 hover:bg-white/[0.05]">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-bold tracking-wider text-white/90 uppercase drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">Stock Valuation</span>
+              <span class="flex h-8 w-8 items-center justify-center rounded-2xl border border-white/30 bg-transparent text-teal-200 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+                <UIcon name="i-heroicons-cube" class="h-4 w-4" />
+              </span>
+            </div>
+            <p class="mt-2.5 text-xl font-black text-teal-200 drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)]">
+              {{ formatINR(summary?.metrics?.stockValue) }}
+            </p>
+            <p class="mt-1 truncate text-[10px] text-white/85 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">Live Inventory Assets</p>
+          </article>
+
+          <!-- Card 6: Workforce & Bills -->
+          <article class="rounded-3xl border border-white/25 border-t-white/45 border-l-white/30 bg-transparent p-4 shadow-[0_8px_32px_rgba(0,0,0,0.2)] ring-1 ring-inset ring-white/10 backdrop-blur-none transition-all duration-300 hover:-translate-y-0.5 hover:border-white/55 hover:bg-white/[0.05]">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-bold tracking-wider text-white/90 uppercase drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">Muster Roll</span>
+              <span class="flex h-8 w-8 items-center justify-center rounded-2xl border border-white/30 bg-transparent text-indigo-200 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+                <UIcon name="i-heroicons-user-group" class="h-4 w-4" />
+              </span>
+            </div>
+            <p class="mt-2.5 text-xl font-black text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)]">
+              {{ summary?.metrics?.activeWorkers ?? 0 }} <span class="text-xs font-semibold text-white/80">Workers</span>
+            </p>
+            <p class="mt-1 truncate text-[10px] text-white/85 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">{{ summary?.metrics?.activeBillsCount ?? 0 }} Registered Bills</p>
+          </article>
+        </div>
+
+        <!-- Compliance & Balance Status Alert -->
+        <div class="flex flex-col items-center justify-between gap-2 rounded-2xl border border-white/25 border-t-white/45 border-l-white/30 bg-transparent p-3.5 text-xs shadow-[0_8px_32px_rgba(0,0,0,0.2)] ring-1 ring-inset ring-white/10 backdrop-blur-none sm:flex-row">
+          <div class="flex items-center gap-2 font-medium text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+            <UIcon name="i-heroicons-check-badge" class="h-5 w-5 shrink-0 text-emerald-200" />
+            <span>Accounting Engine Status: <strong class="text-emerald-200">Double-Entry Invariant Verified</strong> across all journals</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="rounded-full border border-emerald-300/50 bg-transparent px-2.5 py-0.5 text-[10px] font-bold text-emerald-200 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+              FY: {{ summary?.financialYear || '2026-27' }}
+            </span>
+            <span
+              class="rounded-full border bg-transparent px-2.5 py-0.5 text-[10px] font-bold drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]"
+              :class="summary?.compliance?.isPeriodLocked ? 'border-rose-300/60 text-rose-200' : 'border-white/40 text-white'"
+            >
+              {{ summary?.compliance?.isPeriodLocked ? 'PERIOD LOCKED' : 'OPEN FOR POSTING' }}
+            </span>
+          </div>
+        </div>
+
+        <!-- 2-Column Section: Recent Activity & Quick Navigation -->
+        <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
+
+          <!-- Left 2 Cols: Recent Financial Vouchers Activity -->
+          <section class="overflow-hidden rounded-3xl border border-white/25 border-t-white/45 border-l-white/30 bg-transparent shadow-[0_8px_32px_rgba(0,0,0,0.2)] ring-1 ring-inset ring-white/10 backdrop-blur-none lg:col-span-2">
+            <div class="flex items-center justify-between border-b border-white/20 px-5 py-3.5">
+              <div class="flex items-center gap-2">
+                <UIcon name="i-heroicons-queue-list" class="h-4 w-4 text-emerald-200 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]" />
+                <h3 class="text-sm font-bold tracking-wider text-white uppercase drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">Recent Financial Activity</h3>
+              </div>
+              <NuxtLink
+                to="/accounting/daybook"
+                class="rounded-xl border border-white/30 bg-transparent px-3 py-1 text-xs font-bold text-white no-underline drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all hover:border-white/60 hover:bg-white/[0.08]"
+              >
+                View Daybook
+              </NuxtLink>
+            </div>
+
+            <div v-if="summary?.recentVouchers?.length > 0" class="divide-y divide-white/15">
+              <div
+                v-for="v in summary.recentVouchers"
+                :key="v._id"
+                class="flex items-center justify-between p-3.5 transition-colors duration-200 hover:bg-white/[0.05]"
+              >
+                <div class="flex min-w-0 items-center gap-3">
+                  <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/30 bg-transparent text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+                    <UIcon
+                      :name="v.voucherType === 'SALES' ? 'i-heroicons-arrow-up-right' : v.voucherType === 'PURCHASE' ? 'i-heroicons-arrow-down-left' : 'i-heroicons-arrows-right-left'"
+                      class="h-4 w-4"
+                    />
                   </div>
-                  <p class="text-[11px] text-slate-400 mt-0.5 truncate">
-                    <span class="font-mono text-[10px] text-slate-500">{{ v.voucherNo }}</span>
-                    <span v-if="v.narration" class="ml-1.5">• {{ v.narration }}</span>
+                  <div class="min-w-0">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <p class="truncate text-xs font-bold text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">{{ v.accountHead }}</p>
+                      <span
+                        class="rounded-full border border-white/30 bg-transparent px-2 py-0 text-[9px] font-bold uppercase drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]"
+                        :class="v.voucherType === 'SALES' ? 'text-emerald-200' : v.voucherType === 'PURCHASE' ? 'text-sky-200' : 'text-white/90'"
+                      >
+                        {{ v.voucherType }}
+                      </span>
+                    </div>
+                    <p class="mt-0.5 truncate text-[11px] text-white/85 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+                      <span class="font-mono text-[10px] text-white/95">{{ v.voucherNo }}</span>
+                      <span v-if="v.narration" class="ml-1.5">• {{ v.narration }}</span>
+                    </p>
+                  </div>
+                </div>
+
+                <div class="ml-3 shrink-0 text-right">
+                  <p v-if="v.debitAmount > 0" class="text-xs font-extrabold text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.9)]">
+                    {{ formatINR(v.debitAmount) }} <span class="font-mono text-[9px] text-white/75">DR</span>
+                  </p>
+                  <p v-else class="text-xs font-extrabold text-emerald-200 drop-shadow-[0_1px_6px_rgba(0,0,0,0.9)]">
+                    {{ formatINR(v.creditAmount) }} <span class="font-mono text-[9px] text-emerald-200/85">CR</span>
+                  </p>
+                  <p class="mt-0.5 text-[10px] text-white/80 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">{{ formatDate(v.transactionDate) }}</p>
+                </div>
+              </div>
+            </div>
+
+            <div v-else class="py-12 text-center text-xs text-white/85 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+              No recent voucher transactions recorded yet.
+            </div>
+          </section>
+
+          <!-- Right 1 Col: Quick Module Hub -->
+          <section class="overflow-hidden rounded-3xl border border-white/25 border-t-white/45 border-l-white/30 bg-transparent shadow-[0_8px_32px_rgba(0,0,0,0.2)] ring-1 ring-inset ring-white/10 backdrop-blur-none">
+            <div class="flex items-center gap-2 border-b border-white/20 px-5 py-3.5">
+              <UIcon name="i-heroicons-squares-2x2" class="h-4 w-4 text-emerald-200 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]" />
+              <h3 class="text-sm font-bold tracking-wider text-white uppercase drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">Module Shortcuts</h3>
+            </div>
+
+            <div class="space-y-2 p-3.5">
+              <NuxtLink to="/accounting/statements" class="group flex items-center justify-between rounded-2xl border border-white/20 bg-transparent p-2.5 no-underline transition-all hover:border-white/50 hover:bg-white/[0.06]">
+                <div class="flex items-center gap-2.5">
+                  <span class="flex h-8 w-8 items-center justify-center rounded-xl border border-white/30 bg-transparent text-sky-200 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+                    <UIcon name="i-heroicons-presentation-chart-line" class="h-4 w-4" />
+                  </span>
+                  <div>
+                    <p class="text-xs font-bold text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">P&amp;L &amp; Balance Sheet</p>
+                    <p class="text-[10px] text-white/80 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">Audited Financial Statements</p>
+                  </div>
+                </div>
+                <UIcon name="i-heroicons-chevron-right" class="h-4 w-4 text-white/75 transition-transform group-hover:translate-x-0.5 group-hover:text-white" />
+              </NuxtLink>
+
+              <NuxtLink to="/accounting/gst-returns" class="group flex items-center justify-between rounded-2xl border border-white/20 bg-transparent p-2.5 no-underline transition-all hover:border-white/50 hover:bg-white/[0.06]">
+                <div class="flex items-center gap-2.5">
+                  <span class="flex h-8 w-8 items-center justify-center rounded-xl border border-white/30 bg-transparent text-emerald-200 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+                    <UIcon name="i-heroicons-document-currency-rupee" class="h-4 w-4" />
+                  </span>
+                  <div>
+                    <p class="text-xs font-bold text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">GST Returns Engine</p>
+                    <p class="text-[10px] text-white/80 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">GSTR-1, GSTR-3B &amp; 2A Match</p>
+                  </div>
+                </div>
+                <UIcon name="i-heroicons-chevron-right" class="h-4 w-4 text-white/75 transition-transform group-hover:translate-x-0.5 group-hover:text-white" />
+              </NuxtLink>
+
+              <NuxtLink to="/accounting/tds-manager" class="group flex items-center justify-between rounded-2xl border border-white/20 bg-transparent p-2.5 no-underline transition-all hover:border-white/50 hover:bg-white/[0.06]">
+                <div class="flex items-center gap-2.5">
+                  <span class="flex h-8 w-8 items-center justify-center rounded-xl border border-white/30 bg-transparent text-amber-200 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+                    <UIcon name="i-heroicons-building-library" class="h-4 w-4" />
+                  </span>
+                  <div>
+                    <p class="text-xs font-bold text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">TDS Return Manager</p>
+                    <p class="text-[10px] text-white/80 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">Sec 194C &amp; Form 26Q Filing</p>
+                  </div>
+                </div>
+                <UIcon name="i-heroicons-chevron-right" class="h-4 w-4 text-white/75 transition-transform group-hover:translate-x-0.5 group-hover:text-white" />
+              </NuxtLink>
+
+              <NuxtLink to="/subcontractor" class="group flex items-center justify-between rounded-2xl border border-white/20 bg-transparent p-2.5 no-underline transition-all hover:border-white/50 hover:bg-white/[0.06]">
+                <div class="flex items-center gap-2.5">
+                  <span class="flex h-8 w-8 items-center justify-center rounded-xl border border-white/30 bg-transparent text-amber-200 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+                    <UIcon name="i-heroicons-wrench-screwdriver" class="h-4 w-4" />
+                  </span>
+                  <div>
+                    <p class="text-xs font-bold text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">Subcontractor Payouts</p>
+                    <p class="text-[10px] text-white/80 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">Wallets &amp; TDS u/s 194C</p>
+                  </div>
+                </div>
+                <UIcon name="i-heroicons-chevron-right" class="h-4 w-4 text-white/75 transition-transform group-hover:translate-x-0.5 group-hover:text-white" />
+              </NuxtLink>
+
+              <NuxtLink to="/inventory" class="group flex items-center justify-between rounded-2xl border border-white/20 bg-transparent p-2.5 no-underline transition-all hover:border-white/50 hover:bg-white/[0.06]">
+                <div class="flex items-center gap-2.5">
+                  <span class="flex h-8 w-8 items-center justify-center rounded-xl border border-white/30 bg-transparent text-teal-200 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+                    <UIcon name="i-heroicons-cube" class="h-4 w-4" />
+                  </span>
+                  <div>
+                    <p class="text-xs font-bold text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">Stock &amp; Inventory</p>
+                    <p class="text-[10px] text-white/80 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">Item Registry &amp; Delivery Notes</p>
+                  </div>
+                </div>
+                <UIcon name="i-heroicons-chevron-right" class="h-4 w-4 text-white/75 transition-transform group-hover:translate-x-0.5 group-hover:text-white" />
+              </NuxtLink>
+
+              <NuxtLink to="/master-roll" class="group flex items-center justify-between rounded-2xl border border-white/20 bg-transparent p-2.5 no-underline transition-all hover:border-white/50 hover:bg-white/[0.06]">
+                <div class="flex items-center gap-2.5">
+                  <span class="flex h-8 w-8 items-center justify-center rounded-xl border border-white/30 bg-transparent text-indigo-200 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+                    <UIcon name="i-heroicons-users" class="h-4 w-4" />
+                  </span>
+                  <div>
+                    <p class="text-xs font-bold text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">Muster Roll &amp; Wages</p>
+                    <p class="text-[10px] text-white/80 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">Attendance &amp; Site Slips</p>
+                  </div>
+                </div>
+                <UIcon name="i-heroicons-chevron-right" class="h-4 w-4 text-white/75 transition-transform group-hover:translate-x-0.5 group-hover:text-white" />
+              </NuxtLink>
+            </div>
+          </section>
+        </div>
+
+      </div>
+
+      <!-- ═══════════════════════════════════════════════════════════════════ -->
+      <!-- TAB 2: TEAM & SUBCONTRACTORS                                        -->
+      <!-- ═══════════════════════════════════════════════════════════════════ -->
+      <div v-else-if="activeTab === 'team'" class="space-y-4">
+        <section class="overflow-hidden rounded-3xl border border-white/25 border-t-white/45 border-l-white/30 bg-transparent shadow-[0_8px_32px_rgba(0,0,0,0.2)] ring-1 ring-inset ring-white/10 backdrop-blur-none">
+          <div class="flex flex-col justify-between gap-3 border-b border-white/20 px-5 py-4 sm:flex-row sm:items-center">
+            <div>
+              <h3 class="text-sm font-bold tracking-wider text-white uppercase drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+                Firm Team Members &amp; Subcontractors
+              </h3>
+              <p class="mt-0.5 text-[11px] text-white/85 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+                Manage credentials, site supervisors, and 194C subcontractor tax links
+              </p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-amber-300/50 bg-transparent px-3 py-1.5 text-xs font-bold text-amber-200 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all hover:border-amber-200 hover:bg-white/[0.06]"
+                @click="openMemberSlideover(null, 'Subcontractor')"
+              >
+                <UIcon name="i-heroicons-wrench-screwdriver" class="h-4 w-4" />
+                <span>Register Subcontractor</span>
+              </button>
+              <button
+                type="button"
+                class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-white/45 border-t-white/70 bg-transparent px-3 py-1.5 text-xs font-bold text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all hover:border-white/75 hover:bg-white/[0.08]"
+                @click="openMemberSlideover()"
+              >
+                <UIcon name="i-heroicons-plus" class="h-4 w-4" />
+                <span>Add Member</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Category Filters -->
+          <div class="flex flex-wrap items-center gap-1.5 border-b border-white/15 bg-transparent px-5 py-3 text-xs">
+            <span class="mr-1 text-[11px] font-bold text-white/80 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">Filter:</span>
+            <button
+              type="button"
+              :class="memberCategoryFilter === 'all' ? 'border-white/55 bg-white/[0.08] font-bold text-white' : 'border-transparent bg-transparent font-medium text-white/85 hover:border-white/30 hover:bg-white/[0.04]'"
+              class="cursor-pointer rounded-xl border px-3 py-1 text-xs drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all"
+              @click="memberCategoryFilter = 'all'"
+            >
+              All Members
+            </button>
+            <button
+              type="button"
+              :class="memberCategoryFilter === 'Staff' ? 'border-white/55 bg-white/[0.08] font-bold text-white' : 'border-transparent bg-transparent font-medium text-white/85 hover:border-white/30 hover:bg-white/[0.04]'"
+              class="cursor-pointer rounded-xl border px-3 py-1 text-xs drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all"
+              @click="memberCategoryFilter = 'Staff'"
+            >
+              Staff
+            </button>
+            <button
+              type="button"
+              :class="memberCategoryFilter === 'Supervisor' ? 'border-amber-300/60 bg-white/[0.08] font-bold text-amber-200' : 'border-transparent bg-transparent font-medium text-white/85 hover:border-white/30 hover:bg-white/[0.04]'"
+              class="cursor-pointer rounded-xl border px-3 py-1 text-xs drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all"
+              @click="memberCategoryFilter = 'Supervisor'"
+            >
+              Site Supervisors
+            </button>
+            <button
+              type="button"
+              :class="memberCategoryFilter === 'Subcontractor' ? 'border-sky-300/60 bg-white/[0.08] font-bold text-sky-200' : 'border-transparent bg-transparent font-medium text-white/85 hover:border-white/30 hover:bg-white/[0.04]'"
+              class="cursor-pointer rounded-xl border px-3 py-1 text-xs drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all"
+              @click="memberCategoryFilter = 'Subcontractor'"
+            >
+              Subcontractors (194C)
+            </button>
+          </div>
+
+          <!-- Pure Crystal Glass Table -->
+          <div class="overflow-x-auto bg-transparent">
+            <table class="min-w-full divide-y divide-white/15 text-left text-xs">
+              <thead class="border-b border-white/20 bg-transparent text-[11px] font-bold tracking-wider text-white uppercase drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+                <tr>
+                  <th scope="col" class="px-5 py-3.5">Member</th>
+                  <th scope="col" class="px-5 py-3.5">Grade &amp; Ledger Link</th>
+                  <th scope="col" class="px-5 py-3.5">System Role</th>
+                  <th scope="col" class="px-5 py-3.5">Status</th>
+                  <th scope="col" class="px-5 py-3.5 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-white/15 text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+                <tr v-if="membersLoading">
+                  <td colspan="5" class="px-5 py-10 text-center text-xs text-white/85">
+                    Loading firm members...
+                  </td>
+                </tr>
+                <tr v-else-if="filteredMembers.length === 0">
+                  <td colspan="5" class="px-5 py-10 text-center text-xs text-white/85">
+                    No members match the selected filter.
+                  </td>
+                </tr>
+                <tr
+                  v-for="m in filteredMembers"
+                  v-else
+                  :key="m.userId"
+                  class="transition-colors duration-200 hover:bg-white/[0.05]"
+                >
+                  <td class="px-5 py-3.5">
+                    <div class="flex items-center gap-2.5">
+                      <div class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/35 bg-transparent text-xs font-bold text-white">
+                        {{ (m.name || 'U').charAt(0).toUpperCase() }}
+                      </div>
+                      <div>
+                        <p class="text-xs font-bold text-white">{{ m.name }}</p>
+                        <p class="text-[10px] text-white/80">{{ m.email }}</p>
+                      </div>
+                    </div>
+                  </td>
+
+                  <td class="px-5 py-3.5">
+                    <span
+                      class="rounded-full border border-white/30 bg-transparent px-2 py-0.5 text-[9px] font-bold uppercase"
+                      :class="m.grade === 'Supervisor' ? 'text-amber-200' : m.grade === 'Subcontractor' ? 'text-sky-200' : m.grade === 'Owner' ? 'text-rose-200' : m.grade === 'Admin' ? 'text-emerald-200' : 'text-white'"
+                    >
+                      {{ m.grade }}
+                    </span>
+                    <div v-if="m.linkedLedgerHead" class="mt-0.5 max-w-[200px] truncate font-mono text-[10px] text-white/85" :title="m.linkedLedgerHead">
+                      {{ m.linkedLedgerHead }}
+                    </div>
+                    <div v-if="m.panNumber" class="font-mono text-[10px] text-white/80">
+                      PAN: {{ m.panNumber }}
+                    </div>
+                  </td>
+
+                  <td class="px-5 py-3.5">
+                    <span
+                      class="rounded-full border border-white/30 bg-transparent px-2 py-0.5 text-[9px] font-black uppercase"
+                      :class="m.role === 'superadmin' ? 'text-emerald-200' : 'text-white/90'"
+                    >
+                      {{ m.role }}
+                    </span>
+                  </td>
+
+                  <td class="px-5 py-3.5">
+                    <span
+                      class="inline-flex items-center gap-1.5 rounded-full border border-white/30 bg-transparent px-2 py-0.5 text-[9px] font-bold uppercase"
+                      :class="m.status === 'active' ? 'text-emerald-200' : m.status === 'pending' ? 'text-amber-200' : 'text-rose-200'"
+                    >
+                      <span
+                        class="h-1.5 w-1.5 rounded-full"
+                        :class="m.status === 'active' ? 'bg-emerald-300' : m.status === 'pending' ? 'bg-amber-300' : 'bg-rose-300'"
+                      ></span>
+                      {{ m.status }}
+                    </span>
+                  </td>
+
+                  <td class="px-5 py-3.5 text-right">
+                    <div
+                      v-if="String(m.userId) !== String(user?.id) && !(m.grade === 'Owner' && activeFirmGrade !== 'Owner')"
+                      class="inline-flex items-center justify-end gap-1.5"
+                    >
+                      <template v-if="confirmDeleteUserId === m.userId">
+                        <span class="text-[10px] font-semibold text-rose-200">Remove?</span>
+                        <button
+                          type="button"
+                          :disabled="deletingMemberId === m.userId"
+                          class="cursor-pointer rounded-lg border border-rose-300/60 bg-transparent px-2 py-1 text-[10px] font-bold text-rose-200 transition hover:bg-white/[0.08] disabled:opacity-50"
+                          @click="confirmDeleteMember(m.userId)"
+                        >
+                          {{ deletingMemberId === m.userId ? '...' : 'Confirm' }}
+                        </button>
+                        <button
+                          type="button"
+                          class="cursor-pointer rounded-lg border border-white/30 bg-transparent px-2 py-1 text-[10px] font-medium text-white/90 transition hover:bg-white/[0.06]"
+                          @click="confirmDeleteUserId = null"
+                        >
+                          Cancel
+                        </button>
+                      </template>
+                      <template v-else>
+                        <button
+                          type="button"
+                          aria-label="Edit member"
+                          class="cursor-pointer rounded-lg border border-white/25 bg-transparent p-1.5 text-white transition hover:border-white/55 hover:bg-white/[0.08]"
+                          @click="openMemberSlideover(m)"
+                        >
+                          <UIcon name="i-heroicons-pencil-square" class="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Remove member"
+                          class="cursor-pointer rounded-lg border border-rose-300/40 bg-transparent p-1.5 text-rose-200 transition hover:border-rose-200 hover:bg-white/[0.08]"
+                          @click="requestDeleteMember(m.userId)"
+                        >
+                          <UIcon name="i-heroicons-trash" class="h-4 w-4" />
+                        </button>
+                      </template>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <!-- ═══════════════════════════════════════════════════════════════════ -->
+      <!-- TAB 3: FIRM SETTINGS & AUDIT                                        -->
+      <!-- ═══════════════════════════════════════════════════════════════════ -->
+      <div v-else-if="activeTab === 'settings'" class="space-y-4">
+        <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+
+          <!-- Firm Settings Card -->
+          <section class="overflow-hidden rounded-3xl border border-white/25 border-t-white/45 border-l-white/30 bg-transparent shadow-[0_8px_32px_rgba(0,0,0,0.2)] ring-1 ring-inset ring-white/10 backdrop-blur-none">
+            <div class="border-b border-white/20 px-5 py-3.5">
+              <h3 class="text-sm font-bold tracking-wider text-white uppercase drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">Statutory &amp; GST Configuration</h3>
+              <p class="mt-0.5 text-[10px] text-white/80 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">Toggle tax rates, HSN requirements, and statutory ledger posting</p>
+            </div>
+
+            <div class="p-4">
+              <div class="flex items-center justify-between gap-3 rounded-2xl border border-white/25 bg-transparent p-4">
+                <div>
+                  <h4 class="text-xs font-bold text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">GST Billing &amp; Tax Calculation</h4>
+                  <p class="mt-0.5 text-[10px] text-white/80 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">Automate CGST/SGST/IGST posting on Sales and Purchases</p>
+                </div>
+                <UCheckbox
+                  :model-value="gstEnabled"
+                  :disabled="updatingGst"
+                  size="md"
+                  @update:model-value="toggleGst"
+                />
+              </div>
+            </div>
+          </section>
+
+          <!-- Your Firms List -->
+          <section class="overflow-hidden rounded-3xl border border-white/25 border-t-white/45 border-l-white/30 bg-transparent shadow-[0_8px_32px_rgba(0,0,0,0.2)] ring-1 ring-inset ring-white/10 backdrop-blur-none">
+            <div class="flex items-center justify-between border-b border-white/20 px-5 py-3.5">
+              <h3 class="text-sm font-bold tracking-wider text-white uppercase drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">Switch Active Firm</h3>
+              <span class="text-xs text-white/80 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">{{ user?.firms?.length || 0 }} Associated Firms</span>
+            </div>
+
+            <div class="space-y-2 p-4">
+              <div
+                v-for="f in user?.firms"
+                :key="getFirmId(f.firm)"
+                class="flex items-center justify-between rounded-2xl border p-2.5 transition-all"
+                :class="getFirmId(f.firm) === selectedFirmId
+                  ? 'border-white/55 bg-white/[0.06]'
+                  : 'border-white/20 bg-transparent hover:border-white/45 hover:bg-white/[0.04]'"
+              >
+                <div class="flex items-center gap-3">
+                  <div class="flex h-7 w-7 items-center justify-center rounded-xl border border-white/30 bg-transparent text-emerald-200 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+                    <UIcon name="i-heroicons-building-office-2" class="h-4 w-4" />
+                  </div>
+                  <span class="text-xs font-bold text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">{{ typeof f.firm === 'object' ? f.firm.name : 'Selected Firm' }}</span>
+                </div>
+                <div class="flex items-center gap-2">
+                  <span class="rounded-full border border-white/30 bg-transparent px-2 py-0.5 text-[9px] font-bold text-emerald-200 uppercase drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+                    {{ f.grade }}
+                  </span>
+                  <button
+                    v-if="getFirmId(f.firm) !== selectedFirmId"
+                    type="button"
+                    class="cursor-pointer rounded-xl border border-white/35 bg-transparent px-2.5 py-1 text-[10px] font-bold text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition hover:border-white/65 hover:bg-white/[0.08]"
+                    @click="selectFirm(getFirmId(f.firm))"
+                  >
+                    Switch
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <!-- Security & Audit Trail -->
+        <section class="overflow-hidden rounded-3xl border border-white/25 border-t-white/45 border-l-white/30 bg-transparent shadow-[0_8px_32px_rgba(0,0,0,0.2)] ring-1 ring-inset ring-white/10 backdrop-blur-none">
+          <div class="flex items-center justify-between border-b border-white/20 px-5 py-3.5">
+            <h3 class="text-sm font-bold tracking-wider text-white uppercase drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">Security &amp; Authentication Logs</h3>
+            <span class="text-[10px] font-medium text-white/80 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">Recent 5 Events</span>
+          </div>
+
+          <div v-if="activity.length > 0" class="divide-y divide-white/15 p-2">
+            <div
+              v-for="log in activity"
+              :key="log._id"
+              class="flex items-center gap-3 rounded-2xl p-2.5 transition hover:bg-white/[0.05]"
+            >
+              <div class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/30 bg-transparent drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+                <UIcon
+                  :name="getSeverityIcon(log.severity)"
+                  :class="log.severity === 'high' || log.severity === 'critical' ? 'h-4 w-4 text-rose-200' : log.severity === 'medium' ? 'h-4 w-4 text-amber-200' : 'h-4 w-4 text-emerald-200'"
+                />
+              </div>
+              <div class="min-w-0 flex-1">
+                <p class="truncate text-xs font-bold capitalize text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">{{ log.action?.replace(/_/g, ' ') }}</p>
+                <p class="mt-0.5 text-[10px] text-white/80 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">{{ formatDateTime(log.timestamp) }}</p>
+              </div>
+              <span
+                class="rounded-full border border-white/30 bg-transparent px-2 py-0.5 text-[9px] font-bold uppercase drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]"
+                :class="getSeverityColor(log.severity) === 'error' ? 'text-rose-200' : getSeverityColor(log.severity) === 'warning' ? 'text-amber-200' : 'text-emerald-200'"
+              >
+                {{ log.severity }}
+              </span>
+            </div>
+          </div>
+          <div v-else class="py-8 text-center text-xs text-white/85 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+            No security events recorded recently.
+          </div>
+        </section>
+      </div>
+
+      <!-- ═══════════════════════════════════════════════════════════════════ -->
+      <!-- SLIDEOVER: Member & Subcontractor Registration                      -->
+      <!-- ═══════════════════════════════════════════════════════════════════ -->
+      <USlideover
+        v-model:open="isMemberSlideoverOpen"
+        :title="selectedMember ? 'Edit Firm Member' : 'Register Member / Subcontractor'"
+        :description="selectedMember ? 'Modify member permissions and assigned sites' : 'Create user credentials, assign firm grade, and configure statutory accounting'"
+        class="max-w-md sm:max-w-lg"
+      >
+        <template #body>
+          <form class="space-y-4 px-1 py-2" @submit.prevent="onMemberSubmit">
+
+            <UFormField v-if="!selectedMember" label="Full Legal Name" class="w-full">
+              <UInput v-model="memberForm.name" placeholder="e.g. Ramesh Kumar / Sharma Constructions" required class="w-full" />
+            </UFormField>
+
+            <UFormField label="Email Address" class="w-full">
+              <UInput v-model="memberForm.email" type="email" placeholder="name@company.com" required :disabled="!!selectedMember" class="w-full" />
+            </UFormField>
+
+            <UFormField v-if="!selectedMember" label="Temporary Password" class="w-full">
+              <UInput v-model="memberForm.password" type="password" placeholder="Minimum 8 characters" class="w-full" />
+            </UFormField>
+
+            <UFormField label="Firm Grade / Account Type" class="w-full">
+              <USelect v-model="memberForm.grade" :items="gradeOptions" class="w-full" />
+            </UFormField>
+
+            <!-- Supervisor Site Imprest Settings -->
+            <div v-if="memberForm.grade === 'Supervisor'" class="space-y-3 rounded-xl border border-amber-200 bg-amber-50/80 p-4 dark:border-amber-800 dark:bg-amber-950/30">
+              <div class="flex items-start gap-2">
+                <span class="shrink-0 text-base">👛</span>
+                <div>
+                  <p class="text-xs font-bold text-amber-900 dark:text-amber-200">Site Imprest Float Account</p>
+                  <p class="mt-0.5 text-[11px] leading-snug text-amber-800 dark:text-amber-300">
+                    A dedicated petty cash ledger head <code class="rounded bg-amber-100 px-1 font-mono font-bold dark:bg-amber-900/60">Advance - {{ memberForm.name || 'Supervisor' }} (Site)</code> will be automatically provisioned in Chart of Accounts under <strong>Loans &amp; Advances</strong>.
                   </p>
                 </div>
               </div>
 
-              <div class="text-right shrink-0 ml-3">
-                <p v-if="v.debitAmount > 0" class="text-xs font-extrabold text-slate-800 dark:text-slate-100">
-                  {{ formatINR(v.debitAmount) }} <span class="text-[9px] font-mono text-slate-400">DR</span>
-                </p>
-                <p v-else class="text-xs font-extrabold text-emerald-600 dark:text-emerald-400">
-                  {{ formatINR(v.creditAmount) }} <span class="text-[9px] font-mono text-emerald-500">CR</span>
-                </p>
-                <p class="text-[10px] text-slate-400 mt-0.5">{{ formatDate(v.transactionDate) }}</p>
+              <UFormField v-if="!selectedMember" label="Mobile Number" class="w-full">
+                <UInput v-model="memberForm.phone" placeholder="e.g. 9876543210" class="w-full" />
+              </UFormField>
+
+              <UFormField label="Assigned Projects / Sites (comma-separated)" class="w-full">
+                <UInput v-model="memberForm.assignedProjectIds" placeholder="e.g. Site-A, Tower-1, Bridge-Project" class="w-full" />
+              </UFormField>
+
+              <div v-if="selectedMember && selectedMember.linkedLedgerHead" class="pt-1 text-xs text-slate-600 dark:text-slate-300">
+                <span>Linked Imprest Head: </span>
+                <span class="font-mono font-bold text-slate-800 dark:text-slate-100">{{ selectedMember.linkedLedgerHead }}</span>
               </div>
             </div>
-          </div>
 
-          <div v-else class="py-12 text-center text-xs text-slate-400">
-            No recent voucher transactions recorded yet.
-          </div>
-        </UCard>
+            <!-- Subcontractor Direct Expense & TDS Settings -->
+            <div v-if="memberForm.grade === 'Subcontractor'" class="space-y-3 rounded-xl border border-indigo-200 bg-indigo-50/80 p-4 dark:border-indigo-800 dark:bg-indigo-950/30">
+              <div class="flex items-start gap-2">
+                <span class="shrink-0 text-base">🏗️</span>
+                <div>
+                  <p class="text-xs font-bold text-indigo-900 dark:text-indigo-200">Subcontractor Statutory &amp; TDS Setup</p>
+                  <p class="mt-0.5 text-[11px] leading-snug text-indigo-800 dark:text-indigo-300">
+                    A dedicated Direct Expense head <code class="rounded bg-indigo-100 px-1 font-mono font-bold dark:bg-indigo-900/60">Subcontract - {{ memberForm.name || 'Contractor' }}</code> will be auto-created in Chart of Accounts. All site slips will be sandboxed with <strong>zero impact on Core GL</strong>.
+                  </p>
+                </div>
+              </div>
 
-        <!-- Right 1 Col: Quick Module Hub -->
-        <UCard class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs rounded-xl" :ui="{ body: 'p-3', header: 'px-4 py-3 border-b border-slate-100 dark:border-slate-800' }">
-          <template #header>
-            <div class="flex items-center gap-2">
-              <UIcon name="i-heroicons-squares-2x2" class="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-              <h3 class="font-bold text-sm text-slate-800 dark:text-slate-100 uppercase tracking-wider">Module Shortcuts</h3>
+              <UFormField label="Income Tax PAN (for Section 194C TDS Rate)" class="w-full">
+                <UInput v-model="memberForm.panNumber" placeholder="e.g. ABCDE1234F (1% Indv, 2% Co, 20% None)" class="w-full font-mono uppercase" />
+              </UFormField>
+
+              <UFormField label="Assigned Projects / Sites (comma-separated)" class="w-full">
+                <UInput v-model="memberForm.assignedProjectIds" placeholder="e.g. Metro-Site-4, Flyover-North" class="w-full" />
+              </UFormField>
+
+              <div v-if="selectedMember && selectedMember.linkedLedgerHead" class="pt-1 text-xs text-slate-600 dark:text-slate-300">
+                <span>Linked Direct Expense Head: </span>
+                <span class="font-mono font-bold text-slate-800 dark:text-slate-100">{{ selectedMember.linkedLedgerHead }}</span>
+              </div>
             </div>
-          </template>
 
-          <div class="space-y-2">
-            <NuxtLink to="/accounting/statements" class="flex items-center justify-between p-2.5 rounded-lg border border-slate-100 dark:border-slate-800 hover:border-indigo-200 dark:hover:border-indigo-800 hover:bg-indigo-50/30 dark:hover:bg-indigo-950/20 transition group">
-              <div class="flex items-center gap-2.5">
-                <div class="p-1.5 rounded-md bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400">
-                  <UIcon name="i-heroicons-presentation-chart-line" class="w-4 h-4" />
-                </div>
-                <div>
-                  <p class="text-xs font-bold text-slate-700 dark:text-slate-200 group-hover:text-indigo-600">P&L & Balance Sheet</p>
-                  <p class="text-[10px] text-slate-400">Audited Financial Statements</p>
-                </div>
-              </div>
-              <UIcon name="i-heroicons-chevron-right" class="w-4 h-4 text-slate-400 group-hover:text-indigo-600" />
-            </NuxtLink>
+            <UFormField v-if="user?.role === 'superadmin'" label="System Role" class="w-full">
+              <USelect v-model="memberForm.role" :items="roleOptions" class="w-full" />
+            </UFormField>
 
-            <NuxtLink to="/accounting/gst-returns" class="flex items-center justify-between p-2.5 rounded-lg border border-slate-100 dark:border-slate-800 hover:border-emerald-200 dark:hover:border-emerald-800 hover:bg-emerald-50/30 dark:hover:bg-emerald-950/20 transition group">
-              <div class="flex items-center gap-2.5">
-                <div class="p-1.5 rounded-md bg-emerald-50 dark:bg-emerald-950 text-emerald-600 dark:text-emerald-400">
-                  <UIcon name="i-heroicons-document-currency-rupee" class="w-4 h-4" />
-                </div>
-                <div>
-                  <p class="text-xs font-bold text-slate-700 dark:text-slate-200 group-hover:text-emerald-600">GST Returns Engine</p>
-                  <p class="text-[10px] text-slate-400">GSTR-1, GSTR-3B & 2A Match</p>
-                </div>
-              </div>
-              <UIcon name="i-heroicons-chevron-right" class="w-4 h-4 text-slate-400 group-hover:text-emerald-600" />
-            </NuxtLink>
-
-            <NuxtLink to="/accounting/tds-manager" class="flex items-center justify-between p-2.5 rounded-lg border border-slate-100 dark:border-slate-800 hover:border-amber-200 dark:hover:border-amber-800 hover:bg-amber-50/30 dark:hover:bg-amber-950/20 transition group">
-              <div class="flex items-center gap-2.5">
-                <div class="p-1.5 rounded-md bg-amber-50 dark:bg-amber-950 text-amber-600 dark:text-amber-400">
-                  <UIcon name="i-heroicons-building-library" class="w-4 h-4" />
-                </div>
-                <div>
-                  <p class="text-xs font-bold text-slate-700 dark:text-slate-200 group-hover:text-amber-600">TDS Return Manager</p>
-                  <p class="text-[10px] text-slate-400">Sec 194C & Form 26Q Filing</p>
-                </div>
-              </div>
-              <UIcon name="i-heroicons-chevron-right" class="w-4 h-4 text-slate-400 group-hover:text-amber-600" />
-            </NuxtLink>
-
-            <NuxtLink to="/subcontractor" class="flex items-center justify-between p-2.5 rounded-lg border border-slate-100 dark:border-slate-800 hover:border-amber-200 dark:hover:border-amber-800 hover:bg-amber-50/30 dark:hover:bg-amber-950/20 transition group">
-              <div class="flex items-center gap-2.5">
-                <div class="p-1.5 rounded-md bg-amber-50 dark:bg-amber-950 text-amber-600 dark:text-amber-400">
-                  <UIcon name="i-heroicons-wrench-screwdriver" class="w-4 h-4" />
-                </div>
-                <div>
-                  <p class="text-xs font-bold text-slate-700 dark:text-slate-200 group-hover:text-amber-600">Subcontractor Payouts</p>
-                  <p class="text-[10px] text-slate-400">Wallets & TDS u/s 194C</p>
-                </div>
-              </div>
-              <UIcon name="i-heroicons-chevron-right" class="w-4 h-4 text-slate-400 group-hover:text-amber-600" />
-            </NuxtLink>
-
-            <NuxtLink to="/inventory" class="flex items-center justify-between p-2.5 rounded-lg border border-slate-100 dark:border-slate-800 hover:border-teal-200 dark:hover:border-teal-800 hover:bg-teal-50/30 dark:hover:bg-teal-950/20 transition group">
-              <div class="flex items-center gap-2.5">
-                <div class="p-1.5 rounded-md bg-teal-50 dark:bg-teal-950 text-teal-600 dark:text-teal-400">
-                  <UIcon name="i-heroicons-cube" class="w-4 h-4" />
-                </div>
-                <div>
-                  <p class="text-xs font-bold text-slate-700 dark:text-slate-200 group-hover:text-teal-600">Stock & Inventory</p>
-                  <p class="text-[10px] text-slate-400">Item Registry & Delivery Notes</p>
-                </div>
-              </div>
-              <UIcon name="i-heroicons-chevron-right" class="w-4 h-4 text-slate-400 group-hover:text-teal-600" />
-            </NuxtLink>
-
-            <NuxtLink to="/master-roll" class="flex items-center justify-between p-2.5 rounded-lg border border-slate-100 dark:border-slate-800 hover:border-violet-200 dark:hover:border-violet-800 hover:bg-violet-50/30 dark:hover:bg-violet-950/20 transition group">
-              <div class="flex items-center gap-2.5">
-                <div class="p-1.5 rounded-md bg-violet-50 dark:bg-violet-950 text-violet-600 dark:text-violet-400">
-                  <UIcon name="i-heroicons-users" class="w-4 h-4" />
-                </div>
-                <div>
-                  <p class="text-xs font-bold text-slate-700 dark:text-slate-200 group-hover:text-violet-600">Muster Roll & Wages</p>
-                  <p class="text-[10px] text-slate-400">Attendance & Site Slips</p>
-                </div>
-              </div>
-              <UIcon name="i-heroicons-chevron-right" class="w-4 h-4 text-slate-400 group-hover:text-violet-600" />
-            </NuxtLink>
-          </div>
-        </UCard>
-      </div>
-
-    </div>
-
-    <!-- ═══════════════════════════════════════════════════════════════════ -->
-    <!-- TAB 2: TEAM & SUBCONTRACTORS                                        -->
-    <!-- ═══════════════════════════════════════════════════════════════════ -->
-    <div v-else-if="activeTab === 'team'" class="space-y-4">
-      <UCard class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs rounded-xl" :ui="{ body: 'p-0', header: 'px-4 py-3 border-b border-slate-100 dark:border-slate-800' }">
-        <template #header>
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <h3 class="font-bold text-sm text-slate-800 dark:text-slate-100 uppercase tracking-wider">Firm Team Members & Subcontractors</h3>
-              <p class="text-[10px] text-slate-400 mt-0.5">Manage credentials, site supervisors, and 194C subcontractor tax links</p>
-            </div>
-            
-            <div class="flex items-center gap-2">
-              <UButton 
-                icon="i-heroicons-wrench-screwdriver" 
-                label="Register Subcontractor" 
-                size="xs" 
-                color="warning" 
-                variant="subtle" 
-                class="font-bold" 
-                @click="openMemberSlideover(null, 'Subcontractor')" 
-              />
-              <UButton 
-                icon="i-heroicons-plus" 
-                label="Add Member" 
-                size="xs" 
-                class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold" 
-                @click="openMemberSlideover()" 
-              />
-            </div>
-          </div>
+            <UFormField label="Account Status" class="w-full">
+              <USelect v-model="memberForm.status" :items="statusOptions" class="w-full" />
+            </UFormField>
+          </form>
         </template>
 
-        <!-- Category Filters -->
-        <div class="flex items-center gap-1.5 p-3 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 text-xs">
-          <span class="text-slate-400 font-bold mr-1 text-[11px]">Filter:</span>
-          <UButton 
-            size="xs" 
-            :variant="memberCategoryFilter === 'all' ? 'solid' : 'ghost'" 
-            :color="memberCategoryFilter === 'all' ? 'primary' : 'neutral'"
-            label="All Members"
-            @click="memberCategoryFilter = 'all'" 
-          />
-          <UButton 
-            size="xs" 
-            :variant="memberCategoryFilter === 'Staff' ? 'solid' : 'ghost'" 
-            :color="memberCategoryFilter === 'Staff' ? 'primary' : 'neutral'"
-            label="Staff"
-            @click="memberCategoryFilter = 'Staff'" 
-          />
-          <UButton 
-            size="xs" 
-            :variant="memberCategoryFilter === 'Supervisor' ? 'solid' : 'ghost'" 
-            :color="memberCategoryFilter === 'Supervisor' ? 'warning' : 'neutral'"
-            label="Site Supervisors"
-            @click="memberCategoryFilter = 'Supervisor'" 
-          />
-          <UButton 
-            size="xs" 
-            :variant="memberCategoryFilter === 'Subcontractor' ? 'solid' : 'ghost'" 
-            :color="memberCategoryFilter === 'Subcontractor' ? 'info' : 'neutral'"
-            label="Subcontractors (194C)"
-            @click="memberCategoryFilter = 'Subcontractor'" 
-          />
-        </div>
-
-        <div class="overflow-x-auto">
-          <UTable :data="filteredMembers" :columns="memberColumns" :loading="membersLoading">
-            <template #name-cell="{ row }">
-              <div class="flex items-center gap-2.5">
-                <div class="w-7 h-7 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center font-bold text-xs text-slate-700 dark:text-slate-300">
-                  {{ (row.original.name || 'U').charAt(0).toUpperCase() }}
-                </div>
-                <div>
-                  <p class="font-bold text-xs text-slate-800 dark:text-slate-100">{{ row.original.name }}</p>
-                  <p class="text-[10px] text-slate-400">{{ row.original.email }}</p>
-                </div>
-              </div>
-            </template>
-
-            <template #grade-cell="{ row }">
-              <div>
-                <UBadge
-                  variant="subtle"
-                  :color="row.original.grade === 'Supervisor' ? 'warning' : row.original.grade === 'Subcontractor' ? 'info' : row.original.grade === 'Owner' ? 'error' : row.original.grade === 'Admin' ? 'primary' : 'neutral'"
-                  class="text-[9px] uppercase font-bold py-0.5 px-1.5"
-                >
-                  {{ row.original.grade }}
-                </UBadge>
-                <div v-if="row.original.linkedLedgerHead" class="text-[9px] text-slate-500 font-mono mt-0.5 truncate max-w-[180px]" :title="row.original.linkedLedgerHead">
-                  {{ row.original.linkedLedgerHead }}
-                </div>
-                <div v-if="row.original.panNumber" class="text-[9px] text-slate-400 font-mono">
-                  PAN: {{ row.original.panNumber }}
-                </div>
-              </div>
-            </template>
-
-            <template #role-cell="{ row }">
-              <UBadge :color="row.original.role === 'superadmin' ? 'primary' : 'neutral'" variant="subtle" size="sm" class="uppercase font-black text-[9px] py-0.5 px-1.5">
-                {{ row.original.role }}
-              </UBadge>
-            </template>
-
-            <template #status-cell="{ row }">
-              <UBadge :color="row.original.status === 'active' ? 'success' : row.original.status === 'pending' ? 'warning' : 'error'" variant="subtle" class="text-[9px] uppercase font-bold py-0.5 px-1.5">
-                {{ row.original.status }}
-              </UBadge>
-            </template>
-
-            <template #actions-cell="{ row }">
-              <div class="flex items-center gap-1">
-                <UButton 
-                  v-if="String(row.original.userId) !== String(user?.id) && !(row.original.grade === 'Owner' && activeFirmGrade !== 'Owner')" 
-                  size="xs" 
-                  variant="ghost" 
-                  color="neutral" 
-                  icon="i-heroicons-pencil-square" 
-                  @click="openMemberSlideover(row.original)" 
-                />
-                <UButton 
-                  v-if="String(row.original.userId) !== String(user?.id) && !(row.original.grade === 'Owner' && activeFirmGrade !== 'Owner')" 
-                  size="xs" 
-                  variant="ghost" 
-                  color="error" 
-                  icon="i-heroicons-trash" 
-                  @click="deleteMember(row.original.userId)" 
-                />
-              </div>
-            </template>
-          </UTable>
-        </div>
-      </UCard>
-    </div>
-
-    <!-- ═══════════════════════════════════════════════════════════════════ -->
-    <!-- TAB 3: FIRM SETTINGS & AUDIT                                        -->
-    <!-- ═══════════════════════════════════════════════════════════════════ -->
-    <div v-else-if="activeTab === 'settings'" class="space-y-4">
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        
-        <!-- Firm Settings Card -->
-        <UCard class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs rounded-xl" :ui="{ body: 'p-4', header: 'px-4 py-3 border-b border-slate-100 dark:border-slate-800' }">
-          <template #header>
-            <div>
-              <h3 class="font-bold text-sm text-slate-800 dark:text-slate-100 uppercase tracking-wider">Statutory & GST Configuration</h3>
-              <p class="text-[10px] text-slate-400 mt-0.5">Toggle tax rates, HSN requirements, and statutory ledger posting</p>
-            </div>
-          </template>
-
-          <div class="space-y-3">
-            <div class="flex items-center justify-between p-3.5 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-100 dark:border-slate-800">
-              <div>
-                <h4 class="font-bold text-xs text-slate-700 dark:text-slate-200">GST Billing & Tax Calculation</h4>
-                <p class="text-[10px] text-slate-400 mt-0.5">Automate CGST/SGST/IGST posting on Sales and Purchases</p>
-              </div>
-              <UCheckbox
-                :model-value="gstEnabled"
-                @update:model-value="toggleGst"
-                :disabled="updatingGst"
-                size="md"
-              />
-            </div>
-          </div>
-        </UCard>
-
-        <!-- Your Firms List -->
-        <UCard class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs rounded-xl" :ui="{ body: 'p-4', header: 'px-4 py-3 border-b border-slate-100 dark:border-slate-800' }">
-          <template #header>
-            <div class="flex items-center justify-between">
-              <h3 class="font-bold text-sm text-slate-800 dark:text-slate-100 uppercase tracking-wider">Switch Active Firm</h3>
-              <span class="text-xs text-slate-400">{{ user?.firms?.length || 0 }} Associated Firms</span>
-            </div>
-          </template>
-
-          <div class="space-y-2">
-            <div 
-              v-for="f in user?.firms" 
-              :key="getFirmId(f.firm)" 
-              class="flex items-center justify-between p-2.5 rounded-lg border transition"
-              :class="getFirmId(f.firm) === selectedFirmId 
-                ? 'border-indigo-200 dark:border-indigo-800 bg-indigo-50/30 dark:bg-indigo-950/30 ring-1 ring-indigo-100 dark:ring-indigo-900' 
-                : 'border-slate-100 dark:border-slate-800 hover:border-slate-200 dark:hover:border-slate-700 bg-slate-50/40 dark:bg-slate-800/20'"
-            >
-              <div class="flex items-center gap-3">
-                <div :class="`w-7 h-7 rounded flex items-center justify-center border ${getFirmId(f.firm) === selectedFirmId ? 'bg-indigo-50 border-indigo-100 text-indigo-600' : 'bg-slate-50 border-slate-100 text-slate-500'}`">
-                  <UIcon name="i-heroicons-building-office-2" class="w-4 h-4" />
-                </div>
-                <span class="text-xs font-bold text-slate-700 dark:text-slate-200">{{ typeof f.firm === 'object' ? f.firm.name : 'Selected Firm' }}</span>
-              </div>
-              <div class="flex items-center gap-2">
-                <UBadge variant="outline" color="primary" class="text-[9px] uppercase font-bold py-0 px-1.5">{{ f.grade }}</UBadge>
-                <UButton v-if="getFirmId(f.firm) !== selectedFirmId" size="xs" variant="soft" color="primary" label="Switch" @click="selectFirm(getFirmId(f.firm))" class="text-[10px] font-bold px-2 py-0.5" />
-              </div>
-            </div>
-          </div>
-        </UCard>
-      </div>
-
-      <!-- Security & Audit Trail -->
-      <UCard class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs rounded-xl" :ui="{ body: 'p-4', header: 'px-4 py-3 border-b border-slate-100 dark:border-slate-800' }">
-        <template #header>
-          <div class="flex items-center justify-between">
-            <h3 class="font-bold text-sm text-slate-800 dark:text-slate-100 uppercase tracking-wider">Security & Authentication Logs</h3>
-            <span class="text-[10px] text-slate-400 font-medium">Recent 5 Events</span>
+        <template #footer>
+          <div class="flex w-full items-center justify-end gap-2">
+            <UButton variant="ghost" label="Cancel" color="neutral" class="font-bold" @click="isMemberSlideoverOpen = false" />
+            <UButton type="submit" label="Save Member" :loading="savingMember" color="primary" class="cursor-pointer font-bold" @click="onMemberSubmit" />
           </div>
         </template>
-        
-        <div v-if="activity.length > 0" class="space-y-2">
-          <div v-for="log in activity" :key="log._id" class="flex items-center gap-3 p-2 hover:bg-slate-50 dark:hover:bg-slate-800/40 rounded-lg transition border border-transparent hover:border-slate-100 dark:hover:border-slate-800">
-            <div class="w-7 h-7 rounded-full bg-slate-50 dark:bg-slate-800 flex items-center justify-center border border-slate-100 dark:border-slate-700">
-              <UIcon :name="getSeverityIcon(log.severity)" 
-                     :class="log.severity === 'high' || log.severity === 'critical' ? 'text-rose-500 w-4 h-4' : log.severity === 'medium' ? 'text-amber-500 w-4 h-4' : 'text-indigo-500 w-4 h-4'" />
-            </div>
-            <div class="flex-1 min-w-0">
-              <p class="text-xs font-bold text-slate-700 dark:text-slate-200 truncate capitalize">{{ log.action?.replace(/_/g, ' ') }}</p>
-              <p class="text-[10px] text-slate-400 mt-0.5">{{ formatDateTime(log.timestamp) }}</p>
-            </div>
-            <UBadge variant="subtle" size="sm" :color="getSeverityColor(log.severity)" class="text-[9px] uppercase font-bold py-0 px-1.5">
-              {{ log.severity }}
-            </UBadge>
-          </div>
-        </div>
-        <div v-else class="py-6 text-center text-xs text-slate-400">
-          No security events recorded recently.
-        </div>
-      </UCard>
+      </USlideover>
+
     </div>
-
-    <!-- ═══════════════════════════════════════════════════════════════════ -->
-    <!-- SLIDEOVER: Member & Subcontractor Registration                      -->
-    <!-- ═══════════════════════════════════════════════════════════════════ -->
-    <USlideover
-      v-model:open="isMemberSlideoverOpen"
-      :title="selectedMember ? 'Edit Firm Member' : 'Register Member / Subcontractor'"
-      :description="selectedMember ? 'Modify member permissions and assigned sites' : 'Create user credentials, assign firm grade, and configure statutory accounting'"
-      class="max-w-md sm:max-w-lg"
-    >
-      <template #body>
-        <form @submit.prevent="onMemberSubmit" class="space-y-4 px-1 py-2">
-          
-          <UFormField v-if="!selectedMember" label="Full Legal Name" class="w-full">
-            <UInput v-model="memberForm.name" placeholder="e.g. Ramesh Kumar / Sharma Constructions" required class="w-full" />
-          </UFormField>
-
-          <UFormField label="Email Address" class="w-full">
-            <UInput v-model="memberForm.email" type="email" placeholder="name@company.com" required :disabled="!!selectedMember" class="w-full" />
-          </UFormField>
-
-          <UFormField v-if="!selectedMember" label="Temporary Password" class="w-full">
-            <UInput v-model="memberForm.password" type="password" placeholder="Minimum 8 characters" class="w-full" />
-          </UFormField>
-
-          <UFormField label="Firm Grade / Account Type" class="w-full">
-            <USelect v-model="memberForm.grade" :items="gradeOptions" class="w-full" />
-          </UFormField>
-
-          <!-- Supervisor Site Imprest Settings -->
-          <div v-if="memberForm.grade === 'Supervisor'" class="p-4 bg-amber-50/80 dark:bg-amber-950/30 rounded-xl border border-amber-200 dark:border-amber-800 space-y-3">
-            <div class="flex items-start gap-2">
-              <span class="text-base shrink-0">👛</span>
-              <div>
-                <p class="text-xs font-bold text-amber-900 dark:text-amber-200">Site Imprest Float Account</p>
-                <p class="text-[11px] text-amber-800 dark:text-amber-300 mt-0.5 leading-snug">
-                  A dedicated petty cash ledger head <code class="font-mono font-bold bg-amber-100 dark:bg-amber-900/60 px-1 rounded">Advance - {{ memberForm.name || 'Supervisor' }} (Site)</code> will be automatically provisioned in Chart of Accounts under <strong>Loans & Advances</strong>.
-                </p>
-              </div>
-            </div>
-
-            <UFormField v-if="!selectedMember" label="Mobile Number" class="w-full">
-              <UInput v-model="memberForm.phone" placeholder="e.g. 9876543210" class="w-full" />
-            </UFormField>
-
-            <UFormField label="Assigned Projects / Sites (comma-separated)" class="w-full">
-              <UInput v-model="memberForm.assignedProjectIds" placeholder="e.g. Site-A, Tower-1, Bridge-Project" class="w-full" />
-            </UFormField>
-
-            <div v-if="selectedMember && selectedMember.linkedLedgerHead" class="text-xs text-slate-600 dark:text-slate-300 pt-1">
-              <span>Linked Imprest Head: </span>
-              <span class="font-mono font-bold text-slate-800 dark:text-slate-100">{{ selectedMember.linkedLedgerHead }}</span>
-            </div>
-          </div>
-
-          <!-- Subcontractor Direct Expense & TDS Settings -->
-          <div v-if="memberForm.grade === 'Subcontractor'" class="p-4 bg-indigo-50/80 dark:bg-indigo-950/30 rounded-xl border border-indigo-200 dark:border-indigo-800 space-y-3">
-            <div class="flex items-start gap-2">
-              <span class="text-base shrink-0">🏗️</span>
-              <div>
-                <p class="text-xs font-bold text-indigo-900 dark:text-indigo-200">Subcontractor Statutory & TDS Setup</p>
-                <p class="text-[11px] text-indigo-800 dark:text-indigo-300 mt-0.5 leading-snug">
-                  A dedicated Direct Expense head <code class="font-mono font-bold bg-indigo-100 dark:bg-indigo-900/60 px-1 rounded">Subcontract - {{ memberForm.name || 'Contractor' }}</code> will be auto-created in Chart of Accounts. All site slips will be sandboxed with <strong>zero impact on Core GL</strong>.
-                </p>
-              </div>
-            </div>
-
-            <UFormField label="Income Tax PAN (for Section 194C TDS Rate)" class="w-full">
-              <UInput v-model="memberForm.panNumber" placeholder="e.g. ABCDE1234F (1% Indv, 2% Co, 20% None)" class="w-full uppercase font-mono" />
-            </UFormField>
-
-            <UFormField label="Assigned Projects / Sites (comma-separated)" class="w-full">
-              <UInput v-model="memberForm.assignedProjectIds" placeholder="e.g. Metro-Site-4, Flyover-North" class="w-full" />
-            </UFormField>
-
-            <div v-if="selectedMember && selectedMember.linkedLedgerHead" class="text-xs text-slate-600 dark:text-slate-300 pt-1">
-              <span>Linked Direct Expense Head: </span>
-              <span class="font-mono font-bold text-slate-800 dark:text-slate-100">{{ selectedMember.linkedLedgerHead }}</span>
-            </div>
-          </div>
-
-          <UFormField v-if="user?.role === 'superadmin'" label="System Role" class="w-full">
-            <USelect v-model="memberForm.role" :items="roleOptions" class="w-full" />
-          </UFormField>
-
-          <UFormField label="Account Status" class="w-full">
-            <USelect v-model="memberForm.status" :items="statusOptions" class="w-full" />
-          </UFormField>
-        </form>
-      </template>
-
-      <template #footer>
-        <div class="flex items-center justify-end gap-2 w-full">
-          <UButton variant="ghost" label="Cancel" @click="isMemberSlideoverOpen = false" color="neutral" class="font-bold" />
-          <UButton type="submit" label="Save Member" :loading="savingMember" color="primary" class="font-bold cursor-pointer" @click="onMemberSubmit" />
-        </div>
-      </template>
-    </USlideover>
-
   </div>
 </template>
