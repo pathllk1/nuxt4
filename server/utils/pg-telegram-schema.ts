@@ -47,12 +47,17 @@ export const initTelegramPgTables = async (clientSql: postgres.Sql<any> | null):
         document_id UUID NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
         firm_id VARCHAR(24) NOT NULL,
         user_id VARCHAR(24) NOT NULL,
-        reminder_tier VARCHAR(16) NOT NULL,
+        reminder_tier VARCHAR(32) NOT NULL,
         target_expiry_date DATE NOT NULL,
         sent_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
         CONSTRAINT uq_telegram_notification_dedupe
           UNIQUE (document_id, user_id, reminder_tier, target_expiry_date)
       );
+    `;
+
+    await clientSql`
+      ALTER TABLE telegram_notification_logs
+      ALTER COLUMN reminder_tier TYPE VARCHAR(32);
     `;
 
     await clientSql`

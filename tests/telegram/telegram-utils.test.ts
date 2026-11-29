@@ -7,6 +7,7 @@ import {
   escapeTelegramHtml,
   formatDaysLeftLabel,
   getEligibleUserFirmIds,
+  getIsoWeekKey,
   getTodayYmdInTimezone,
   pickReminderTier,
   safeEqual,
@@ -54,20 +55,24 @@ describe('IST timezone date math & catch-up reminder tiers', () => {
     assert.equal(diffDaysYmd('2026-11-29', '2026-11-29'), 0);
   });
 
-  it('picks the most urgent catch-up tier >= daysLeft', () => {
-    assert.equal(pickReminderTier(31), undefined);
-    assert.equal(pickReminderTier(30)?.tier, '30d');
-    assert.equal(pickReminderTier(29)?.tier, '30d');
-    assert.equal(pickReminderTier(8)?.tier, '30d');
-    assert.equal(pickReminderTier(7)?.tier, '7d');
-    assert.equal(pickReminderTier(6)?.tier, '7d');
-    assert.equal(pickReminderTier(2)?.tier, '7d');
-    assert.equal(pickReminderTier(1)?.tier, '1d');
-    assert.equal(pickReminderTier(0)?.tier, '0d');
+  it('picks the most urgent catch-up tier >= daysLeft and weekly overdue tier when expired', () => {
+    assert.equal(pickReminderTier(31, '2026-11-29'), undefined);
+    assert.equal(pickReminderTier(30, '2026-11-29')?.tier, '30d');
+    assert.equal(pickReminderTier(29, '2026-11-29')?.tier, '30d');
+    assert.equal(pickReminderTier(8, '2026-11-29')?.tier, '30d');
+    assert.equal(pickReminderTier(7, '2026-11-29')?.tier, '7d');
+    assert.equal(pickReminderTier(6, '2026-11-29')?.tier, '7d');
+    assert.equal(pickReminderTier(2, '2026-11-29')?.tier, '7d');
+    assert.equal(pickReminderTier(1, '2026-11-29')?.tier, '1d');
+    assert.equal(pickReminderTier(0, '2026-11-29')?.tier, '0d');
+    assert.equal(getIsoWeekKey('2026-11-29'), 'ovd-2026-W48');
+    assert.equal(pickReminderTier(-23, '2026-11-29')?.tier, 'ovd-2026-W48');
     assert.equal(pickReminderTier(-1), undefined);
   });
 
-  it('formats human-readable expiry countdown labels', () => {
+  it('formats human-readable expiry countdown and overdue labels', () => {
+    assert.equal(formatDaysLeftLabel(-23), 'Expired 23 days ago');
+    assert.equal(formatDaysLeftLabel(-1), 'Expired 1 day ago');
     assert.equal(formatDaysLeftLabel(0), 'Expires TODAY');
     assert.equal(formatDaysLeftLabel(1), 'Expires TOMORROW');
     assert.equal(formatDaysLeftLabel(6), 'Expires in 6 days');

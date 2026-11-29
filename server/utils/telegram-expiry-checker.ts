@@ -98,7 +98,7 @@ export async function runTelegramExpiryCheck(options: ExpiryCheckOptions = {}) {
     // Housekeeping: delete expired one-time link tokens
     await sql`DELETE FROM telegram_link_tokens WHERE expires_at < NOW()`;
 
-    // 1. Query expiring PostgreSQL documents (excluding Closed)
+    // 1. Query expiring AND already-expired open PostgreSQL documents (excluding Closed)
     const expiringDocs = options.firmId
       ? await sql<ExpiringDocRow[]>`
           SELECT
@@ -110,7 +110,6 @@ export async function runTelegramExpiryCheck(options: ExpiryCheckOptions = {}) {
           FROM documents
           WHERE firm_id = ${options.firmId}
             AND status != 'Closed'
-            AND COALESCE(extended_expiry_date, original_expiry_date) >= ${todayYmd}::DATE
             AND COALESCE(extended_expiry_date, original_expiry_date) <= ${windowEndYmd}::DATE
           ORDER BY COALESCE(extended_expiry_date, original_expiry_date) ASC
         `
@@ -123,7 +122,6 @@ export async function runTelegramExpiryCheck(options: ExpiryCheckOptions = {}) {
             TO_CHAR(COALESCE(extended_expiry_date, original_expiry_date), 'YYYY-MM-DD') AS effective_expiry_date
           FROM documents
           WHERE status != 'Closed'
-            AND COALESCE(extended_expiry_date, original_expiry_date) >= ${todayYmd}::DATE
             AND COALESCE(extended_expiry_date, original_expiry_date) <= ${windowEndYmd}::DATE
           ORDER BY COALESCE(extended_expiry_date, original_expiry_date) ASC
         `;
@@ -264,7 +262,7 @@ export async function runTelegramExpiryCheck(options: ExpiryCheckOptions = {}) {
       if (!firmName) continue;
 
       const daysLeft = diffDaysYmd(doc.effective_expiry_date, todayYmd);
-      const tierObj = pickReminderTier(daysLeft);
+      const tierObj = pickReminderTier(daysLeft, todayYmd);
       if (!tierObj) continue;
 
       const firmRecipients = firmUsersMap.get(doc.firm_id) || [];
@@ -341,8 +339,9 @@ export async function runTelegramExpiryCheck(options: ExpiryCheckOptions = {}) {
         for (const alert of firmAlerts) {
           const titleSafe = escapeTelegramHtml(alert.documentName.slice(0, 140));
           const refSafe = escapeTelegramHtml(alert.referenceNumber.slice(0, 60));
+          const icon = alert.daysLeft < 0 ? '🔴' : '⏳';
           blocks.push(
-            `• <b>${titleSafe}</b> (${refSafe})\n  ⏳ ${alert.label} (${alert.targetExpiryDate})`
+            `• <b>${titleSafe}</b> (${refSafe})\n  ${icon} ${alert.label} (${alert.targetExpiryDate})`
           );
         }
         blocks.push('');

@@ -134,7 +134,8 @@ Run the same command a second time immediately — `usersNotified` will be `0` b
 
 ## 7. Reminder Engine Rules & Troubleshooting
 
-- **Catch-up Tiers**: `0d` (today), `1d` (tomorrow), `7d` (2–7 days left), `30d` (8–30 days left). If a cron run is missed or a document is added 4 days before expiry, it automatically catches up and displays the exact days remaining.
+- **Catch-up Tiers**: `0d` (today), `1d` (tomorrow), `7d` (2–7 days left), `30d` (8–30 days left), plus **weekly overdue reminders** (`ovd-YYYY-Www`, e.g., `ovd-2026-W48`) for open documents that have already passed their expiry date until they are marked `Closed` or extended.
+- **Database Audit Script**: Run `node --env-file=.env scripts/audit-telegram-documents.mjs` anytime for a read-only breakdown of PostgreSQL `documents`, `telegram_connections`, `telegram_notification_logs`, and MongoDB firms/users.
 - **Effective Expiry Date**: Uses `COALESCE(extended_expiry_date, original_expiry_date)` and ignores records where `status = 'Closed'`.
 - **Extending a Document**: Updating `extended_expiry_date` sets a new `target_expiry_date`, so all tiers automatically reset for the renewed date.
 - **Bot Blocked by User**: Either Telegram's `my_chat_member` webhook or a `403 Forbidden` send response immediately sets `notifications_enabled = false`.

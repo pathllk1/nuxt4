@@ -23,7 +23,7 @@ export const REMINDER_TIERS = [
   { daysBefore: 30, tier: '30d' },
 ] as const;
 
-export type ReminderTierCode = (typeof REMINDER_TIERS)[number]['tier'];
+export type ReminderTierCode = (typeof REMINDER_TIERS)[number]['tier'] | `ovd-${string}`;
 
 /**
  * Constant-time string comparison. Returns false if either input is missing/empty.
@@ -145,15 +145,37 @@ export function diffDaysYmd(targetYmd: string, baseYmd: string): number {
 }
 
 /**
- * Catch-up tier selection: smallest reminder tier >= daysLeft.
+ * Returns ISO-8601 week key for weekly overdue reminders, e.g. "ovd-2026-W48".
  */
-export function pickReminderTier(daysLeft: number) {
-  if (daysLeft < 0) return undefined;
+export function getIsoWeekKey(ymd: string): `ovd-${string}` {
+  const date = new Date(`${ymd}T00:00:00.000Z`);
+  const dayNum = date.getUTCDay() || 7; // Mon=1 .. Sun=7
+  date.setUTCDate(date.getUTCDate() + 4 - dayNum); // Nearest Thursday
+  const isoYear = date.getUTCFullYear();
+  const yearStart = new Date(Date.UTC(isoYear, 0, 1));
+  const weekNo = Math.ceil(((date.getTime() - yearStart.getTime()) / DAY_MS + 1) / 7);
+  return `ovd-${isoYear}-W${String(weekNo).padStart(2, '0')}`;
+}
+
+/**
+ * Catch-up tier selection:
+ * - For upcoming/today docs (daysLeft >= 0): smallest reminder tier >= daysLeft.
+ * - For already-expired open docs (daysLeft < 0): weekly overdue tier ("ovd-YYYY-Www").
+ */
+export function pickReminderTier(daysLeft: number, todayYmd?: string): { tier: ReminderTierCode } | undefined {
+  if (daysLeft < 0) {
+    if (!todayYmd) return undefined;
+    return { tier: getIsoWeekKey(todayYmd) };
+  }
   return REMINDER_TIERS.find((t) => t.daysBefore >= daysLeft);
 }
 
 export function formatDaysLeftLabel(daysLeft: number): string {
-  if (daysLeft <= 0) return 'Expires TODAY';
+  if (daysLeft < 0) {
+    const overdueDays = Math.abs(daysLeft);
+    return `Expired ${overdueDays} day${overdueDays === 1 ? '' : 's'} ago`;
+  }
+  if (daysLeft === 0) return 'Expires TODAY';
   if (daysLeft === 1) return 'Expires TOMORROW';
   return `Expires in ${daysLeft} days`;
 }
