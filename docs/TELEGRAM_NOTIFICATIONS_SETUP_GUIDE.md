@@ -83,10 +83,11 @@ Telegram only delivers webhooks to public **HTTPS** URLs.
    Confirm the output prints `{"ok":true,"result":true,"description":"Webhook was set"}` and `getWebhookInfo` shows your URL with `pending_update_count: 0`.
 
 ### Production Deployment (Vercel)
-Run the webhook script once after deploying to your production domain:
+Run the webhook script once after deploying to your production domain (using `.env`, or create a separate `.env.production` if you use a dedicated production bot):
 ```bash
-node --env-file=.env.production scripts/set-webhook.mjs https://app.yourdomain.com
+node --env-file=.env scripts/set-webhook.mjs https://app.yourdomain.com
 ```
+> **Note:** Make sure the same `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_WEBHOOK_SECRET`, `CRON_SECRET`, `NUXT_PUBLIC_APP_URL`, and `APP_TIMEZONE` values exist in your Vercel Project Settings → Environment Variables.
 
 ---
 
