@@ -25,10 +25,16 @@ export interface StockMovement {
   bdate?: string;
   supply?: string;
   item: string;
+  item_type?: string;
+  item_narration?: string;
+  hsn?: string;
   batch?: string;
   qty: number;
   uom?: string;
   rate?: number;
+  grate?: number;
+  disc?: number;
+  cost_rate?: number | null;
   total?: number;
   qtyh: number;
   createdAt: string;
@@ -40,6 +46,7 @@ export const useInventory = () => {
   const error = ref<string | null>(null);
   const stocks = ref<Stock[]>([]);
   const movements = ref<StockMovement[]>([]);
+  const movementsTotal = ref(0);
   const serviceSuggestions = ref<any[]>([]);
 
   const fetchStocks = async () => {
@@ -57,14 +64,24 @@ export const useInventory = () => {
     }
   };
 
-  const fetchMovements = async (params: { type?: string; stockId?: string; page?: number; limit?: number }) => {
+  const fetchMovements = async (params: {
+    type?: string;
+    stockId?: string;
+    search?: string;
+    startDate?: string;
+    endDate?: string;
+    page?: number;
+    limit?: number;
+  }) => {
     loading.value = true;
     error.value = null;
     try {
       const response = await api.get('/inventory/movements', { params });
       if (response.success) {
         movements.value = response.data;
+        movementsTotal.value = response.total ?? response.data.length;
       }
+      return response;
     } catch (err: any) {
       error.value = err.message || 'Failed to fetch movements';
     } finally {
@@ -158,6 +175,7 @@ export const useInventory = () => {
     error,
     stocks,
     movements,
+    movementsTotal,
     serviceSuggestions,
     fetchStocks,
     fetchMovements,

@@ -1,0 +1,2680 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GridSheet Pro — Enterprise Excel Data Table</title>
+  <!-- Latest Tailwind CSS v4 Play CDN — Zero custom CSS, zero <style> tags, zero inline styles -->
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+</head>
+<body class="min-h-screen bg-slate-100 font-sans text-slate-800 antialiased selection:bg-emerald-100 selection:text-emerald-900">
+
+  <!-- Hidden Tailwind v4 Utility Pre-Compiler Cache for Dynamic JS Classes -->
+  <div
+    aria-hidden="true"
+    class="hidden w-0 w-1/12 w-2/12 w-3/12 w-4/12 w-5/12 w-6/12 w-7/12 w-8/12 w-9/12 w-10/12 w-11/12 w-full left-0 left-10 left-[84px] left-[196px] right-0 z-10 z-20 z-30 z-40 z-50 py-1.5 py-2.5 py-3.5 text-xs text-sm bg-emerald-50 bg-emerald-100 bg-emerald-600 bg-emerald-700 bg-blue-50 bg-blue-100 bg-amber-50 bg-amber-100 bg-rose-50 bg-rose-100 bg-slate-50 bg-slate-100 text-emerald-700 text-emerald-800 text-blue-700 text-amber-800 text-rose-700 text-slate-600 text-slate-700 border-emerald-200 border-emerald-600 border-blue-200 border-amber-200 border-rose-200 border-slate-200 border-r-2 border-r-slate-300 ring-2 ring-inset ring-emerald-600 shadow-sm opacity-0 opacity-100 translate-y-3 translate-y-0"
+  ></div>
+
+  <!-- =====================================================================
+       TOAST NOTIFICATION (REPLACES alert())
+       ===================================================================== -->
+  <div
+    id="toast"
+    role="status"
+    aria-live="polite"
+    class="pointer-events-none fixed right-4 bottom-4 z-50 flex max-w-md translate-y-3 items-center gap-2.5 rounded-lg border border-slate-700 bg-slate-900 px-4 py-3 text-xs font-medium text-white opacity-0 shadow-xl transition-all duration-200"
+  >
+    <span class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
+      <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+      </svg>
+    </span>
+    <span id="toast-message">Action completed</span>
+  </div>
+
+  <!-- =====================================================================
+       TOP ENTERPRISE RIBBON HEADER
+       ===================================================================== -->
+  <header class="border-b border-slate-200 bg-white shadow-xs">
+    <div class="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+      <!-- App Identity -->
+      <div class="flex items-center gap-3">
+        <div class="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-700 text-white shadow-xs">
+          <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M3 14h18M9 4v16M15 4v16M5 4h14a2 2 0 012 2v12a2 2 0 01-2 2H5a2 2 0 01-2-2V6a2 2 0 012-2z" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-base font-bold tracking-tight text-slate-900 sm:text-lg">GridSheet Pro</h1>
+            <span class="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-emerald-700 uppercase">
+              Enterprise Sales Ledger
+            </span>
+          </div>
+          <p class="text-xs text-slate-500">
+            Excel-grade column sorting, type-aware filters, inline editing &amp; live aggregations
+          </p>
+        </div>
+      </div>
+
+      <!-- Primary Ribbon Actions -->
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- Undo / Redo -->
+        <div class="flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+          <button
+            id="btn-undo"
+            type="button"
+            disabled
+            title="Undo (Ctrl+Z)"
+            class="inline-flex cursor-pointer items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-white hover:shadow-xs disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 15L3 9m0 0l6-6M3 9h12a6 6 0 010 12h-3" />
+            </svg>
+            <span class="hidden sm:inline">Undo</span>
+          </button>
+          <button
+            id="btn-redo"
+            type="button"
+            disabled
+            title="Redo (Ctrl+Y)"
+            class="inline-flex cursor-pointer items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-white hover:shadow-xs disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 15l6-6m0 0l-6-6m6 6H9a6 6 0 000 12h3" />
+            </svg>
+            <span class="hidden sm:inline">Redo</span>
+          </button>
+        </div>
+
+        <!-- Add Row -->
+        <button
+          id="btn-open-add-modal"
+          type="button"
+          class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-emerald-800 focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:ring-offset-1"
+        >
+          <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+          </svg>
+          Add Row
+        </button>
+
+        <!-- Export & Utility Buttons -->
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button
+            id="btn-export-csv"
+            type="button"
+            class="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
+          >
+            CSV
+          </button>
+          <button
+            id="btn-export-json"
+            type="button"
+            class="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
+          >
+            JSON
+          </button>
+          <button
+            id="btn-copy-tsv"
+            type="button"
+            title="Copy filtered or selected rows as Tab-Separated Values for Excel / Sheets"
+            class="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
+          >
+            <svg class="h-3.5 w-3.5 text-emerald-700" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+            </svg>
+            Copy TSV
+          </button>
+          <button
+            id="btn-print"
+            type="button"
+            class="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
+          >
+            Print
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- =====================================================================
+       MAIN WORKSPACE CONTAINER
+       ===================================================================== -->
+  <main class="mx-auto max-w-[1600px] space-y-3 p-3 sm:p-5">
+
+    <!-- ===================================================================
+         CONTROL TOOLBAR: GLOBAL SEARCH, PRESETS, VIEW CONTROLS, COLUMN MGR
+         =================================================================== -->
+    <section
+      aria-label="Table Controls Toolbar"
+      class="rounded-xl border border-slate-200 bg-white p-3 shadow-xs"
+    >
+      <div class="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+        <!-- Left: Global Search + Quick Presets -->
+        <div class="flex flex-wrap items-center gap-2.5">
+          <!-- Global Quick Search -->
+          <div class="relative w-full sm:w-64">
+            <svg class="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z" />
+            </svg>
+            <input
+              id="global-search"
+              type="search"
+              placeholder="Search all columns..."
+              aria-label="Global quick search across all columns"
+              class="w-full rounded-lg border border-slate-300 bg-slate-50 py-1.5 pr-3 pl-9 text-xs text-slate-800 placeholder-slate-400 transition-colors focus:border-emerald-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
+            />
+          </div>
+
+          <!-- Quick Filter Preset Pills -->
+          <div role="group" aria-label="Quick Filter Presets" class="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              data-preset="all"
+              class="preset-btn cursor-pointer rounded-md border border-emerald-600 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 transition-colors"
+            >
+              All Records
+            </button>
+            <button
+              type="button"
+              data-preset="high_value"
+              class="preset-btn cursor-pointer rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-50"
+            >
+              High Value (&gt;$25k)
+            </button>
+            <button
+              type="button"
+              data-preset="pending_overdue"
+              class="preset-btn cursor-pointer rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-50"
+            >
+              Pending &amp; Overdue
+            </button>
+            <button
+              type="button"
+              data-preset="year_2026"
+              class="preset-btn cursor-pointer rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-50"
+            >
+              2026 Orders
+            </button>
+          </div>
+        </div>
+
+        <!-- Right: Density, Conditional Formatting, Freeze, Column Manager -->
+        <div class="flex flex-wrap items-center gap-2">
+          <!-- Row Density Switcher -->
+          <div role="group" aria-label="Row Density" class="flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
+            <button type="button" data-density="compact" class="density-btn cursor-pointer rounded-md px-2 py-1 font-medium text-slate-600 transition-colors hover:text-slate-900">Compact</button>
+            <button type="button" data-density="normal" class="density-btn cursor-pointer rounded-md bg-white px-2 py-1 font-semibold text-slate-900 shadow-xs transition-colors">Normal</button>
+            <button type="button" data-density="relaxed" class="density-btn cursor-pointer rounded-md px-2 py-1 font-medium text-slate-600 transition-colors hover:text-slate-900">Relaxed</button>
+          </div>
+
+          <!-- Conditional Formatting Toggle -->
+          <button
+            id="btn-cond-format"
+            type="button"
+            aria-pressed="true"
+            class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-emerald-600 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 transition-colors hover:bg-emerald-100"
+          >
+            <span class="h-2 w-2 rounded-full bg-emerald-600"></span>
+            Cond. Formatting
+          </button>
+
+          <!-- Column Manager Dropdown -->
+          <div class="relative">
+            <button
+              id="btn-col-manager"
+              type="button"
+              aria-expanded="false"
+              class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
+            >
+              <svg class="h-3.5 w-3.5 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 4v16M15 4v16M4 6h16M4 18h16" />
+              </svg>
+              Columns
+              <svg class="h-3.5 w-3.5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+              </svg>
+            </button>
+
+            <!-- Column Manager Popover -->
+            <div
+              id="col-manager-menu"
+              class="absolute right-0 top-full z-50 mt-1.5 hidden w-64 rounded-lg border border-slate-300 bg-white p-3 shadow-xl"
+            >
+              <div class="flex items-center justify-between border-b border-slate-200 pb-2">
+                <span class="text-xs font-bold text-slate-800">Manage Columns</span>
+                <button
+                  id="btn-reset-cols"
+                  type="button"
+                  class="cursor-pointer text-[11px] font-semibold text-blue-600 hover:underline"
+                >
+                  Reset
+                </button>
+              </div>
+
+              <!-- Freeze First Columns Switch -->
+              <label class="mt-2.5 flex cursor-pointer items-center justify-between rounded-md border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100">
+                <span>Freeze First Columns</span>
+                <input
+                  id="chk-freeze-cols"
+                  type="checkbox"
+                  checked
+                  class="h-4 w-4 cursor-pointer rounded border-slate-300 accent-emerald-700"
+                />
+              </label>
+
+              <!-- Column Visibility List -->
+              <div id="col-manager-list" class="mt-2.5 max-h-56 space-y-1 overflow-y-auto pr-1 text-xs">
+                <!-- Populated dynamically -->
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Active Filter & Sort Pill Bar (Visible when any filter/sort is active) -->
+      <div
+        id="active-pills-bar"
+        class="mt-3 hidden flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-2.5"
+      >
+        <div id="active-pills-list" class="flex flex-wrap items-center gap-1.5">
+          <!-- Populated dynamically -->
+        </div>
+        <button
+          id="btn-reset-all"
+          type="button"
+          class="cursor-pointer rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100"
+        >
+          Reset All Filters &amp; Sorts
+        </button>
+      </div>
+
+      <!-- Bulk Selection Action Bar (Visible when >=1 rows are selected) -->
+      <div
+        id="bulk-bar"
+        class="mt-3 hidden flex-wrap items-center justify-between gap-3 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2"
+      >
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <span id="bulk-count" class="font-bold text-blue-900">0 rows selected</span>
+          <button
+            id="btn-select-all-filtered"
+            type="button"
+            class="hidden cursor-pointer font-semibold text-blue-700 underline hover:text-blue-900"
+          >
+            Select all filtered rows
+          </button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <!-- Bulk Status Update -->
+          <div class="flex items-center gap-1">
+            <select
+              id="bulk-status-select"
+              aria-label="Bulk status update"
+              class="rounded-md border border-blue-300 bg-white px-2 py-1 text-xs text-slate-700 focus:border-blue-600 focus:outline-none"
+            >
+              <option value="Completed">Set Status: Completed</option>
+              <option value="Active">Set Status: Active</option>
+              <option value="Pending">Set Status: Pending</option>
+              <option value="Overdue">Set Status: Overdue</option>
+              <option value="Cancelled">Set Status: Cancelled</option>
+            </select>
+            <button
+              id="btn-bulk-status"
+              type="button"
+              class="cursor-pointer rounded-md bg-blue-600 px-2.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-blue-700"
+            >
+              Apply
+            </button>
+          </div>
+
+          <button
+            id="btn-bulk-export"
+            type="button"
+            class="cursor-pointer rounded-md border border-blue-300 bg-white px-2.5 py-1 text-xs font-semibold text-blue-800 transition-colors hover:bg-blue-100"
+          >
+            Export Selected
+          </button>
+
+          <button
+            id="btn-bulk-delete"
+            type="button"
+            class="cursor-pointer rounded-md border border-rose-300 bg-rose-600 px-2.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-rose-700"
+          >
+            Delete Selected
+          </button>
+
+          <button
+            id="btn-bulk-clear"
+            type="button"
+            class="cursor-pointer rounded-md px-2 py-1 text-xs font-medium text-blue-700 hover:bg-blue-100"
+          >
+            Clear
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         EXCEL FORMULA & ACTIVE CELL INSPECTOR BAR
+         =================================================================== -->
+    <section
+      aria-label="Excel Formula Bar"
+      class="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-xs"
+    >
+      <!-- Cell Coordinate Box -->
+      <div
+        id="cell-coord"
+        title="Active Cell Coordinate"
+        class="flex h-7 w-16 shrink-0 items-center justify-center rounded border border-slate-300 bg-slate-50 font-mono text-xs font-bold text-slate-700"
+      >
+        —
+      </div>
+
+      <!-- fx Symbol + Read-only Badge -->
+      <div class="flex items-center gap-1.5 border-r border-slate-200 pr-2.5">
+        <span class="font-serif text-sm font-bold text-slate-400 italic">fx</span>
+        <span
+          id="formula-meta"
+          class="hidden rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 sm:inline"
+        >
+          Click a cell to inspect
+        </span>
+      </div>
+
+      <!-- Formula / Value Input -->
+      <div class="flex min-w-[200px] flex-1 items-center gap-1.5">
+        <input
+          id="formula-input"
+          type="text"
+          disabled
+          placeholder="Select any cell in the grid to inspect or edit its value (Arrow keys navigate, Double-click or Enter edits inline)..."
+          aria-label="Formula bar cell value editor"
+          class="h-7 w-full rounded border border-slate-200 bg-slate-50 px-2.5 font-mono text-xs text-slate-800 placeholder-slate-400 focus:border-emerald-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600/20 disabled:cursor-not-allowed disabled:text-slate-500"
+        />
+        <button
+          id="btn-formula-apply"
+          type="button"
+          disabled
+          title="Commit Formula Bar Edit (Enter)"
+          class="inline-flex h-7 cursor-pointer items-center justify-center rounded border border-emerald-600 bg-emerald-700 px-2.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-800 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400"
+        >
+          ✓
+        </button>
+      </div>
+
+      <!-- Compact Live Record Counter -->
+      <div class="hidden items-center gap-2 text-xs text-slate-500 lg:flex">
+        <span id="header-row-stats" class="font-medium text-slate-700">34 rows</span>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         MAIN EXCEL-LIKE DATA TABLE SHELL
+         min-h-[540px] guarantees Excel filter popovers never clip vertically
+         =================================================================== -->
+    <section
+      aria-label="Enterprise Data Grid"
+      class="overflow-hidden rounded-xl border border-slate-300 bg-white shadow-sm"
+    >
+      <div id="table-scroll-wrapper" class="min-h-[540px] overflow-x-auto bg-white">
+        <table id="gridsheet-table" class="min-w-full border-collapse text-left">
+          <thead id="table-head" class="bg-slate-100 text-xs font-semibold text-slate-700">
+            <!-- Rendered dynamically with Excel-style column headers & anchored filter popovers -->
+          </thead>
+          <tbody id="table-body" class="divide-y divide-slate-200 bg-white text-slate-800">
+            <!-- Rendered dynamically -->
+          </tbody>
+          <tfoot id="table-foot" class="border-t-2 border-slate-300 bg-slate-50 text-xs font-semibold text-slate-800">
+            <!-- Dynamic Excel-style summary / aggregation footer row -->
+          </tfoot>
+        </table>
+      </div>
+
+      <!-- =================================================================
+           PAGINATION BAR
+           ================================================================= -->
+      <div class="flex flex-col items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-4 py-2.5 text-xs text-slate-600 sm:flex-row">
+        <div class="flex flex-wrap items-center gap-3">
+          <span id="pagination-info" class="font-medium text-slate-700">Showing 1–15 of 34 records</span>
+          <label class="flex items-center gap-1.5">
+            <span>Rows per page:</span>
+            <select
+              id="page-size-select"
+              class="cursor-pointer rounded border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-700 focus:border-emerald-600 focus:outline-none"
+            >
+              <option value="10">10</option>
+              <option value="15" selected>15</option>
+              <option value="25">25</option>
+              <option value="50">50</option>
+              <option value="all">All</option>
+            </select>
+          </label>
+        </div>
+
+        <div id="pagination-controls" class="flex flex-wrap items-center gap-1">
+          <!-- Page buttons rendered dynamically -->
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- =====================================================================
+       ADD NEW ROW MODAL
+       ===================================================================== -->
+  <div
+    id="add-row-modal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="add-modal-title"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 p-4"
+  >
+    <div class="w-full max-w-2xl rounded-xl border border-slate-200 bg-white shadow-2xl">
+      <div class="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
+        <div>
+          <h2 id="add-modal-title" class="text-base font-bold text-slate-900">Add New Sales Record</h2>
+          <p class="text-xs text-slate-500">Total Revenue calculates automatically from Units × Unit Price.</p>
+        </div>
+        <button
+          id="btn-close-add-modal"
+          type="button"
+          class="cursor-pointer rounded-md p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+        >
+          <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <form id="add-row-form" class="space-y-4 p-5 text-xs">
+        <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+          <div>
+            <label for="add-order-id" class="mb-1 block font-semibold text-slate-700">Order ID *</label>
+            <input id="add-order-id" type="text" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-800 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20" />
+          </div>
+          <div>
+            <label for="add-customer" class="mb-1 block font-semibold text-slate-700">Customer / Account *</label>
+            <input id="add-customer" type="text" required placeholder="e.g., Meridian Cloud Systems" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-800 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20" />
+          </div>
+          <div>
+            <label for="add-region" class="mb-1 block font-semibold text-slate-700">Region</label>
+            <select id="add-region" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 focus:border-emerald-600 focus:outline-none">
+              <option value="North America">North America</option>
+              <option value="Europe">Europe</option>
+              <option value="Asia Pacific">Asia Pacific</option>
+              <option value="Latin America">Latin America</option>
+            </select>
+          </div>
+          <div>
+            <label for="add-category" class="mb-1 block font-semibold text-slate-700">Category</label>
+            <select id="add-category" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 focus:border-emerald-600 focus:outline-none">
+              <option value="Enterprise SaaS">Enterprise SaaS</option>
+              <option value="Cloud Infrastructure">Cloud Infrastructure</option>
+              <option value="Analytics Suite">Analytics Suite</option>
+              <option value="Security Pack">Security Pack</option>
+              <option value="Consulting">Consulting</option>
+            </select>
+          </div>
+          <div>
+            <label for="add-status" class="mb-1 block font-semibold text-slate-700">Status</label>
+            <select id="add-status" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 focus:border-emerald-600 focus:outline-none">
+              <option value="Active">Active</option>
+              <option value="Completed">Completed</option>
+              <option value="Pending">Pending</option>
+              <option value="Overdue">Overdue</option>
+              <option value="Cancelled">Cancelled</option>
+            </select>
+          </div>
+          <div>
+            <label for="add-date" class="mb-1 block font-semibold text-slate-700">Order Date *</label>
+            <input id="add-date" type="date" required value="2026-11-29" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-800 focus:border-emerald-600 focus:outline-none" />
+          </div>
+          <div>
+            <label for="add-units" class="mb-1 block font-semibold text-slate-700">Units *</label>
+            <input id="add-units" type="number" min="1" step="1" required value="25" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-800 focus:border-emerald-600 focus:outline-none" />
+          </div>
+          <div>
+            <label for="add-price" class="mb-1 block font-semibold text-slate-700">Unit Price ($) *</label>
+            <input id="add-price" type="number" min="0" step="0.01" required value="640" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-800 focus:border-emerald-600 focus:outline-none" />
+          </div>
+          <div>
+            <label for="add-margin" class="mb-1 block font-semibold text-slate-700">Margin % *</label>
+            <input id="add-margin" type="number" min="0" max="100" step="0.1" required value="42.5" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-800 focus:border-emerald-600 focus:outline-none" />
+          </div>
+          <div>
+            <label class="mb-1 block font-semibold text-slate-700">Calculated Total Revenue</label>
+            <div id="add-revenue-preview" class="flex h-9 items-center rounded-lg border border-emerald-200 bg-emerald-50 px-3 font-mono text-xs font-bold text-emerald-800">
+              $16,000.00
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <label for="add-notes" class="mb-1 block font-semibold text-slate-700">Notes (optional — leave empty to test Blanks filter)</label>
+          <input id="add-notes" type="text" placeholder="Contract notes, renewal terms, or leave blank..." class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-800 focus:border-emerald-600 focus:outline-none" />
+        </div>
+
+        <div class="flex items-center justify-end gap-2 border-t border-slate-200 pt-4">
+          <button
+            id="btn-cancel-add-modal"
+            type="button"
+            class="cursor-pointer rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            class="cursor-pointer rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
+          >
+            Append to Sheet
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       BULK DELETE CONFIRMATION MODAL (REPLACES confirm())
+       ===================================================================== -->
+  <div
+    id="delete-modal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="delete-modal-title"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 p-4"
+  >
+    <div class="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-2xl">
+      <h2 id="delete-modal-title" class="text-base font-bold text-slate-900">Confirm Bulk Deletion</h2>
+      <p id="delete-modal-desc" class="mt-2 text-xs leading-relaxed text-slate-600">
+        Are you sure you want to delete the selected rows? You can still reverse this action using Undo.
+      </p>
+      <div class="mt-5 flex items-center justify-end gap-2">
+        <button
+          id="btn-cancel-delete"
+          type="button"
+          class="cursor-pointer rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+        >
+          Cancel
+        </button>
+        <button
+          id="btn-confirm-delete"
+          type="button"
+          class="cursor-pointer rounded-lg bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700"
+        >
+          Delete Rows
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       INLINE VANILLA JAVASCRIPT — ZERO element.style MUTATIONS
+       ===================================================================== -->
+  <script>
+    (() => {
+      'use strict';
+
+      try {
+        // =================================================================
+        // 1. COLUMN SCHEMA & INITIAL ENTERPRISE DATASET (34 ROWS)
+        // =================================================================
+        const REGIONS = ['North America', 'Europe', 'Asia Pacific', 'Latin America'];
+        const CATEGORIES = ['Enterprise SaaS', 'Cloud Infrastructure', 'Analytics Suite', 'Security Pack', 'Consulting'];
+        const STATUSES = ['Completed', 'Active', 'Pending', 'Overdue', 'Cancelled'];
+
+        const COLUMNS = [
+          { key: 'orderId',      label: 'Order ID',           letter: 'A', type: 'text',   editable: true,  width: 'w-28 min-w-28', align: 'left' },
+          { key: 'customer',     label: 'Customer / Account', letter: 'B', type: 'text',   editable: true,  width: 'w-52 min-w-52', align: 'left' },
+          { key: 'region',       label: 'Region',             letter: 'C', type: 'text',   editable: true,  options: REGIONS,    width: 'min-w-36', align: 'left' },
+          { key: 'category',     label: 'Category',           letter: 'D', type: 'text',   editable: true,  options: CATEGORIES, width: 'min-w-44', align: 'left' },
+          { key: 'status',       label: 'Status',             letter: 'E', type: 'text',   editable: true,  options: STATUSES,   width: 'min-w-32', align: 'left' },
+          { key: 'orderDate',    label: 'Order Date',         letter: 'F', type: 'date',   editable: true,  width: 'min-w-32', align: 'left' },
+          { key: 'units',        label: 'Units',              letter: 'G', type: 'number', format: 'int',      editable: true,  width: 'min-w-28', align: 'right', agg: 'sum' },
+          { key: 'unitPrice',    label: 'Unit Price',         letter: 'H', type: 'number', format: 'currency', editable: true,  width: 'min-w-32', align: 'right', agg: 'avg' },
+          { key: 'totalRevenue', label: 'Total Revenue',      letter: 'I', type: 'number', format: 'currency', editable: false, width: 'min-w-44', align: 'right', agg: 'sum', computed: true },
+          { key: 'margin',       label: 'Margin %',           letter: 'J', type: 'number', format: 'percent',  editable: true,  width: 'min-w-32', align: 'right', agg: 'avg' },
+          { key: 'notes',        label: 'Notes',              letter: 'K', type: 'text',   editable: true,  width: 'min-w-56', align: 'left' }
+        ];
+
+        const RAW_SEED = [
+          ['ORD-1001', 'Apex Global Logistics',      'North America', 'Enterprise SaaS',      'Completed', '2026-10-14', 45,  820,  48.5, 'Multi-year enterprise license'],
+          ['ORD-1002', 'Nordic FinTech Group',       'Europe',        'Security Pack',        'Active',    '2026-11-02', 30, 1150,  54.2, 'SOC2 compliance bundle'],
+          ['ORD-1003', 'Pacific Rim Robotics',       'Asia Pacific',  'Cloud Infrastructure', 'Completed', '2026-09-21', 62,  690,  36.8, 'Dedicated GPU cluster'],
+          ['ORD-1004', 'Solstice Retail Holdings',   'Latin America', 'Analytics Suite',      'Pending',   '2026-11-18', 18,  940,  41.0, 'Awaiting PO countersignature'],
+          ['ORD-1005', 'Vanguard BioLabs',           'North America', 'Cloud Infrastructure', 'Active',    '2026-08-09', 80,  750,  39.4, 'HIPAA isolated VPC'],
+          ['ORD-1006', 'Helvetia Precision AG',      'Europe',        'Enterprise SaaS',      'Completed', '2025-12-19', 24, 1280,  61.5, 'Annual renewal - Tier 1'],
+          ['ORD-1007', 'Kuroda Automotive Corp',     'Asia Pacific',  'Analytics Suite',      'Overdue',   '2026-07-04', 55,  610,  29.5, 'Net-60 invoice reminder sent'],
+          ['ORD-1008', 'Andes Telecom Partners',     'Latin America', 'Consulting',           'Completed', '2025-10-28', 12, 1650,  34.0, 'Cloud migration sprint'],
+          ['ORD-1009', 'Redwood Capital Systems',    'North America', 'Security Pack',        'Active',    '2026-11-11', 40,  980,  57.8, 'Zero-trust rollout Phase 2'],
+          ['ORD-1010', 'Thames Maritime Exchange',   'Europe',        'Analytics Suite',      'Cancelled', '2025-05-16', 15,  890,  22.0, 'Budget frozen Q2'],
+          ['ORD-1011', 'Stratos Aerospace Ltd',      'North America', 'Enterprise SaaS',      'Completed', '2026-06-29', 95,  640,  52.0, 'Global seat expansion'],
+          ['ORD-1012', 'Bavaria MedTech GmbH',       'Europe',        'Cloud Infrastructure', 'Active',    '2026-04-12', 36,  910,  44.3, ''],
+          ['ORD-1013', 'SingaPort Freight Networks', 'Asia Pacific',  'Enterprise SaaS',      'Completed', '2025-09-03', 70,  580,  49.1, 'Custom API connectors'],
+          ['ORD-1014', 'Rio Verde Agrotech',         'Latin America', 'Analytics Suite',      'Active',    '2026-03-22', 28,  720,  38.5, 'Satellite telemetry module'],
+          ['ORD-1015', 'Cascade Energy Grid',        'North America', 'Security Pack',        'Overdue',   '2026-05-19', 50,  860,  46.0, 'Escalated to accounts payable'],
+          ['ORD-1016', 'Lumiere Media Paris',        'Europe',        'Consulting',           'Completed', '2024-11-08',  8, 1950,  31.2, 'Architecture audit'],
+          ['ORD-1017', 'Takaoka Semiconductor',      'Asia Pacific',  'Cloud Infrastructure', 'Active',    '2026-10-05', 110, 520,  35.7, 'High-throughput storage nodes'],
+          ['ORD-1018', 'Granite Peak Mining',        'North America', 'Analytics Suite',      'Pending',   '2026-11-24', 22, 1120,  43.6, 'Legal review in progress'],
+          ['ORD-1019', 'Iberia Solar Ventures',      'Europe',        'Enterprise SaaS',      'Completed', '2025-07-14', 42,  790,  55.4, ''],
+          ['ORD-1020', 'Pampas Financial Group',     'Latin America', 'Security Pack',        'Overdue',   '2025-08-30', 19, 1340,  51.8, 'FX settlement delayed'],
+          ['ORD-1021', 'Harborview Health Network',  'North America', 'Enterprise SaaS',      'Completed', '2024-09-17', 65,  710,  58.2, 'Multi-hospital deployment'],
+          ['ORD-1022', 'Osaka Retail Analytics',     'Asia Pacific',  'Analytics Suite',      'Completed', '2026-02-11', 33,  840,  46.9, 'POS streaming pipeline'],
+          ['ORD-1023', 'Celtic Pharma Research',     'Europe',        'Consulting',           'Pending',   '2026-11-20', 14, 1520,  28.4, 'Kickoff scheduled Dec 2026'],
+          ['ORD-1024', 'Aurora Freight Canada',      'North America', 'Cloud Infrastructure', 'Completed', '2025-03-08', 48,  680,  33.1, 'Disaster recovery standby'],
+          ['ORD-1025', 'Mercosur Logistics Hub',     'Latin America', 'Enterprise SaaS',      'Active',    '2026-07-27', 38,  760,  47.5, 'Regional warehouse suite'],
+          ['ORD-1026', 'Seoul Quantum Labs',         'Asia Pacific',  'Security Pack',        'Completed', '2024-06-12', 26, 1420,  62.0, 'Post-quantum cryptography pilot'],
+          ['ORD-1027', 'Alpine Bank Zurich',         'Europe',        'Security Pack',        'Active',    '2026-09-09', 54, 1190,  59.4, '24/7 SOC integration'],
+          ['ORD-1028', 'Summit Digital Commerce',    'North America', 'Consulting',           'Cancelled', '2024-04-22', 10, 1400,  19.5, 'Scope shifted in-house'],
+          ['ORD-1029', 'Sydney Metro Transit',       'Asia Pacific',  'Cloud Infrastructure', 'Completed', '2025-11-15', 85,  610,  37.2, ''],
+          ['ORD-1030', 'Bogota InsurTech SA',        'Latin America', 'Analytics Suite',      'Completed', '2024-12-03', 20,  910,  40.8, 'Fraud detection scoring'],
+          ['ORD-1031', 'Keystone Manufacturing',     'North America', 'Enterprise SaaS',      'Active',    '2026-01-25', 74,  695,  50.3, 'ERP bi-directional sync'],
+          ['ORD-1032', 'Stockholm CleanGrid',        'Europe',        'Cloud Infrastructure', 'Completed', '2026-05-03', 44,  830,  42.1, 'Carbon-neutral region'],
+          ['ORD-1033', 'Bengaluru FinServe Tech',    'Asia Pacific',  'Enterprise SaaS',      'Pending',   '2026-11-27', 58,  590,  45.6, 'Final procurement approval'],
+          ['ORD-1034', 'Veritas Legal Cloud',        'North America', 'Security Pack',        'Completed', '2025-02-14', 29, 1260,  60.1, '']
+        ];
+
+        function buildSeedRows() {
+          return RAW_SEED.map((r, idx) => ({
+            id: idx + 1,
+            orderId: r[0],
+            customer: r[1],
+            region: r[2],
+            category: r[3],
+            status: r[4],
+            orderDate: r[5],
+            units: r[6],
+            unitPrice: r[7],
+            totalRevenue: Number((r[6] * r[7]).toFixed(2)),
+            margin: r[8],
+            notes: r[9]
+          }));
+        }
+
+        // =================================================================
+        // 2. APPLICATION STATE
+        // =================================================================
+        const state = {
+          rows: buildSeedRows(),
+          nextRowId: RAW_SEED.length + 1,
+          undoStack: [],
+          redoStack: [],
+
+          // Sorting: array of { key, dir: 'asc' | 'desc' }
+          sorts: [],
+
+          // Column Filters: { [colKey]: { excludedValues: Set<string> | null, selectedValues: Set<string> | null, condition: { op, val1, val2 } } }
+          // We store `selectedValues: Set<string> | null` (null means all values allowed; Set means explicit whitelist of raw stringified values)
+          columnFilters: {},
+
+          // Global quick search & preset
+          globalSearch: '',
+          activePreset: 'all',
+
+          // Active Excel Filter Dropdown state (staged until OK)
+          openDropdownCol: null,
+          stagedConditionOpen: false,
+          stagedCondition: { op: 'none', val1: '', val2: '' },
+          stagedSearch: '',
+          stagedSelectedValues: new Set(),
+          stagedAvailableValues: [], // [{ raw, label, count }]
+          multiSortMode: false,
+
+          // Table UI settings
+          visibleCols: new Set(COLUMNS.map((c) => c.key)),
+          freezeFirstCols: true,
+          density: 'normal',
+          conditionalFormatting: true,
+
+          // Selection & Editing
+          selectedRowIds: new Set(),
+          activeCell: null, // { rowId, colKey }
+          editingCell: null, // { rowId, colKey }
+
+          // Footer Aggregations per numeric column
+          aggModes: {
+            units: 'sum',
+            unitPrice: 'avg',
+            totalRevenue: 'sum',
+            margin: 'avg'
+          },
+
+          // Pagination
+          page: 1,
+          pageSize: 15
+        };
+
+        // =================================================================
+        // 3. DOM REFERENCES
+        // =================================================================
+        const tableHead = document.getElementById('table-head');
+        const tableBody = document.getElementById('table-body');
+        const tableFoot = document.getElementById('table-foot');
+        const globalSearchEl = document.getElementById('global-search');
+        const activePillsBar = document.getElementById('active-pills-bar');
+        const activePillsList = document.getElementById('active-pills-list');
+        const bulkBar = document.getElementById('bulk-bar');
+        const bulkCountEl = document.getElementById('bulk-count');
+        const btnSelectAllFiltered = document.getElementById('btn-select-all-filtered');
+        const cellCoordEl = document.getElementById('cell-coord');
+        const formulaMetaEl = document.getElementById('formula-meta');
+        const formulaInputEl = document.getElementById('formula-input');
+        const btnFormulaApply = document.getElementById('btn-formula-apply');
+        const headerRowStats = document.getElementById('header-row-stats');
+        const paginationInfo = document.getElementById('pagination-info');
+        const paginationControls = document.getElementById('pagination-controls');
+        const pageSizeSelect = document.getElementById('page-size-select');
+        const btnUndo = document.getElementById('btn-undo');
+        const btnRedo = document.getElementById('btn-redo');
+        const btnColManager = document.getElementById('btn-col-manager');
+        const colManagerMenu = document.getElementById('col-manager-menu');
+        const colManagerList = document.getElementById('col-manager-list');
+        const chkFreezeCols = document.getElementById('chk-freeze-cols');
+        const btnCondFormat = document.getElementById('btn-cond-format');
+
+        // Modals & Toast
+        const toastEl = document.getElementById('toast');
+        const toastMsgEl = document.getElementById('toast-message');
+        const addModal = document.getElementById('add-row-modal');
+        const addForm = document.getElementById('add-row-form');
+        const deleteModal = document.getElementById('delete-modal');
+        const deleteModalDesc = document.getElementById('delete-modal-desc');
+
+        // =================================================================
+        // 4. UTILITIES & FORMATTING
+        // =================================================================
+        let toastTimer = null;
+        function showToast(msg) {
+          toastMsgEl.textContent = msg;
+          toastEl.classList.remove('opacity-0', 'translate-y-3');
+          toastEl.classList.add('opacity-100', 'translate-y-0');
+          clearTimeout(toastTimer);
+          toastTimer = setTimeout(() => {
+            toastEl.classList.remove('opacity-100', 'translate-y-0');
+            toastEl.classList.add('opacity-0', 'translate-y-3');
+          }, 2600);
+        }
+
+        function escapeHtml(str) {
+          return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+        }
+
+        function getColMeta(key) {
+          return COLUMNS.find((c) => c.key === key);
+        }
+
+        function getVisibleColumns() {
+          return COLUMNS.filter((c) => state.visibleCols.has(c.key));
+        }
+
+        function formatCellValue(col, val) {
+          if (val === '' || val === null || val === undefined) return '';
+          if (col.type === 'number') {
+            const num = Number(val);
+            if (Number.isNaN(num)) return String(val);
+            if (col.format === 'currency') {
+              return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2 }).format(num);
+            }
+            if (col.format === 'percent') {
+              return `${num.toFixed(1)}%`;
+            }
+            return num.toLocaleString('en-US');
+          }
+          return String(val);
+        }
+
+        function rawKey(val) {
+          if (val === null || val === undefined || val === '') return '';
+          return String(val);
+        }
+
+        function displayFilterLabel(col, raw) {
+          if (raw === '') return '(Blanks)';
+          return formatCellValue(col, col.type === 'number' ? Number(raw) : raw);
+        }
+
+        function cloneRows(rows) {
+          return rows.map((r) => ({ ...r }));
+        }
+
+        function pushUndoSnapshot() {
+          state.undoStack.push(cloneRows(state.rows));
+          if (state.undoStack.length > 40) state.undoStack.shift();
+          state.redoStack = [];
+          syncHistoryButtons();
+        }
+
+        function syncHistoryButtons() {
+          btnUndo.disabled = state.undoStack.length === 0;
+          btnRedo.disabled = state.redoStack.length === 0;
+        }
+
+        function hasColumnFilter(colKey) {
+          const f = state.columnFilters[colKey];
+          if (!f) return false;
+          const hasValues = f.selectedValues instanceof Set;
+          const hasCond = f.condition && f.condition.op && f.condition.op !== 'none';
+          return hasValues || hasCond;
+        }
+
+        function getSortEntry(colKey) {
+          const idx = state.sorts.findIndex((s) => s.key === colKey);
+          return idx >= 0 ? { ...state.sorts[idx], priority: idx + 1 } : null;
+        }
+
+        // Pure-Tailwind Stepped Data Bar Width Class (Zero inline styles)
+        const BAR_WIDTH_STEPS = [
+          'w-0', 'w-1/12', 'w-2/12', 'w-3/12', 'w-4/12', 'w-5/12',
+          'w-6/12', 'w-7/12', 'w-8/12', 'w-9/12', 'w-10/12', 'w-11/12', 'w-full'
+        ];
+        function getRevenueBarWidthClass(value, maxVal) {
+          if (!maxVal || value <= 0) return 'w-0';
+          const step = Math.max(1, Math.min(12, Math.round((value / maxVal) * 12)));
+          return BAR_WIDTH_STEPS[step];
+        }
+
+        // =================================================================
+        // 5. FILTERING & SORTING ENGINE (EXCEL SEMANTICS)
+        // =================================================================
+        function evaluateCondition(row, col, cond, contextRows) {
+          if (!cond || !cond.op || cond.op === 'none') return true;
+          const val = row[col.key];
+          const op = cond.op;
+
+          if (col.type === 'text') {
+            const s = String(val ?? '').toLowerCase();
+            const v1 = String(cond.val1 ?? '').toLowerCase();
+            switch (op) {
+              case 'equals':       return s === v1;
+              case 'not_equals':   return s !== v1;
+              case 'begins_with':  return s.startsWith(v1);
+              case 'ends_with':    return s.endsWith(v1);
+              case 'contains':     return s.includes(v1);
+              case 'not_contains': return !s.includes(v1);
+              default:             return true;
+            }
+          }
+
+          if (col.type === 'number') {
+            const num = Number(val);
+            if (Number.isNaN(num)) return false;
+            const n1 = Number(cond.val1);
+            const n2 = Number(cond.val2);
+            switch (op) {
+              case 'equals':     return cond.val1 === '' ? true : num === n1;
+              case 'not_equals': return cond.val1 === '' ? true : num !== n1;
+              case 'gt':         return cond.val1 === '' ? true : num > n1;
+              case 'gte':        return cond.val1 === '' ? true : num >= n1;
+              case 'lt':         return cond.val1 === '' ? true : num < n1;
+              case 'lte':        return cond.val1 === '' ? true : num <= n1;
+              case 'between': {
+                const lo = cond.val1 === '' ? -Infinity : Math.min(n1, cond.val2 === '' ? n1 : n2);
+                const hi = cond.val2 === '' ? Infinity : Math.max(cond.val1 === '' ? n2 : n1, n2);
+                return num >= lo && num <= hi;
+              }
+              case 'above_avg': {
+                const avg = contextRows.reduce((acc, r) => acc + Number(r[col.key] || 0), 0) / (contextRows.length || 1);
+                return num > avg;
+              }
+              case 'below_avg': {
+                const avg = contextRows.reduce((acc, r) => acc + Number(r[col.key] || 0), 0) / (contextRows.length || 1);
+                return num < avg;
+              }
+              case 'top_10': {
+                const sortedDesc = contextRows.map((r) => Number(r[col.key] || 0)).sort((a, b) => b - a);
+                const cutoff = sortedDesc[Math.min(9, sortedDesc.length - 1)] ?? -Infinity;
+                return num >= cutoff;
+              }
+              default: return true;
+            }
+          }
+
+          if (col.type === 'date') {
+            const d = String(val ?? '');
+            const d1 = String(cond.val1 ?? '');
+            const d2 = String(cond.val2 ?? '');
+            switch (op) {
+              case 'equals':    return !d1 || d === d1;
+              case 'before':    return !d1 || (d !== '' && d < d1);
+              case 'after':     return !d1 || (d !== '' && d > d1);
+              case 'between': {
+                const lo = d1 || '0000-01-01';
+                const hi = d2 || '9999-12-31';
+                return d !== '' && d >= (lo <= hi ? lo : hi) && d <= (lo <= hi ? hi : lo);
+              }
+              case 'year_2026': return d.startsWith('2026-');
+              case 'year_2025': return d.startsWith('2025-');
+              case 'year_2024': return d.startsWith('2024-');
+              default:          return true;
+            }
+          }
+
+          return true;
+        }
+
+        function getFilteredRows(excludeColKey = null) {
+          const query = state.globalSearch.trim().toLowerCase();
+
+          // First apply global search + other column value filters
+          let base = state.rows.filter((row) => {
+            if (query) {
+              const matched = COLUMNS.some((c) => {
+                const formatted = formatCellValue(c, row[c.key]).toLowerCase();
+                const raw = String(row[c.key] ?? '').toLowerCase();
+                return formatted.includes(query) || raw.includes(query);
+              });
+              if (!matched) return false;
+            }
+
+            // Apply every column filter except `excludeColKey`
+            for (const col of COLUMNS) {
+              if (col.key === excludeColKey) continue;
+              const f = state.columnFilters[col.key];
+              if (!f) continue;
+
+              if (f.selectedValues instanceof Set) {
+                if (!f.selectedValues.has(rawKey(row[col.key]))) return false;
+              }
+            }
+            return true;
+          });
+
+          // Apply column condition filters (using contextual averages/top-10 on `base`)
+          for (const col of COLUMNS) {
+            if (col.key === excludeColKey) continue;
+            const f = state.columnFilters[col.key];
+            if (f && f.condition && f.condition.op && f.condition.op !== 'none') {
+              const snapshot = base;
+              base = base.filter((row) => evaluateCondition(row, col, f.condition, snapshot));
+            }
+          }
+
+          return base;
+        }
+
+        function getProcessedRows() {
+          const filtered = getFilteredRows(null);
+
+          if (state.sorts.length === 0) return filtered;
+
+          return [...filtered].sort((a, b) => {
+            for (const sort of state.sorts) {
+              const col = getColMeta(sort.key);
+              const valA = a[sort.key];
+              const valB = b[sort.key];
+
+              // Always place blanks consistently
+              const emptyA = valA === '' || valA === null || valA === undefined;
+              const emptyB = valB === '' || valB === null || valB === undefined;
+              if (emptyA && emptyB) continue;
+              if (emptyA) return 1;
+              if (emptyB) return -1;
+
+              let cmp = 0;
+              if (col.type === 'number') {
+                cmp = Number(valA) - Number(valB);
+              } else {
+                cmp = String(valA).localeCompare(String(valB), undefined, { numeric: true, sensitivity: 'base' });
+              }
+
+              if (cmp !== 0) {
+                return sort.dir === 'asc' ? cmp : -cmp;
+              }
+            }
+            return 0;
+          });
+        }
+
+        function getUniqueValuesForColumn(colKey) {
+          const col = getColMeta(colKey);
+          const contextualRows = getFilteredRows(colKey);
+          const counts = new Map();
+
+          contextualRows.forEach((row) => {
+            const k = rawKey(row[colKey]);
+            counts.set(k, (counts.get(k) || 0) + 1);
+          });
+
+          const entries = Array.from(counts.entries()).map(([raw, count]) => ({
+            raw,
+            label: displayFilterLabel(col, raw),
+            count
+          }));
+
+          // Sort values cleanly with (Blanks) always last
+          entries.sort((a, b) => {
+            if (a.raw === '') return 1;
+            if (b.raw === '') return -1;
+            if (col.type === 'number') return Number(a.raw) - Number(b.raw);
+            return a.raw.localeCompare(b.raw, undefined, { numeric: true, sensitivity: 'base' });
+          });
+
+          return entries;
+        }
+
+        // =================================================================
+        // 6. SORTING ACTIONS
+        // =================================================================
+        function applySort(colKey, dir, appendMulti) {
+          const existingIdx = state.sorts.findIndex((s) => s.key === colKey);
+          if (appendMulti) {
+            if (existingIdx >= 0) {
+              state.sorts[existingIdx].dir = dir;
+            } else {
+              state.sorts.push({ key: colKey, dir });
+            }
+          } else {
+            state.sorts = [{ key: colKey, dir }];
+          }
+          state.page = 1;
+          state.openDropdownCol = null;
+          renderAll();
+        }
+
+        function clearSortForColumn(colKey) {
+          state.sorts = state.sorts.filter((s) => s.key !== colKey);
+          state.openDropdownCol = null;
+          renderAll();
+        }
+
+        // =================================================================
+        // 7. EXCEL FILTER DROPDOWN LIFECYCLE
+        // =================================================================
+        function openColumnDropdown(colKey) {
+          if (state.openDropdownCol === colKey) {
+            state.openDropdownCol = null;
+            renderTableHead();
+            return;
+          }
+
+          state.openDropdownCol = colKey;
+          const available = getUniqueValuesForColumn(colKey);
+          state.stagedAvailableValues = available;
+          state.stagedSearch = '';
+
+          const existing = state.columnFilters[colKey];
+          if (existing && existing.selectedValues instanceof Set) {
+            state.stagedSelectedValues = new Set(existing.selectedValues);
+          } else {
+            state.stagedSelectedValues = new Set(available.map((v) => v.raw));
+          }
+
+          if (existing && existing.condition) {
+            state.stagedCondition = { ...existing.condition };
+            state.stagedConditionOpen = existing.condition.op !== 'none';
+          } else {
+            state.stagedCondition = { op: 'none', val1: '', val2: '' };
+            state.stagedConditionOpen = false;
+          }
+
+          // Close Column Manager if open
+          colManagerMenu.classList.add('hidden');
+          btnColManager.setAttribute('aria-expanded', 'false');
+
+          renderTableHead();
+
+          // Focus search input inside newly rendered dropdown
+          const searchBox = document.getElementById('excel-dd-search');
+          if (searchBox) searchBox.focus();
+        }
+
+        function commitDropdownFilter(colKey) {
+          const allAvailableKeys = state.stagedAvailableValues.map((v) => v.raw);
+          const allSelected = allAvailableKeys.every((k) => state.stagedSelectedValues.has(k));
+          const hasCond = state.stagedCondition.op !== 'none';
+
+          if (allSelected && !hasCond) {
+            delete state.columnFilters[colKey];
+          } else {
+            state.columnFilters[colKey] = {
+              selectedValues: allSelected ? null : new Set(state.stagedSelectedValues),
+              condition: hasCond ? { ...state.stagedCondition } : { op: 'none', val1: '', val2: '' }
+            };
+          }
+
+          state.activePreset = 'custom';
+          state.page = 1;
+          state.openDropdownCol = null;
+          renderAll();
+        }
+
+        function clearColumnFilter(colKey) {
+          delete state.columnFilters[colKey];
+          state.activePreset = 'custom';
+          state.page = 1;
+          state.openDropdownCol = null;
+          renderAll();
+        }
+
+        function getConditionOperators(type) {
+          if (type === 'number') {
+            return [
+              { op: 'none',       label: 'None (No number filter)' },
+              { op: 'equals',     label: 'Equals...' },
+              { op: 'not_equals', label: 'Does Not Equal...' },
+              { op: 'gt',         label: 'Greater Than...' },
+              { op: 'gte',        label: 'Greater Than or Equal To...' },
+              { op: 'lt',         label: 'Less Than...' },
+              { op: 'lte',        label: 'Less Than or Equal To...' },
+              { op: 'between',    label: 'Between...' },
+              { op: 'above_avg',  label: 'Above Average' },
+              { op: 'below_avg',  label: 'Below Average' },
+              { op: 'top_10',     label: 'Top 10 Items' }
+            ];
+          }
+          if (type === 'date') {
+            return [
+              { op: 'none',      label: 'None (No date filter)' },
+              { op: 'equals',    label: 'Equals...' },
+              { op: 'before',    label: 'Before...' },
+              { op: 'after',     label: 'After...' },
+              { op: 'between',   label: 'Between...' },
+              { op: 'year_2026', label: 'Year 2026' },
+              { op: 'year_2025', label: 'Year 2025' },
+              { op: 'year_2024', label: 'Year 2024' }
+            ];
+          }
+          return [
+            { op: 'none',         label: 'None (No text filter)' },
+            { op: 'equals',       label: 'Equals...' },
+            { op: 'not_equals',   label: 'Does Not Equal...' },
+            { op: 'begins_with',  label: 'Begins With...' },
+            { op: 'ends_with',    label: 'Ends With...' },
+            { op: 'contains',     label: 'Contains...' },
+            { op: 'not_contains', label: 'Does Not Contain...' }
+          ];
+        }
+
+        function operatorNeedsInputs(op) {
+          if (['none', 'above_avg', 'below_avg', 'top_10', 'year_2026', 'year_2025', 'year_2024'].includes(op)) return 0;
+          if (op === 'between') return 2;
+          return 1;
+        }
+
+        function getSortLabels(type) {
+          if (type === 'number') return ['Sort Smallest to Largest', 'Sort Largest to Smallest'];
+          if (type === 'date')   return ['Sort Oldest to Newest', 'Sort Newest to Oldest'];
+          return ['Sort A to Z', 'Sort Z to A'];
+        }
+
+        function getStickyColumnClasses(colKey, isHeader, isFooter) {
+          if (!state.freezeFirstCols) return '';
+          const orderIdVisible = state.visibleCols.has('orderId');
+          const customerVisible = state.visibleCols.has('customer');
+
+          const bgClass = isHeader ? 'bg-slate-100' : isFooter ? 'bg-slate-50' : 'bg-white';
+          const zClass = isHeader ? 'z-30' : 'z-10';
+
+          if (colKey === '__chk') {
+            const isLastSticky = !orderIdVisible && !customerVisible;
+            return `sticky left-0 ${zClass} ${bgClass} ${isLastSticky ? 'border-r-2 border-r-slate-300' : ''}`;
+          }
+          if (colKey === '__rownum') {
+            const isLastSticky = !orderIdVisible && !customerVisible;
+            return `sticky left-10 ${zClass} ${bgClass} ${isLastSticky ? 'border-r-2 border-r-slate-300' : ''}`;
+          }
+          if (colKey === 'orderId' && orderIdVisible) {
+            const isLastSticky = !customerVisible;
+            return `sticky left-[84px] ${zClass} ${bgClass} ${isLastSticky ? 'border-r-2 border-r-slate-300' : ''}`;
+          }
+          if (colKey === 'customer' && customerVisible) {
+            const leftOffset = orderIdVisible ? 'left-[196px]' : 'left-[84px]';
+            return `sticky ${leftOffset} ${zClass} ${bgClass} border-r-2 border-r-slate-300`;
+          }
+          return '';
+        }
+
+        // =================================================================
+        // 8. RENDER TABLE HEADER + ANCHORED EXCEL DROPDOWN POPOVER
+        // =================================================================
+        function renderTableHead() {
+          const visibleCols = getVisibleColumns();
+          const processed = getProcessedRows();
+          const pageRows = getPageSlice(processed);
+
+          const tr = document.createElement('tr');
+          tr.className = 'border-b border-slate-300';
+
+          // 1. Master Checkbox Header
+          const thChk = document.createElement('th');
+          thChk.scope = 'col';
+          thChk.className = `w-10 min-w-10 max-w-10 border-r border-slate-200 px-2.5 py-2.5 text-center ${getStickyColumnClasses('__chk', true, false)}`;
+          const masterChk = document.createElement('input');
+          masterChk.type = 'checkbox';
+          masterChk.id = 'master-row-checkbox';
+          masterChk.ariaLabel = 'Select all visible rows on this page';
+          masterChk.className = 'h-4 w-4 cursor-pointer rounded border-slate-300 accent-emerald-700';
+
+          const pageSelectedCount = pageRows.filter((r) => state.selectedRowIds.has(r.id)).length;
+          masterChk.checked = pageRows.length > 0 && pageSelectedCount === pageRows.length;
+          masterChk.indeterminate = pageSelectedCount > 0 && pageSelectedCount < pageRows.length;
+
+          masterChk.addEventListener('change', () => {
+            if (masterChk.checked) {
+              pageRows.forEach((r) => state.selectedRowIds.add(r.id));
+            } else {
+              pageRows.forEach((r) => state.selectedRowIds.delete(r.id));
+            }
+            renderAll();
+          });
+
+          thChk.appendChild(masterChk);
+          tr.appendChild(thChk);
+
+          // 2. Excel Row Number Gutter Header
+          const thRowNum = document.createElement('th');
+          thRowNum.scope = 'col';
+          thRowNum.className = `w-11 min-w-11 max-w-11 border-r border-slate-200 px-2 py-2.5 text-center font-mono text-[11px] font-bold text-slate-400 ${getStickyColumnClasses('__rownum', true, false)}`;
+          thRowNum.textContent = '#';
+          tr.appendChild(thRowNum);
+
+          // 3. Data Columns
+          visibleCols.forEach((col, colIdx) => {
+            const isOpen = state.openDropdownCol === col.key;
+            const sortInfo = getSortEntry(col.key);
+            const isFiltered = hasColumnFilter(col.key);
+            const isRightAlignedPopover = colIdx >= Math.max(1, visibleCols.length - 3);
+            const stickyCls = getStickyColumnClasses(col.key, true, false);
+
+            const th = document.createElement('th');
+            th.scope = 'col';
+            // Open header gets z-40 so its anchored popover always floats above adjacent frozen/normal headers
+            th.className = `relative select-none border-r border-slate-200 px-3 py-2.5 align-middle ${col.width} ${stickyCls} ${isOpen ? 'z-40' : ''}`;
+
+            const headerFlex = document.createElement('div');
+            headerFlex.className = 'flex items-center justify-between gap-2';
+
+            // Column Letter + Label (Click label to quick-sort; Shift+Click for multi-sort)
+            const labelBtn = document.createElement('button');
+            labelBtn.type = 'button';
+            labelBtn.title = `Click to sort ${col.label} (Shift+Click to multi-sort)`;
+            labelBtn.className = 'flex min-w-0 cursor-pointer items-center gap-1.5 text-left font-semibold text-slate-800 hover:text-emerald-800';
+            labelBtn.innerHTML = `
+              <span class="rounded bg-slate-200/80 px-1 py-0.5 font-mono text-[10px] font-bold text-slate-500">${col.letter}</span>
+              <span class="truncate">${escapeHtml(col.label)}</span>
+            `;
+            labelBtn.addEventListener('click', (e) => {
+              const nextDir = sortInfo && sortInfo.dir === 'asc' ? 'desc' : 'asc';
+              applySort(col.key, nextDir, e.shiftKey || state.multiSortMode);
+            });
+
+            // Right Controls: Sort Badge + Excel Filter Trigger Button
+            const rightControls = document.createElement('div');
+            rightControls.className = 'flex shrink-0 items-center gap-1';
+
+            if (sortInfo) {
+              const badge = document.createElement('span');
+              badge.className = 'inline-flex items-center gap-0.5 rounded bg-emerald-100 px-1 py-0.5 font-mono text-[10px] font-bold text-emerald-800';
+              badge.textContent = `${sortInfo.dir === 'asc' ? '↑' : '↓'}${state.sorts.length > 1 ? sortInfo.priority : ''}`;
+              rightControls.appendChild(badge);
+            }
+
+            // Excel-Style Square Filter Trigger Button
+            const triggerBtn = document.createElement('button');
+            triggerBtn.type = 'button';
+            triggerBtn.setAttribute('data-excel-trigger', col.key);
+            triggerBtn.setAttribute('aria-haspopup', 'dialog');
+            triggerBtn.setAttribute('aria-expanded', String(isOpen));
+            triggerBtn.title = `Sort & Filter ${col.label}`;
+
+            const activeTrigger = isFiltered || Boolean(sortInfo);
+            triggerBtn.className = `flex h-6 w-6 cursor-pointer items-center justify-center rounded border transition-colors ${
+              activeTrigger
+                ? 'border-emerald-700 bg-emerald-700 text-white hover:bg-emerald-800'
+                : isOpen
+                  ? 'border-blue-600 bg-blue-50 text-blue-700'
+                  : 'border-slate-300 bg-white text-slate-500 hover:border-slate-400 hover:bg-slate-200/70 hover:text-slate-800'
+            }`;
+
+            // Render funnel icon if filtered, else crisp chevron dropdown icon
+            triggerBtn.innerHTML = isFiltered
+              ? `<svg class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M2.628 1.601C5.028 1.206 7.49 1 10 1s4.973.206 7.372.601a.75.75 0 01.628.74v2.288a2.25 2.25 0 01-.659 1.59l-4.682 4.683a2.25 2.25 0 00-.659 1.59v3.037c0 .684-.31 1.33-.844 1.757l-1.937 1.55A.75.75 0 018 18.25v-5.757a2.25 2.25 0 00-.659-1.591L2.659 6.22A2.25 2.25 0 012 4.629V2.34a.75.75 0 01.628-.74z" clip-rule="evenodd"/></svg>`
+              : `<svg class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd"/></svg>`;
+
+            triggerBtn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              openColumnDropdown(col.key);
+            });
+
+            rightControls.appendChild(triggerBtn);
+            headerFlex.appendChild(labelBtn);
+            headerFlex.appendChild(rightControls);
+            th.appendChild(headerFlex);
+
+            // Render Excel Dropdown Popover anchored to THIS <th> if open
+            if (isOpen) {
+              const popover = buildExcelFilterPopover(col, isRightAlignedPopover);
+              th.appendChild(popover);
+            }
+
+            tr.appendChild(th);
+          });
+
+          tableHead.innerHTML = '';
+          tableHead.appendChild(tr);
+        }
+
+        function buildExcelFilterPopover(col, alignRight) {
+          const sortInfo = getSortEntry(col.key);
+          const isFiltered = hasColumnFilter(col.key);
+          const [ascLabel, descLabel] = getSortLabels(col.type);
+          const condTitle = col.type === 'number' ? 'Number Filters' : col.type === 'date' ? 'Date Filters' : 'Text Filters';
+
+          const popover = document.createElement('div');
+          popover.id = 'excel-filter-popover';
+          popover.setAttribute('role', 'dialog');
+          popover.setAttribute('aria-label', `${col.label} Sort and Filter Menu`);
+          popover.className = `absolute top-full ${alignRight ? 'right-0' : 'left-0'} z-50 mt-1 w-72 sm:w-80 rounded-lg border border-slate-300 bg-white text-left font-normal text-slate-700 shadow-2xl`;
+
+          // Stop clicks inside popover from triggering document outside-click close
+          popover.addEventListener('click', (e) => e.stopPropagation());
+
+          // ---- 1. SORT SECTION ----
+          const sortSection = document.createElement('div');
+          sortSection.className = 'border-b border-slate-200 p-2';
+
+          const btnAsc = document.createElement('button');
+          btnAsc.type = 'button';
+          btnAsc.className = `flex w-full cursor-pointer items-center justify-between rounded-md px-2.5 py-1.5 text-xs transition-colors ${
+            sortInfo && sortInfo.dir === 'asc'
+              ? 'bg-emerald-50 font-semibold text-emerald-800'
+              : 'text-slate-700 hover:bg-slate-100'
+          }`;
+          btnAsc.innerHTML = `<span class="flex items-center gap-2"><span class="font-mono text-emerald-700">↑</span>${ascLabel}</span>${sortInfo && sortInfo.dir === 'asc' ? '<span class="text-[10px] font-bold">Active</span>' : ''}`;
+          btnAsc.addEventListener('click', (e) => applySort(col.key, 'asc', e.shiftKey || state.multiSortMode));
+
+          const btnDesc = document.createElement('button');
+          btnDesc.type = 'button';
+          btnDesc.className = `mt-0.5 flex w-full cursor-pointer items-center justify-between rounded-md px-2.5 py-1.5 text-xs transition-colors ${
+            sortInfo && sortInfo.dir === 'desc'
+              ? 'bg-emerald-50 font-semibold text-emerald-800'
+              : 'text-slate-700 hover:bg-slate-100'
+          }`;
+          btnDesc.innerHTML = `<span class="flex items-center gap-2"><span class="font-mono text-emerald-700">↓</span>${descLabel}</span>${sortInfo && sortInfo.dir === 'desc' ? '<span class="text-[10px] font-bold">Active</span>' : ''}`;
+          btnDesc.addEventListener('click', (e) => applySort(col.key, 'desc', e.shiftKey || state.multiSortMode));
+
+          sortSection.appendChild(btnAsc);
+          sortSection.appendChild(btnDesc);
+
+          // Multi-sort checkbox + Clear sort
+          const sortMetaRow = document.createElement('div');
+          sortMetaRow.className = 'mt-1.5 flex items-center justify-between px-2.5 text-[11px] text-slate-500';
+
+          const multiLbl = document.createElement('label');
+          multiLbl.className = 'flex cursor-pointer items-center gap-1.5';
+          const multiChk = document.createElement('input');
+          multiChk.type = 'checkbox';
+          multiChk.checked = state.multiSortMode;
+          multiChk.className = 'h-3.5 w-3.5 cursor-pointer rounded border-slate-300 accent-emerald-700';
+          multiChk.addEventListener('change', () => {
+            state.multiSortMode = multiChk.checked;
+          });
+          multiLbl.appendChild(multiChk);
+          multiLbl.appendChild(document.createTextNode('Add to Multi-Sort (or Shift+Click)'));
+          sortMetaRow.appendChild(multiLbl);
+
+          if (sortInfo) {
+            const btnClrSort = document.createElement('button');
+            btnClrSort.type = 'button';
+            btnClrSort.className = 'cursor-pointer font-semibold text-rose-600 hover:underline';
+            btnClrSort.textContent = 'Clear Sort';
+            btnClrSort.addEventListener('click', () => clearSortForColumn(col.key));
+            sortMetaRow.appendChild(btnClrSort);
+          }
+
+          sortSection.appendChild(sortMetaRow);
+          popover.appendChild(sortSection);
+
+          // ---- 2. CLEAR FILTER + EXPANDABLE TYPE-AWARE CONDITION SECTION ----
+          const filterActionSection = document.createElement('div');
+          filterActionSection.className = 'border-b border-slate-200 p-2 space-y-1';
+
+          const btnClearColFilter = document.createElement('button');
+          btnClearColFilter.type = 'button';
+          btnClearColFilter.disabled = !isFiltered;
+          btnClearColFilter.className = `flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-xs transition-colors ${
+            isFiltered
+              ? 'cursor-pointer font-semibold text-rose-700 hover:bg-rose-50'
+              : 'cursor-not-allowed text-slate-400'
+          }`;
+          btnClearColFilter.innerHTML = `
+            <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+            <span>Clear Filter from "${escapeHtml(col.label)}"</span>
+          `;
+          btnClearColFilter.addEventListener('click', () => clearColumnFilter(col.key));
+          filterActionSection.appendChild(btnClearColFilter);
+
+          // Expandable Condition Filter Toggle
+          const btnCondToggle = document.createElement('button');
+          btnCondToggle.type = 'button';
+          const condActive = state.stagedCondition.op !== 'none';
+          btnCondToggle.className = `flex w-full cursor-pointer items-center justify-between rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
+            condActive ? 'bg-blue-50 text-blue-800' : 'text-slate-700 hover:bg-slate-100'
+          }`;
+          btnCondToggle.innerHTML = `
+            <span class="flex items-center gap-2">
+              <span>${condTitle}</span>
+              ${condActive ? '<span class="rounded bg-blue-600 px-1.5 py-0.5 text-[10px] font-bold text-white">Active</span>' : ''}
+            </span>
+            <span class="text-slate-400">${state.stagedConditionOpen ? '▾' : '▸'}</span>
+          `;
+
+          const condPanel = document.createElement('div');
+          condPanel.className = `${state.stagedConditionOpen ? 'block' : 'hidden'} mt-1.5 space-y-2 rounded-md border border-slate-200 bg-slate-50 p-2.5`;
+
+          btnCondToggle.addEventListener('click', () => {
+            state.stagedConditionOpen = !state.stagedConditionOpen;
+            condPanel.classList.toggle('hidden', !state.stagedConditionOpen);
+            btnCondToggle.querySelector('span:last-child').textContent = state.stagedConditionOpen ? '▾' : '▸';
+          });
+
+          // Condition Operator Dropdown
+          const opSelect = document.createElement('select');
+          opSelect.ariaLabel = `${condTitle} operator`;
+          opSelect.className = 'w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-800 focus:border-emerald-600 focus:outline-none';
+          getConditionOperators(col.type).forEach((item) => {
+            const opt = document.createElement('option');
+            opt.value = item.op;
+            opt.textContent = item.label;
+            if (item.op === state.stagedCondition.op) opt.selected = true;
+            opSelect.appendChild(opt);
+          });
+
+          const condInputsContainer = document.createElement('div');
+          condInputsContainer.className = 'space-y-1.5';
+
+          function renderCondInputs() {
+            condInputsContainer.innerHTML = '';
+            const needed = operatorNeedsInputs(state.stagedCondition.op);
+            if (needed === 0) return;
+
+            const inputType = col.type === 'number' ? 'number' : col.type === 'date' ? 'date' : 'text';
+
+            const inp1 = document.createElement('input');
+            inp1.type = inputType;
+            if (inputType === 'number') inp1.step = 'any';
+            inp1.value = state.stagedCondition.val1;
+            inp1.placeholder = needed === 2 ? 'Minimum / Start value...' : 'Enter filter value...';
+            inp1.className = 'w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-emerald-600 focus:outline-none';
+            inp1.addEventListener('input', (e) => {
+              state.stagedCondition.val1 = e.target.value;
+            });
+            condInputsContainer.appendChild(inp1);
+
+            if (needed === 2) {
+              const inp2 = document.createElement('input');
+              inp2.type = inputType;
+              if (inputType === 'number') inp2.step = 'any';
+              inp2.value = state.stagedCondition.val2;
+              inp2.placeholder = 'Maximum / End value...';
+              inp2.className = 'w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-emerald-600 focus:outline-none';
+              inp2.addEventListener('input', (e) => {
+                state.stagedCondition.val2 = e.target.value;
+              });
+              condInputsContainer.appendChild(inp2);
+            }
+          }
+
+          opSelect.addEventListener('change', (e) => {
+            state.stagedCondition.op = e.target.value;
+            renderCondInputs();
+          });
+
+          renderCondInputs();
+          condPanel.appendChild(opSelect);
+          condPanel.appendChild(condInputsContainer);
+
+          filterActionSection.appendChild(btnCondToggle);
+          filterActionSection.appendChild(condPanel);
+          popover.appendChild(filterActionSection);
+
+          // ---- 3. VALUE SEARCH + EXCEL CHECKBOX LIST ----
+          const valuesSection = document.createElement('div');
+          valuesSection.className = 'p-2.5';
+
+          const searchInput = document.createElement('input');
+          searchInput.id = 'excel-dd-search';
+          searchInput.type = 'search';
+          searchInput.value = state.stagedSearch;
+          searchInput.placeholder = 'Search values...';
+          searchInput.ariaLabel = `Search ${col.label} values`;
+          searchInput.className = 'w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20';
+
+          const checkboxContainer = document.createElement('div');
+          checkboxContainer.className = 'mt-2 max-h-48 overflow-y-auto rounded-md border border-slate-200 bg-white p-1.5';
+
+          function renderValueCheckboxes() {
+            checkboxContainer.innerHTML = '';
+            const q = state.stagedSearch.trim().toLowerCase();
+            const matching = state.stagedAvailableValues.filter((item) =>
+              !q || item.label.toLowerCase().includes(q) || item.raw.toLowerCase().includes(q)
+            );
+
+            // (Select All) Master Checkbox
+            const selectAllLabel = document.createElement('label');
+            selectAllLabel.className = 'flex cursor-pointer items-center justify-between rounded px-2 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-100';
+
+            const leftWrap = document.createElement('span');
+            leftWrap.className = 'flex items-center gap-2';
+
+            const selectAllChk = document.createElement('input');
+            selectAllChk.type = 'checkbox';
+            selectAllChk.className = 'h-3.5 w-3.5 cursor-pointer rounded border-slate-300 accent-emerald-700';
+
+            const checkedInMatch = matching.filter((m) => state.stagedSelectedValues.has(m.raw)).length;
+            selectAllChk.checked = matching.length > 0 && checkedInMatch === matching.length;
+            selectAllChk.indeterminate = checkedInMatch > 0 && checkedInMatch < matching.length;
+
+            selectAllChk.addEventListener('change', () => {
+              if (selectAllChk.checked) {
+                matching.forEach((m) => state.stagedSelectedValues.add(m.raw));
+              } else {
+                matching.forEach((m) => state.stagedSelectedValues.delete(m.raw));
+              }
+              renderValueCheckboxes();
+            });
+
+            leftWrap.appendChild(selectAllChk);
+            leftWrap.appendChild(document.createTextNode(q ? '(Select All Search Results)' : '(Select All)'));
+            selectAllLabel.appendChild(leftWrap);
+            checkboxContainer.appendChild(selectAllLabel);
+
+            if (matching.length === 0) {
+              const emptyMsg = document.createElement('p');
+              emptyMsg.className = 'px-2 py-3 text-center text-xs text-slate-400';
+              emptyMsg.textContent = 'No matching values';
+              checkboxContainer.appendChild(emptyMsg);
+              return;
+            }
+
+            matching.forEach((item) => {
+              const lbl = document.createElement('label');
+              lbl.className = 'flex cursor-pointer items-center justify-between gap-2 rounded px-2 py-1 text-xs text-slate-700 hover:bg-slate-100';
+
+              const left = document.createElement('span');
+              left.className = 'flex min-w-0 items-center gap-2';
+
+              const chk = document.createElement('input');
+              chk.type = 'checkbox';
+              chk.checked = state.stagedSelectedValues.has(item.raw);
+              chk.className = 'h-3.5 w-3.5 shrink-0 cursor-pointer rounded border-slate-300 accent-emerald-700';
+              chk.addEventListener('change', () => {
+                if (chk.checked) {
+                  state.stagedSelectedValues.add(item.raw);
+                } else {
+                  state.stagedSelectedValues.delete(item.raw);
+                }
+                renderValueCheckboxes();
+              });
+
+              const txt = document.createElement('span');
+              txt.className = `truncate ${item.raw === '' ? 'italic text-slate-500' : ''}`;
+              txt.textContent = item.label;
+
+              const cnt = document.createElement('span');
+              cnt.className = 'shrink-0 font-mono text-[10px] text-slate-400';
+              cnt.textContent = `(${item.count})`;
+
+              left.appendChild(chk);
+              left.appendChild(txt);
+              lbl.appendChild(left);
+              lbl.appendChild(cnt);
+              checkboxContainer.appendChild(lbl);
+            });
+          }
+
+          searchInput.addEventListener('input', (e) => {
+            state.stagedSearch = e.target.value;
+            renderValueCheckboxes();
+          });
+
+          renderValueCheckboxes();
+          valuesSection.appendChild(searchInput);
+          valuesSection.appendChild(checkboxContainer);
+          popover.appendChild(valuesSection);
+
+          // ---- 4. FOOTER (CANCEL / OK) ----
+          const footer = document.createElement('div');
+          footer.className = 'flex items-center justify-end gap-2 border-t border-slate-200 bg-slate-50 px-3 py-2 rounded-b-lg';
+
+          const btnCancel = document.createElement('button');
+          btnCancel.type = 'button';
+          btnCancel.className = 'cursor-pointer rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100';
+          btnCancel.textContent = 'Cancel';
+          btnCancel.addEventListener('click', () => {
+            state.openDropdownCol = null;
+            renderTableHead();
+          });
+
+          const btnOk = document.createElement('button');
+          btnOk.type = 'button';
+          btnOk.className = 'cursor-pointer rounded-md bg-emerald-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800';
+          btnOk.textContent = 'OK';
+          btnOk.addEventListener('click', () => commitDropdownFilter(col.key));
+
+          footer.appendChild(btnCancel);
+          footer.appendChild(btnOk);
+          popover.appendChild(footer);
+
+          return popover;
+        }
+
+        // =================================================================
+        // 9. RENDER TABLE BODY (INLINE EDIT, CONDITIONAL FORMATTING, ACTIVE CELL)
+        // =================================================================
+        function getDensityPaddingClass() {
+          if (state.density === 'compact') return 'py-1.5 text-xs';
+          if (state.density === 'relaxed') return 'py-3.5 text-sm';
+          return 'py-2.5 text-xs sm:text-sm';
+        }
+
+        function getStatusPillClass(status) {
+          switch (status) {
+            case 'Completed': return 'border-emerald-200 bg-emerald-50 text-emerald-800';
+            case 'Active':    return 'border-blue-200 bg-blue-50 text-blue-700';
+            case 'Pending':   return 'border-amber-200 bg-amber-50 text-amber-800';
+            case 'Overdue':   return 'border-rose-200 bg-rose-50 text-rose-700';
+            default:          return 'border-slate-200 bg-slate-100 text-slate-600';
+          }
+        }
+
+        function getMarginCellClass(margin) {
+          if (!state.conditionalFormatting) return '';
+          if (margin >= 50) return 'bg-emerald-50 text-emerald-800 font-semibold';
+          if (margin < 30)  return 'bg-rose-50 text-rose-700 font-semibold';
+          return '';
+        }
+
+        function getPageSlice(rows) {
+          if (state.pageSize === 'all') return rows;
+          const size = Number(state.pageSize);
+          const totalPages = Math.max(1, Math.ceil(rows.length / size));
+          if (state.page > totalPages) state.page = totalPages;
+          const start = (state.page - 1) * size;
+          return rows.slice(start, start + size);
+        }
+
+        function commitCellEdit(rowId, colKey, newValRaw) {
+          const row = state.rows.find((r) => r.id === rowId);
+          const col = getColMeta(colKey);
+          if (!row || !col || !col.editable) return;
+
+          let parsed = newValRaw;
+          if (col.type === 'number') {
+            const num = Number(newValRaw);
+            if (Number.isNaN(num)) {
+              showToast('Please enter a valid number');
+              state.editingCell = null;
+              renderTableBody();
+              return;
+            }
+            parsed = col.format === 'int' ? Math.max(0, Math.round(num)) : Number(num.toFixed(2));
+          } else {
+            parsed = String(newValRaw ?? '').trim();
+          }
+
+          if (row[colKey] !== parsed) {
+            pushUndoSnapshot();
+            row[colKey] = parsed;
+            if (colKey === 'units' || colKey === 'unitPrice') {
+              row.totalRevenue = Number((Number(row.units) * Number(row.unitPrice)).toFixed(2));
+            }
+            showToast(`Updated ${col.label} (${row.orderId})`);
+          }
+
+          state.editingCell = null;
+          renderAll();
+        }
+
+        function renderTableBody() {
+          const visibleCols = getVisibleColumns();
+          const processed = getProcessedRows();
+          const pageRows = getPageSlice(processed);
+          const padCls = getDensityPaddingClass();
+
+          const maxRevenue = processed.reduce((max, r) => Math.max(max, Number(r.totalRevenue || 0)), 0);
+          const startIndex = state.pageSize === 'all' ? 0 : (state.page - 1) * Number(state.pageSize);
+
+          tableBody.innerHTML = '';
+
+          if (pageRows.length === 0) {
+            const tr = document.createElement('tr');
+            const td = document.createElement('td');
+            td.colSpan = visibleCols.length + 2;
+            td.className = 'px-6 py-16 text-center text-sm text-slate-500';
+            td.innerHTML = `
+              <p class="font-semibold text-slate-700">No matching records found</p>
+              <p class="mt-1 text-xs text-slate-500">Adjust your Excel column filters, search query, or reset all filters.</p>
+            `;
+            tr.appendChild(td);
+            tableBody.appendChild(tr);
+            return;
+          }
+
+          pageRows.forEach((row, idx) => {
+            const displayRowNum = startIndex + idx + 1;
+            const isRowSelected = state.selectedRowIds.has(row.id);
+
+            const tr = document.createElement('tr');
+            tr.className = `transition-colors ${
+              isRowSelected ? 'bg-blue-50/70' : idx % 2 === 1 ? 'bg-slate-50/40 hover:bg-emerald-50/30' : 'bg-white hover:bg-emerald-50/30'
+            }`;
+
+            // 1. Row Checkbox Cell
+            const tdChk = document.createElement('td');
+            tdChk.className = `w-10 min-w-10 max-w-10 border-r border-slate-200 px-2.5 text-center ${padCls} ${getStickyColumnClasses('__chk', false, false)}`;
+            const chk = document.createElement('input');
+            chk.type = 'checkbox';
+            chk.checked = isRowSelected;
+            chk.ariaLabel = `Select row ${row.orderId}`;
+            chk.className = 'h-4 w-4 cursor-pointer rounded border-slate-300 accent-emerald-700';
+            chk.addEventListener('change', () => {
+              if (chk.checked) state.selectedRowIds.add(row.id);
+              else state.selectedRowIds.delete(row.id);
+              renderAll();
+            });
+            tdChk.appendChild(chk);
+            tr.appendChild(tdChk);
+
+            // 2. Excel Row Number Gutter
+            const tdNum = document.createElement('td');
+            tdNum.className = `w-11 min-w-11 max-w-11 border-r border-slate-200 px-2 text-center font-mono text-[11px] font-medium text-slate-400 ${padCls} ${getStickyColumnClasses('__rownum', false, false)}`;
+            tdNum.textContent = String(displayRowNum);
+            tr.appendChild(tdNum);
+
+            // 3. Data Cells
+            visibleCols.forEach((col) => {
+              const isActive = state.activeCell && state.activeCell.rowId === row.id && state.activeCell.colKey === col.key;
+              const isEditing = state.editingCell && state.editingCell.rowId === row.id && state.editingCell.colKey === col.key;
+              const stickyCls = getStickyColumnClasses(col.key, false, false);
+              const alignCls = col.align === 'right' ? 'text-right font-mono' : 'text-left';
+              const marginCls = col.key === 'margin' ? getMarginCellClass(row.margin) : '';
+
+              const td = document.createElement('td');
+              td.className = `cursor-cell whitespace-nowrap border-r border-slate-200 px-3 ${padCls} ${alignCls} ${stickyCls} ${marginCls} ${
+                isActive ? 'ring-2 ring-inset ring-emerald-600 bg-emerald-50/70' : ''
+              }`;
+
+              if (isEditing && col.editable) {
+                let editor;
+                if (col.options) {
+                  editor = document.createElement('select');
+                  editor.className = 'w-full rounded border border-emerald-600 bg-white px-1.5 py-0.5 text-xs text-slate-900 focus:outline-none';
+                  col.options.forEach((optVal) => {
+                    const o = document.createElement('option');
+                    o.value = optVal;
+                    o.textContent = optVal;
+                    if (optVal === row[col.key]) o.selected = true;
+                    editor.appendChild(o);
+                  });
+                } else {
+                  editor = document.createElement('input');
+                  editor.type = col.type === 'number' ? 'number' : col.type === 'date' ? 'date' : 'text';
+                  if (col.type === 'number') editor.step = col.format === 'int' ? '1' : '0.01';
+                  editor.value = row[col.key];
+                  editor.className = 'w-full min-w-20 rounded border border-emerald-600 bg-white px-1.5 py-0.5 text-xs text-slate-900 focus:outline-none';
+                }
+
+                let finished = false;
+                const saveEdit = () => {
+                  if (finished) return;
+                  finished = true;
+                  commitCellEdit(row.id, col.key, editor.value);
+                };
+                const cancelEdit = () => {
+                  if (finished) return;
+                  finished = true;
+                  state.editingCell = null;
+                  renderTableBody();
+                };
+
+                editor.addEventListener('keydown', (e) => {
+                  e.stopPropagation();
+                  if (e.key === 'Enter') saveEdit();
+                  if (e.key === 'Escape') cancelEdit();
+                });
+                editor.addEventListener('blur', saveEdit);
+
+                td.appendChild(editor);
+                setTimeout(() => {
+                  editor.focus();
+                  if (editor.select) editor.select();
+                }, 0);
+              } else {
+                // Render formatted cell content
+                if (col.key === 'status' && state.conditionalFormatting) {
+                  td.innerHTML = `<span class="inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${getStatusPillClass(row.status)}">${escapeHtml(row.status)}</span>`;
+                } else if (col.key === 'totalRevenue' && state.conditionalFormatting) {
+                  const barWidth = getRevenueBarWidthClass(row.totalRevenue, maxRevenue);
+                  td.innerHTML = `
+                    <div class="flex flex-col items-end gap-1">
+                      <span class="font-semibold text-slate-900">${formatCellValue(col, row.totalRevenue)}</span>
+                      <div class="h-1.5 w-full overflow-hidden rounded-full bg-slate-200/80">
+                        <div class="h-full rounded-full bg-emerald-600 ${barWidth}"></div>
+                      </div>
+                    </div>
+                  `;
+                } else if (col.key === 'orderId') {
+                  td.innerHTML = `<span class="font-mono font-semibold text-slate-900">${escapeHtml(row.orderId)}</span>`;
+                } else if (col.key === 'notes' && row.notes === '') {
+                  td.innerHTML = `<span class="text-xs text-slate-300 italic">—</span>`;
+                } else {
+                  td.textContent = formatCellValue(col, row[col.key]);
+                }
+
+                // Single-click sets active cell (Formula Bar sync)
+                td.addEventListener('click', () => {
+                  state.activeCell = { rowId: row.id, colKey: col.key };
+                  syncFormulaBar(processed);
+                  renderTableBody();
+                });
+
+                // Double-click starts inline editing
+                td.addEventListener('dblclick', () => {
+                  state.activeCell = { rowId: row.id, colKey: col.key };
+                  if (col.editable) {
+                    state.editingCell = { rowId: row.id, colKey: col.key };
+                    renderTableBody();
+                  } else {
+                    showToast('Total Revenue auto-calculates from Units × Unit Price');
+                  }
+                });
+              }
+
+              tr.appendChild(td);
+            });
+
+            tableBody.appendChild(tr);
+          });
+        }
+
+        // =================================================================
+        // 10. RENDER DYNAMIC EXCEL-STYLE SUMMARY FOOTER (<tfoot>)
+        // =================================================================
+        function computeAggregation(rows, key, mode) {
+          if (rows.length === 0) return 0;
+          const nums = rows.map((r) => Number(r[key] || 0));
+          switch (mode) {
+            case 'sum':   return nums.reduce((a, b) => a + b, 0);
+            case 'avg':   return nums.reduce((a, b) => a + b, 0) / nums.length;
+            case 'min':   return Math.min(...nums);
+            case 'max':   return Math.max(...nums);
+            case 'count': return nums.length;
+            default:      return 0;
+          }
+        }
+
+        function renderTableFoot() {
+          const visibleCols = getVisibleColumns();
+          const processed = getProcessedRows();
+          const selectedProcessed = processed.filter((r) => state.selectedRowIds.has(r.id));
+          const usingSelected = selectedProcessed.length > 0;
+          const targetRows = usingSelected ? selectedProcessed : processed;
+
+          const tr = document.createElement('tr');
+
+          // Sticky checkbox placeholder
+          const tdChk = document.createElement('td');
+          tdChk.className = `border-r border-slate-200 px-2.5 py-2.5 text-center ${getStickyColumnClasses('__chk', false, true)}`;
+          tdChk.textContent = 'Σ';
+          tr.appendChild(tdChk);
+
+          // Sticky row # placeholder
+          const tdNum = document.createElement('td');
+          tdNum.className = `border-r border-slate-200 px-2 py-2.5 text-center font-mono text-[11px] text-slate-500 ${getStickyColumnClasses('__rownum', false, true)}`;
+          tdNum.textContent = String(targetRows.length);
+          tr.appendChild(tdNum);
+
+          visibleCols.forEach((col, i) => {
+            const td = document.createElement('td');
+            const stickyCls = getStickyColumnClasses(col.key, false, true);
+            td.className = `whitespace-nowrap border-r border-slate-200 px-3 py-2.5 ${col.align === 'right' ? 'text-right' : 'text-left'} ${stickyCls}`;
+
+            if (i === 0) {
+              td.innerHTML = `<span class="font-bold text-slate-800">${usingSelected ? `Selected (${targetRows.length})` : `Total (${targetRows.length})`}</span>`;
+            } else if (col.type === 'number') {
+              const mode = state.aggModes[col.key] || col.agg || 'sum';
+              const val = computeAggregation(targetRows, col.key, mode);
+              const formatted = mode === 'count' ? `${val.toLocaleString('en-US')} rows` : formatCellValue(col, val);
+
+              const wrap = document.createElement('div');
+              wrap.className = 'flex flex-col items-end gap-1';
+
+              const select = document.createElement('select');
+              select.ariaLabel = `${col.label} footer aggregation mode`;
+              select.className = 'cursor-pointer rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 uppercase focus:border-emerald-600 focus:outline-none';
+              ['sum', 'avg', 'min', 'max', 'count'].forEach((m) => {
+                const o = document.createElement('option');
+                o.value = m;
+                o.textContent = m.toUpperCase();
+                if (m === mode) o.selected = true;
+                select.appendChild(o);
+              });
+              select.addEventListener('change', (e) => {
+                state.aggModes[col.key] = e.target.value;
+                renderTableFoot();
+              });
+
+              const valSpan = document.createElement('span');
+              valSpan.className = 'font-mono text-xs font-bold text-slate-900';
+              valSpan.textContent = formatted;
+
+              wrap.appendChild(select);
+              wrap.appendChild(valSpan);
+              td.appendChild(wrap);
+            } else {
+              td.textContent = '';
+            }
+
+            tr.appendChild(td);
+          });
+
+          tableFoot.innerHTML = '';
+          tableFoot.appendChild(tr);
+        }
+
+        // =================================================================
+        // 11. FORMULA BAR & KEYBOARD NAVIGATION
+        // =================================================================
+        function syncFormulaBar(processedRows) {
+          if (!state.activeCell) {
+            cellCoordEl.textContent = '—';
+            formulaMetaEl.textContent = 'Click a cell to inspect';
+            formulaInputEl.value = '';
+            formulaInputEl.disabled = true;
+            btnFormulaApply.disabled = true;
+            return;
+          }
+
+          const { rowId, colKey } = state.activeCell;
+          const rowIndex = processedRows.findIndex((r) => r.id === rowId);
+          const col = getColMeta(colKey);
+
+          if (rowIndex === -1 || !col) {
+            state.activeCell = null;
+            syncFormulaBar(processedRows);
+            return;
+          }
+
+          const row = processedRows[rowIndex];
+          const excelRowNum = rowIndex + 1;
+          cellCoordEl.textContent = `${col.letter}${excelRowNum}`;
+
+          if (col.computed) {
+            formulaMetaEl.textContent = `${col.label} (Auto-Formula)`;
+            formulaInputEl.value = `=G${excelRowNum}*H${excelRowNum}  // ${formatCellValue(col, row[col.key])}`;
+            formulaInputEl.disabled = true;
+            btnFormulaApply.disabled = true;
+          } else {
+            formulaMetaEl.textContent = `${col.label} (${row.orderId})`;
+            formulaInputEl.value = row[col.key] ?? '';
+            formulaInputEl.disabled = false;
+            btnFormulaApply.disabled = false;
+          }
+        }
+
+        function commitFormulaBarEdit() {
+          if (!state.activeCell || formulaInputEl.disabled) return;
+          commitCellEdit(state.activeCell.rowId, state.activeCell.colKey, formulaInputEl.value);
+        }
+
+        btnFormulaApply.addEventListener('click', commitFormulaBarEdit);
+        formulaInputEl.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            commitFormulaBarEdit();
+          }
+        });
+
+        // Global Keyboard Shortcuts (Arrow Navigation, Enter to Edit, Escape, Undo/Redo)
+        document.addEventListener('keydown', (e) => {
+          const targetTag = (e.target && e.target.tagName) || '';
+          const isTypingInInput = ['INPUT', 'SELECT', 'TEXTAREA'].includes(targetTag);
+
+          // Escape always closes open popovers or modals
+          if (e.key === 'Escape') {
+            if (state.openDropdownCol) {
+              state.openDropdownCol = null;
+              renderTableHead();
+            }
+            colManagerMenu.classList.add('hidden');
+            btnColManager.setAttribute('aria-expanded', 'false');
+            addModal.classList.add('hidden');
+            addModal.classList.remove('flex');
+            deleteModal.classList.add('hidden');
+            deleteModal.classList.remove('flex');
+            return;
+          }
+
+          // Undo / Redo shortcuts when not typing inside inputs
+          if (!isTypingInInput && (e.ctrlKey || e.metaKey)) {
+            if (e.key.toLowerCase() === 'z' && !e.shiftKey) {
+              e.preventDefault();
+              performUndo();
+              return;
+            }
+            if (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey)) {
+              e.preventDefault();
+              performRedo();
+              return;
+            }
+          }
+
+          if (isTypingInInput || state.openDropdownCol || !state.activeCell || state.editingCell) return;
+
+          const processed = getProcessedRows();
+          const pageRows = getPageSlice(processed);
+          const visibleCols = getVisibleColumns();
+
+          const rIdx = pageRows.findIndex((r) => r.id === state.activeCell.rowId);
+          const cIdx = visibleCols.findIndex((c) => c.key === state.activeCell.colKey);
+          if (rIdx === -1 || cIdx === -1) return;
+
+          if (e.key === 'ArrowDown' && rIdx < pageRows.length - 1) {
+            e.preventDefault();
+            state.activeCell = { rowId: pageRows[rIdx + 1].id, colKey: visibleCols[cIdx].key };
+            syncFormulaBar(processed);
+            renderTableBody();
+          } else if (e.key === 'ArrowUp' && rIdx > 0) {
+            e.preventDefault();
+            state.activeCell = { rowId: pageRows[rIdx - 1].id, colKey: visibleCols[cIdx].key };
+            syncFormulaBar(processed);
+            renderTableBody();
+          } else if (e.key === 'ArrowRight' && cIdx < visibleCols.length - 1) {
+            e.preventDefault();
+            state.activeCell = { rowId: pageRows[rIdx].id, colKey: visibleCols[cIdx + 1].key };
+            syncFormulaBar(processed);
+            renderTableBody();
+          } else if (e.key === 'ArrowLeft' && cIdx > 0) {
+            e.preventDefault();
+            state.activeCell = { rowId: pageRows[rIdx].id, colKey: visibleCols[cIdx - 1].key };
+            syncFormulaBar(processed);
+            renderTableBody();
+          } else if (e.key === 'Enter') {
+            const col = visibleCols[cIdx];
+            if (col.editable) {
+              e.preventDefault();
+              state.editingCell = { rowId: pageRows[rIdx].id, colKey: col.key };
+              renderTableBody();
+            }
+          }
+        });
+
+        // =================================================================
+        // 12. ACTIVE PILLS, BULK BAR, PAGINATION, COLUMN MANAGER RENDERERS
+        // =================================================================
+        function renderActivePills() {
+          const pills = [];
+
+          if (state.globalSearch.trim()) {
+            pills.push({
+              label: `Search: "${state.globalSearch.trim()}"`,
+              tone: 'blue',
+              onRemove: () => {
+                state.globalSearch = '';
+                globalSearchEl.value = '';
+                state.page = 1;
+                renderAll();
+              }
+            });
+          }
+
+          state.sorts.forEach((s, idx) => {
+            const col = getColMeta(s.key);
+            pills.push({
+              label: `Sort${state.sorts.length > 1 ? ` #${idx + 1}` : ''}: ${col.label} (${s.dir === 'asc' ? 'Asc ↑' : 'Desc ↓'})`,
+              tone: 'emerald',
+              onRemove: () => clearSortForColumn(s.key)
+            });
+          });
+
+          Object.keys(state.columnFilters).forEach((colKey) => {
+            if (!hasColumnFilter(colKey)) return;
+            const col = getColMeta(colKey);
+            const f = state.columnFilters[colKey];
+            const parts = [];
+            if (f.condition && f.condition.op !== 'none') {
+              parts.push(`${f.condition.op.replace(/_/g, ' ')}${f.condition.val1 ? ` ${f.condition.val1}` : ''}${f.condition.val2 ? `–${f.condition.val2}` : ''}`);
+            }
+            if (f.selectedValues instanceof Set) {
+              parts.push(`${f.selectedValues.size} selected`);
+            }
+            pills.push({
+              label: `Filter: ${col.label} (${parts.join(', ')})`,
+              tone: 'amber',
+              onRemove: () => clearColumnFilter(colKey)
+            });
+          });
+
+          if (pills.length === 0) {
+            activePillsBar.classList.add('hidden');
+            activePillsBar.classList.remove('flex');
+            return;
+          }
+
+          activePillsBar.classList.remove('hidden');
+          activePillsBar.classList.add('flex');
+          activePillsList.innerHTML = '';
+
+          pills.forEach((p) => {
+            const toneCls = p.tone === 'emerald'
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+              : p.tone === 'blue'
+                ? 'border-blue-200 bg-blue-50 text-blue-700'
+                : 'border-amber-200 bg-amber-50 text-amber-800';
+
+            const span = document.createElement('span');
+            span.className = `inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${toneCls}`;
+            span.innerHTML = `<span>${escapeHtml(p.label)}</span>`;
+
+            const xBtn = document.createElement('button');
+            xBtn.type = 'button';
+            xBtn.className = 'cursor-pointer rounded-full px-1 font-bold hover:bg-black/10';
+            xBtn.textContent = '×';
+            xBtn.addEventListener('click', p.onRemove);
+
+            span.appendChild(xBtn);
+            activePillsList.appendChild(span);
+          });
+        }
+
+        function renderBulkBar(processed) {
+          const validIds = new Set(state.rows.map((r) => r.id));
+          state.selectedRowIds.forEach((id) => {
+            if (!validIds.has(id)) state.selectedRowIds.delete(id);
+          });
+
+          const count = state.selectedRowIds.size;
+          if (count === 0) {
+            bulkBar.classList.add('hidden');
+            bulkBar.classList.remove('flex');
+            return;
+          }
+
+          bulkBar.classList.remove('hidden');
+          bulkBar.classList.add('flex');
+          bulkCountEl.textContent = `${count} row${count === 1 ? '' : 's'} selected`;
+
+          const allFilteredSelected = processed.length > 0 && processed.every((r) => state.selectedRowIds.has(r.id));
+          if (!allFilteredSelected && processed.length > count) {
+            btnSelectAllFiltered.classList.remove('hidden');
+            btnSelectAllFiltered.textContent = `Select all ${processed.length} filtered rows`;
+          } else {
+            btnSelectAllFiltered.classList.add('hidden');
+          }
+        }
+
+        function renderPagination(processed) {
+          const total = processed.length;
+          headerRowStats.textContent = `${total} of ${state.rows.length} rows`;
+
+          if (total === 0) {
+            paginationInfo.textContent = 'Showing 0 records';
+            paginationControls.innerHTML = '';
+            return;
+          }
+
+          if (state.pageSize === 'all') {
+            paginationInfo.textContent = `Showing 1–${total} of ${total} records`;
+            paginationControls.innerHTML = '';
+            return;
+          }
+
+          const size = Number(state.pageSize);
+          const totalPages = Math.max(1, Math.ceil(total / size));
+          if (state.page > totalPages) state.page = totalPages;
+
+          const start = (state.page - 1) * size + 1;
+          const end = Math.min(total, state.page * size);
+          paginationInfo.textContent = `Showing ${start}–${end} of ${total} records (Page ${state.page} of ${totalPages})`;
+
+          paginationControls.innerHTML = '';
+
+          const addBtn = (label, targetPage, disabled, active) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.disabled = disabled;
+            btn.textContent = label;
+            btn.className = `min-w-7 cursor-pointer rounded border px-2 py-1 text-xs font-semibold transition-colors ${
+              active
+                ? 'border-emerald-700 bg-emerald-700 text-white'
+                : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40'
+            }`;
+            if (!disabled && !active) {
+              btn.addEventListener('click', () => {
+                state.page = targetPage;
+                renderAll();
+              });
+            }
+            paginationControls.appendChild(btn);
+          };
+
+          addBtn('«', 1, state.page === 1, false);
+          addBtn('‹', state.page - 1, state.page === 1, false);
+
+          for (let p = 1; p <= totalPages; p++) {
+            addBtn(String(p), p, false, p === state.page);
+          }
+
+          addBtn('›', state.page + 1, state.page === totalPages, false);
+          addBtn('»', totalPages, state.page === totalPages, false);
+        }
+
+        function renderColumnManagerList() {
+          colManagerList.innerHTML = '';
+          COLUMNS.forEach((col) => {
+            const lbl = document.createElement('label');
+            lbl.className = 'flex cursor-pointer items-center justify-between rounded px-2 py-1.5 hover:bg-slate-100';
+
+            const left = document.createElement('span');
+            left.className = 'flex items-center gap-2';
+
+            const chk = document.createElement('input');
+            chk.type = 'checkbox';
+            chk.checked = state.visibleCols.has(col.key);
+            chk.className = 'h-3.5 w-3.5 cursor-pointer rounded border-slate-300 accent-emerald-700';
+            chk.addEventListener('change', () => {
+              if (!chk.checked && state.visibleCols.size <= 1) {
+                chk.checked = true;
+                showToast('At least one column must remain visible');
+                return;
+              }
+              if (chk.checked) state.visibleCols.add(col.key);
+              else state.visibleCols.delete(col.key);
+              renderAll();
+            });
+
+            left.appendChild(chk);
+            left.appendChild(document.createTextNode(col.label));
+
+            const badge = document.createElement('span');
+            badge.className = 'font-mono text-[10px] font-bold text-slate-400';
+            badge.textContent = col.letter;
+
+            lbl.appendChild(left);
+            lbl.appendChild(badge);
+            colManagerList.appendChild(lbl);
+          });
+        }
+
+        function renderAll() {
+          const processed = getProcessedRows();
+          renderTableHead();
+          renderTableBody();
+          renderTableFoot();
+          renderActivePills();
+          renderBulkBar(processed);
+          renderPagination(processed);
+          syncFormulaBar(processed);
+          syncHistoryButtons();
+        }
+
+        // =================================================================
+        // 13. UNDO / REDO, PRESETS, TOOLBAR & MODAL EVENT WIRING
+        // =================================================================
+        function performUndo() {
+          if (state.undoStack.length === 0) return;
+          state.redoStack.push(cloneRows(state.rows));
+          state.rows = state.undoStack.pop();
+          showToast('Undid last sheet change');
+          renderAll();
+        }
+
+        function performRedo() {
+          if (state.redoStack.length === 0) return;
+          state.undoStack.push(cloneRows(state.rows));
+          state.rows = state.redoStack.pop();
+          showToast('Redid sheet change');
+          renderAll();
+        }
+
+        btnUndo.addEventListener('click', performUndo);
+        btnRedo.addEventListener('click', performRedo);
+
+        // Global Search
+        globalSearchEl.addEventListener('input', (e) => {
+          state.globalSearch = e.target.value;
+          state.page = 1;
+          renderAll();
+        });
+
+        // Quick Presets
+        const presetBtns = document.querySelectorAll('.preset-btn');
+        function syncPresetButtons() {
+          presetBtns.forEach((btn) => {
+            const active = btn.dataset.preset === state.activePreset;
+            btn.classList.toggle('border-emerald-600', active);
+            btn.classList.toggle('bg-emerald-50', active);
+            btn.classList.toggle('font-semibold', active);
+            btn.classList.toggle('text-emerald-800', active);
+
+            btn.classList.toggle('border-slate-200', !active);
+            btn.classList.toggle('bg-white', !active);
+            btn.classList.toggle('font-medium', !active);
+            btn.classList.toggle('text-slate-600', !active);
+          });
+        }
+
+        presetBtns.forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const preset = btn.dataset.preset;
+            state.columnFilters = {};
+            state.globalSearch = '';
+            globalSearchEl.value = '';
+            state.activePreset = preset;
+
+            if (preset === 'high_value') {
+              state.columnFilters.totalRevenue = {
+                selectedValues: null,
+                condition: { op: 'gt', val1: '25000', val2: '' }
+              };
+            } else if (preset === 'pending_overdue') {
+              state.columnFilters.status = {
+                selectedValues: new Set(['Pending', 'Overdue']),
+                condition: { op: 'none', val1: '', val2: '' }
+              };
+            } else if (preset === 'year_2026') {
+              state.columnFilters.orderDate = {
+                selectedValues: null,
+                condition: { op: 'year_2026', val1: '', val2: '' }
+              };
+            }
+
+            state.page = 1;
+            syncPresetButtons();
+            renderAll();
+          });
+        });
+
+        // Reset All Filters & Sorts
+        document.getElementById('btn-reset-all').addEventListener('click', () => {
+          state.columnFilters = {};
+          state.sorts = [];
+          state.globalSearch = '';
+          globalSearchEl.value = '';
+          state.activePreset = 'all';
+          state.page = 1;
+          syncPresetButtons();
+          renderAll();
+          showToast('All filters and sorts cleared');
+        });
+
+        // Density Switcher
+        const densityBtns = document.querySelectorAll('.density-btn');
+        densityBtns.forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.density = btn.dataset.density;
+            densityBtns.forEach((b) => {
+              const active = b.dataset.density === state.density;
+              b.classList.toggle('bg-white', active);
+              b.classList.toggle('font-semibold', active);
+              b.classList.toggle('text-slate-900', active);
+              b.classList.toggle('shadow-xs', active);
+              b.classList.toggle('font-medium', !active);
+              b.classList.toggle('text-slate-600', !active);
+            });
+            renderTableBody();
+          });
+        });
+
+        // Conditional Formatting Toggle
+        btnCondFormat.addEventListener('click', () => {
+          state.conditionalFormatting = !state.conditionalFormatting;
+          btnCondFormat.setAttribute('aria-pressed', String(state.conditionalFormatting));
+          btnCondFormat.classList.toggle('border-emerald-600', state.conditionalFormatting);
+          btnCondFormat.classList.toggle('bg-emerald-50', state.conditionalFormatting);
+          btnCondFormat.classList.toggle('text-emerald-800', state.conditionalFormatting);
+          btnCondFormat.classList.toggle('border-slate-300', !state.conditionalFormatting);
+          btnCondFormat.classList.toggle('bg-white', !state.conditionalFormatting);
+          btnCondFormat.classList.toggle('text-slate-600', !state.conditionalFormatting);
+          renderTableBody();
+        });
+
+        // Column Manager Dropdown
+        btnColManager.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const willOpen = colManagerMenu.classList.contains('hidden');
+          colManagerMenu.classList.toggle('hidden', !willOpen);
+          btnColManager.setAttribute('aria-expanded', String(willOpen));
+          if (willOpen) {
+            state.openDropdownCol = null;
+            renderTableHead();
+            renderColumnManagerList();
+          }
+        });
+        colManagerMenu.addEventListener('click', (e) => e.stopPropagation());
+
+        chkFreezeCols.addEventListener('change', () => {
+          state.freezeFirstCols = chkFreezeCols.checked;
+          renderAll();
+        });
+
+        document.getElementById('btn-reset-cols').addEventListener('click', () => {
+          state.visibleCols = new Set(COLUMNS.map((c) => c.key));
+          state.freezeFirstCols = true;
+          chkFreezeCols.checked = true;
+          renderColumnManagerList();
+          renderAll();
+          showToast('Column visibility & freeze reset');
+        });
+
+        // Page Size Selector
+        pageSizeSelect.addEventListener('change', (e) => {
+          state.pageSize = e.target.value;
+          state.page = 1;
+          renderAll();
+        });
+
+        // Bulk Actions
+        btnSelectAllFiltered.addEventListener('click', () => {
+          getProcessedRows().forEach((r) => state.selectedRowIds.add(r.id));
+          renderAll();
+        });
+
+        document.getElementById('btn-bulk-clear').addEventListener('click', () => {
+          state.selectedRowIds.clear();
+          renderAll();
+        });
+
+        document.getElementById('btn-bulk-status').addEventListener('click', () => {
+          const newStatus = document.getElementById('bulk-status-select').value;
+          if (state.selectedRowIds.size === 0) return;
+          pushUndoSnapshot();
+          state.rows.forEach((r) => {
+            if (state.selectedRowIds.has(r.id)) r.status = newStatus;
+          });
+          showToast(`Updated ${state.selectedRowIds.size} row(s) to "${newStatus}"`);
+          renderAll();
+        });
+
+        document.getElementById('btn-bulk-delete').addEventListener('click', () => {
+          const count = state.selectedRowIds.size;
+          if (count === 0) return;
+          deleteModalDesc.textContent = `Delete ${count} selected sales record${count === 1 ? '' : 's'} from GridSheet Pro? You can still reverse this using Undo.`;
+          deleteModal.classList.remove('hidden');
+          deleteModal.classList.add('flex');
+        });
+
+        document.getElementById('btn-cancel-delete').addEventListener('click', () => {
+          deleteModal.classList.add('hidden');
+          deleteModal.classList.remove('flex');
+        });
+
+        document.getElementById('btn-confirm-delete').addEventListener('click', () => {
+          const count = state.selectedRowIds.size;
+          pushUndoSnapshot();
+          state.rows = state.rows.filter((r) => !state.selectedRowIds.has(r.id));
+          state.selectedRowIds.clear();
+          deleteModal.classList.add('hidden');
+          deleteModal.classList.remove('flex');
+          showToast(`Deleted ${count} record${count === 1 ? '' : 's'}`);
+          renderAll();
+        });
+
+        // Add Row Modal
+        function openAddModal() {
+          const maxNum = state.rows.reduce((max, r) => {
+            const m = String(r.orderId).match(/(\d+)$/);
+            return m ? Math.max(max, Number(m[1])) : max;
+          }, 1000);
+          document.getElementById('add-order-id').value = `ORD-${maxNum + 1}`;
+          document.getElementById('add-customer').value = '';
+          document.getElementById('add-notes').value = '';
+          updateAddRevenuePreview();
+          addModal.classList.remove('hidden');
+          addModal.classList.add('flex');
+          document.getElementById('add-customer').focus();
+        }
+
+        function closeAddModal() {
+          addModal.classList.add('hidden');
+          addModal.classList.remove('flex');
+        }
+
+        function updateAddRevenuePreview() {
+          const u = Number(document.getElementById('add-units').value || 0);
+          const p = Number(document.getElementById('add-price').value || 0);
+          document.getElementById('add-revenue-preview').textContent = new Intl.NumberFormat('en-US', {
+            style: 'currency',
+            currency: 'USD'
+          }).format(u * p);
+        }
+
+        document.getElementById('add-units').addEventListener('input', updateAddRevenuePreview);
+        document.getElementById('add-price').addEventListener('input', updateAddRevenuePreview);
+        document.getElementById('btn-open-add-modal').addEventListener('click', openAddModal);
+        document.getElementById('btn-close-add-modal').addEventListener('click', closeAddModal);
+        document.getElementById('btn-cancel-add-modal').addEventListener('click', closeAddModal);
+
+        addForm.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const units = Math.max(1, Math.round(Number(document.getElementById('add-units').value || 1)));
+          const unitPrice = Number(Number(document.getElementById('add-price').value || 0).toFixed(2));
+          const newRow = {
+            id: state.nextRowId++,
+            orderId: document.getElementById('add-order-id').value.trim(),
+            customer: document.getElementById('add-customer').value.trim(),
+            region: document.getElementById('add-region').value,
+            category: document.getElementById('add-category').value,
+            status: document.getElementById('add-status').value,
+            orderDate: document.getElementById('add-date').value,
+            units,
+            unitPrice,
+            totalRevenue: Number((units * unitPrice).toFixed(2)),
+            margin: Number(Number(document.getElementById('add-margin').value || 0).toFixed(1)),
+            notes: document.getElementById('add-notes').value.trim()
+          };
+
+          pushUndoSnapshot();
+          state.rows.unshift(newRow);
+          state.page = 1;
+          closeAddModal();
+          renderAll();
+          showToast(`Added ${newRow.orderId} (${newRow.customer})`);
+        });
+
+        // =================================================================
+        // 14. EXPORT UTILITIES (CSV, JSON, COPY TSV, PRINT)
+        // =================================================================
+        function getExportRows(forceSelectedOnly) {
+          const processed = getProcessedRows();
+          if (forceSelectedOnly || state.selectedRowIds.size > 0) {
+            const selected = processed.filter((r) => state.selectedRowIds.has(r.id));
+            if (selected.length > 0) return selected;
+          }
+          return processed;
+        }
+
+        function downloadBlob(content, mimeType, filename) {
+          const blob = new Blob([content], { type: mimeType });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+        }
+
+        function exportCSV(forceSelectedOnly) {
+          const cols = getVisibleColumns();
+          const rows = getExportRows(forceSelectedOnly);
+          const csvEscape = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+
+          const lines = [
+            cols.map((c) => csvEscape(c.label)).join(','),
+            ...rows.map((r) => cols.map((c) => csvEscape(r[c.key])).join(','))
+          ];
+          downloadBlob(lines.join('\n'), 'text/csv;charset=utf-8;', 'gridsheet_pro_export.csv');
+          showToast(`Exported ${rows.length} rows to CSV`);
+        }
+
+        document.getElementById('btn-export-csv').addEventListener('click', () => exportCSV(false));
+        document.getElementById('btn-bulk-export').addEventListener('click', () => exportCSV(true));
+
+        document.getElementById('btn-export-json').addEventListener('click', () => {
+          const cols = getVisibleColumns();
+          const rows = getExportRows(false).map((r) => {
+            const obj = {};
+            cols.forEach((c) => { obj[c.key] = r[c.key]; });
+            return obj;
+          });
+          downloadBlob(JSON.stringify(rows, null, 2), 'application/json;charset=utf-8;', 'gridsheet_pro_export.json');
+          showToast(`Exported ${rows.length} rows to JSON`);
+        });
+
+        // Copy TSV via document.execCommand('copy') — zero inline styles
+        document.getElementById('btn-copy-tsv').addEventListener('click', () => {
+          const cols = getVisibleColumns();
+          const rows = getExportRows(false);
+          const tsv = [
+            cols.map((c) => c.label).join('\t'),
+            ...rows.map((r) => cols.map((c) => String(r[c.key] ?? '').replace(/[\t\r\n]/g, ' ')).join('\t'))
+          ].join('\n');
+
+          const ta = document.createElement('textarea');
+          ta.value = tsv;
+          ta.setAttribute('readonly', '');
+          ta.className = 'fixed -top-96 left-0 opacity-0';
+          document.body.appendChild(ta);
+          ta.select();
+          try {
+            document.execCommand('copy');
+            showToast(`Copied ${rows.length} rows as TSV — paste directly into Excel or Sheets`);
+          } catch (err) {
+            showToast('Unable to copy TSV to clipboard');
+          }
+          document.body.removeChild(ta);
+        });
+
+        document.getElementById('btn-print').addEventListener('click', () => window.print());
+
+        // Outside click closes Excel column popover & Column Manager
+        document.addEventListener('click', () => {
+          if (state.openDropdownCol) {
+            state.openDropdownCol = null;
+            renderTableHead();
+          }
+          if (!colManagerMenu.classList.contains('hidden')) {
+            colManagerMenu.classList.add('hidden');
+            btnColManager.setAttribute('aria-expanded', 'false');
+          }
+        });
+
+        // Initial Render
+        renderAll();
+      } catch (err) {
+        console.error('GridSheet Pro initialization error:', err);
+      }
+    })();
+  </script>
+</body>
+</html>

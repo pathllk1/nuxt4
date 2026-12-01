@@ -852,10 +852,10 @@ const headerActions = [
       </template>
     </UModal>
 
-    <UModal v-model:open="isImportOpen" title="Enterprise Bulk Import Engine" :ui="{ content: 'w-full sm:max-w-2xl' }">
+    <UModal v-model:open="isImportOpen" title="Enterprise Bulk Import Engine" :ui="{ content: 'w-full sm:max-w-5xl' }">
       <template #body>
-        <div class="p-2">
-          <MasterRollImport @success="fetchData" @close="isImportOpen = false" />
+        <div class="p-2 max-h-[85vh] overflow-y-auto custom-scrollbar">
+          <MasterRollImport @success="() => { fetchData(); fetchOptions(); }" @close="isImportOpen = false" />
         </div>
       </template>
     </UModal>

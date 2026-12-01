@@ -323,11 +323,24 @@ const validate = (): boolean => {
   if (form.pan && !/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(form.pan)) {
     errors.pan = 'Invalid PAN format (e.g. ABCDE1234F)'
   }
-  if (form.ifsc && form.ifsc.length !== 11) {
-    errors.ifsc = 'IFSC code must be 11 characters'
+  if (!form.ifsc?.trim()) {
+    errors.ifsc = 'IFSC code is required'
+  } else if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(form.ifsc.trim().toUpperCase())) {
+    errors.ifsc = 'Invalid IFSC format (e.g. SBIN0001234)'
   }
-  if (!form.bank?.trim() && (form.account_no || form.ifsc)) {
-    errors.bank = 'Bank name is required when bank details are provided'
+  if (!form.bank?.trim()) {
+    errors.bank = 'Bank name is required'
+  }
+  if (!form.account_no?.trim()) {
+    errors.account_no = 'Account number is required'
+  } else if (!/^\d{9,18}$/.test(form.account_no.trim())) {
+    errors.account_no = 'Account number must be 9 to 18 digits'
+  }
+  if (form.p_day_wage !== undefined && form.p_day_wage !== null && Number(form.p_day_wage) < 0) {
+    errors.p_day_wage = 'Daily wage cannot be negative'
+  }
+  if (form.date_of_exit && form.date_of_joining && form.date_of_exit < form.date_of_joining) {
+    errors.date_of_exit = 'Exit date cannot be before joining date'
   }
 
   return Object.keys(errors).length === 0
@@ -370,6 +383,23 @@ const onSubmit = async () => {
 
 <template>
   <form @submit.prevent="onSubmit" class="space-y-3 p-1 sm:p-2 text-slate-800 dark:text-slate-200">
+    <!-- Field Requirement Legend -->
+    <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700 text-[11px]">
+      <div class="flex flex-wrap items-center gap-3">
+        <span class="font-bold text-rose-600 dark:text-rose-400">
+          * Required (Mandatory to save)
+        </span>
+        <span class="text-slate-300 dark:text-slate-600">•</span>
+        <span class="font-semibold text-amber-700 dark:text-amber-400">
+          Recommended (Payroll, I-Card & Audit)
+        </span>
+        <span class="text-slate-300 dark:text-slate-600">•</span>
+        <span class="text-slate-500 dark:text-slate-400">
+          Optional (Statutory / Separation)
+        </span>
+      </div>
+    </div>
+
     <!-- Section 1: Personal & Identity Details (Blue Theme) -->
     <div class="bg-gradient-to-r from-blue-50/40 via-white to-indigo-50/30 dark:from-blue-950/20 dark:via-slate-900 dark:to-indigo-950/20 rounded-xl border border-blue-200/80 dark:border-blue-900/60 border-l-4 border-l-blue-500 p-3 sm:p-4 shadow-xs">
       <div class="flex items-center justify-between border-b border-blue-100 dark:border-blue-900/40 pb-2 mb-2.5">
@@ -441,7 +471,7 @@ const onSubmit = async () => {
           />
         </UFormField>
 
-        <UFormField label="PAN Number" :error="errors.pan">
+        <UFormField label="PAN Number" hint="Optional" :error="errors.pan">
           <UInput 
             v-model="form.pan" 
             placeholder="ABCDE1234F" 
@@ -477,11 +507,14 @@ const onSubmit = async () => {
             Employment & Site Deployment
           </h3>
         </div>
+        <span class="text-[10px] font-bold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 px-2 py-0.5 rounded border border-amber-200/60 dark:border-amber-900/50">
+          * Joining Date Required • Others Optional / Recommended
+        </span>
       </div>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
         <!-- Skill Category -->
-        <UFormField label="Skill Category / Designation" :error="errors.category">
+        <UFormField label="Skill Category / Designation" hint="Recommended" :error="errors.category">
           <div class="space-y-1">
             <UInput 
               v-model="form.category" 
@@ -512,7 +545,7 @@ const onSubmit = async () => {
         </UFormField>
 
         <!-- Daily Wage -->
-        <UFormField label="Daily Wage Rate (₹ / day)" :error="errors.p_day_wage">
+        <UFormField label="Daily Wage Rate (₹ / day)" hint="Recommended" :error="errors.p_day_wage">
           <UInput 
             v-model.number="form.p_day_wage" 
             type="number" 
@@ -525,7 +558,7 @@ const onSubmit = async () => {
         </UFormField>
 
         <!-- Status -->
-        <UFormField label="Employment Status">
+        <UFormField label="Employment Status" hint="Optional">
           <div class="flex items-center gap-2">
             <USelect 
               v-model="form.status" 
@@ -557,7 +590,7 @@ const onSubmit = async () => {
         </UFormField>
 
         <!-- Project -->
-        <UFormField label="Project" :error="errors.project">
+        <UFormField label="Project" hint="Recommended" :error="errors.project">
           <div class="space-y-1">
             <UInput 
               v-model="form.project" 
@@ -590,7 +623,7 @@ const onSubmit = async () => {
         </UFormField>
 
         <!-- Site Location -->
-        <UFormField label="Site / Location" :error="errors.site">
+        <UFormField label="Site / Location" hint="Recommended" :error="errors.site">
           <div class="space-y-1">
             <UInput 
               v-model="form.site" 
@@ -623,7 +656,7 @@ const onSubmit = async () => {
         </UFormField>
 
         <!-- Card Valid Until -->
-        <UFormField label="I-Card Valid Until" :error="errors.card_valid_until">
+        <UFormField label="I-Card Valid Until" hint="Optional" :error="errors.card_valid_until">
           <UInput 
             v-model="form.card_valid_until" 
             type="date" 
@@ -633,7 +666,7 @@ const onSubmit = async () => {
         </UFormField>
 
         <!-- Notice Period -->
-        <UFormField label="Notice Period (Days)" :error="errors.resignation_notice_period">
+        <UFormField label="Notice Period (Days)" hint="Optional" :error="errors.resignation_notice_period">
           <UInput 
             v-model.number="form.resignation_notice_period" 
             type="number" 
@@ -657,15 +690,19 @@ const onSubmit = async () => {
             Bank Details & Statutory Accounts
           </h3>
         </div>
+        <span class="text-[10px] font-bold text-rose-500 bg-rose-50 dark:bg-rose-950/50 px-2 py-0.5 rounded border border-rose-200/60 dark:border-rose-900/50">
+          * Bank, Account No & IFSC Required
+        </span>
       </div>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
         <!-- IFSC Code with Live Verification -->
-        <UFormField label="IFSC Code" :error="errors.ifsc">
+        <UFormField label="IFSC Code" required :error="errors.ifsc">
           <div class="space-y-1">
             <UInput 
               v-model="form.ifsc" 
               placeholder="e.g. SBIN0001234" 
+              required
               class="w-full uppercase font-mono tracking-wider" 
               :loading="ifscLookupState.status === 'loading'" 
               icon="i-heroicons-magnifying-glass" 
@@ -690,11 +727,12 @@ const onSubmit = async () => {
         </UFormField>
 
         <!-- Bank Name -->
-        <UFormField label="Bank Name" :error="errors.bank">
+        <UFormField label="Bank Name" required :error="errors.bank">
           <UInput 
             v-model="form.bank" 
             list="employee-bank-list" 
             placeholder="e.g. State Bank of India" 
+            required
             class="w-full" 
             icon="i-heroicons-building-library" 
           />
@@ -704,17 +742,18 @@ const onSubmit = async () => {
         </UFormField>
 
         <!-- Account Number -->
-        <UFormField label="Account Number" :error="errors.account_no">
+        <UFormField label="Account Number" required :error="errors.account_no">
           <UInput 
             v-model="form.account_no" 
             placeholder="Bank account number" 
+            required
             class="w-full font-mono tracking-wide" 
             icon="i-heroicons-credit-card" 
           />
         </UFormField>
 
         <!-- Branch Name -->
-        <UFormField label="Branch Name" :error="errors.branch">
+        <UFormField label="Branch Name" hint="Optional" :error="errors.branch">
           <UInput 
             v-model="form.branch" 
             placeholder="Branch name or city" 
@@ -724,7 +763,7 @@ const onSubmit = async () => {
         </UFormField>
 
         <!-- UAN Number -->
-        <UFormField label="UAN (Provident Fund)" :error="errors.uan">
+        <UFormField label="UAN (Provident Fund)" hint="Optional" :error="errors.uan">
           <UInput 
             v-model="form.uan" 
             placeholder="e.g. 100123456789" 
@@ -736,7 +775,7 @@ const onSubmit = async () => {
         </UFormField>
 
         <!-- ESIC Number -->
-        <UFormField label="ESIC Number" :error="errors.esic_no">
+        <UFormField label="ESIC Number" hint="Optional" :error="errors.esic_no">
           <UInput 
             v-model="form.esic_no" 
             placeholder="e.g. 31001234560001001" 
@@ -747,7 +786,7 @@ const onSubmit = async () => {
 
         <!-- Shramik Kalyan No -->
         <div class="sm:col-span-2 lg:col-span-1 xl:col-span-2">
-          <UFormField label="Shramik Kalyan / Welfare No" :error="errors.s_kalyan_no">
+          <UFormField label="Shramik Kalyan / Welfare No" hint="Optional" :error="errors.s_kalyan_no">
             <UInput 
               v-model="form.s_kalyan_no" 
               placeholder="Welfare Card Number" 
@@ -792,7 +831,7 @@ const onSubmit = async () => {
       </div>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        <UFormField label="Date of Exit" :error="errors.date_of_exit">
+        <UFormField label="Date of Exit" hint="Optional" :error="errors.date_of_exit">
           <UInput 
             v-model="form.date_of_exit" 
             type="date" 
@@ -802,7 +841,7 @@ const onSubmit = async () => {
         </UFormField>
 
         <div class="sm:col-span-1 lg:col-span-3">
-          <UFormField label="Reason for Leaving / Remarks" :error="errors.doe_rem">
+          <UFormField label="Reason for Leaving / Remarks" hint="Optional" :error="errors.doe_rem">
             <UInput 
               v-model="form.doe_rem" 
               placeholder="e.g. Resigned, Project completed, Relocated" 
