@@ -2,9 +2,8 @@ import { defineEventHandler, readBody, createError } from 'h3';
 import mongoose from 'mongoose';
 import Party from '../../../models/Party';
 import Bill from '../../../models/Bill';
-import GstinCache from '../../../models/GstinCache';
 import { parseGstr2aCsv, type Gstr2aParsedInvoice } from '../../../utils/accounting/gstr2a-parser';
-import { lookupGstinWithCache } from '../../../utils/gstin-cache';
+import { lookupCachedGstinsBatch } from '../../../utils/gstin-cache';
 import { extractGstDetails, GST_STATE_CODE_MAP } from '../../../utils/accounting/gst-address-helper';
 import { requireAuthSession } from '../../../utils/auth';
 import { connectDB } from '../../../plugins/mongodb';
@@ -94,15 +93,9 @@ export default defineEventHandler(async (event) => {
     }
   });
 
-  // 4. Batch Query MongoDB GSTIN Cache
-  const cachedGstinDocs = await GstinCache.find({
-    gstin: { $in: uniqueGstins }
-  }).lean();
-
-  const gstinCacheMap = new Map<string, any>();
-  cachedGstinDocs.forEach(c => {
-    gstinCacheMap.set(c.gstin.toUpperCase(), c);
-  });
+  // 4. Batch Query Cached GSTINs (MongoDB GstinCache + Upstash Redis)
+  const unmappedGstins = uniqueGstins.filter((g) => !partyByGstinMap.has(g));
+  const resolvedGstMap = await lookupCachedGstinsBatch(unmappedGstins);
 
   // 5. Query Existing Purchase Bills in this Firm (Scoped to Firm GSTIN if provided)
   const billFilter: any = {
@@ -140,32 +133,8 @@ export default defineEventHandler(async (event) => {
     }
   });
 
-  // 6. Resolve Missing GSTINs via RapidAPI (Throttled: 1 request every 1.1s to respect Basic plan rate limit)
-  const gstinsToFetch = uniqueGstins.filter((g) => {
-    // Only fetch if NOT in party master and NOT in fresh GstinCache
-    const hasParty = partyByGstinMap.has(g);
-    const cached = gstinCacheMap.get(g);
-    const isFreshCache = cached && new Date(cached.expiresAt) > new Date();
-    return !hasParty && !isFreshCache;
-  });
-
-  const resolvedGstMap = new Map<string, any>();
-
-  for (let i = 0; i < gstinsToFetch.length; i++) {
-    const gstin = gstinsToFetch[i];
-    if (!gstin) continue;
-    try {
-      if (i > 0) {
-        await new Promise((resolve) => setTimeout(resolve, 1100));
-      }
-      const res = await lookupGstinWithCache(gstin);
-      if (res?.data) {
-        resolvedGstMap.set(gstin, res.data);
-      }
-    } catch (err: any) {
-      console.warn(`[GSTR2A_ANALYZE] RapidAPI lookup failed for ${gstin}:`, err.message);
-    }
-  }
+  // 6. Identify GSTINs still missing from Party Master & Cache (resolved on demand via GST Portal CAPTCHA)
+  const uncachedGstins = unmappedGstins.filter((g) => !resolvedGstMap.has(g));
 
   // 7. Enrich each parsed invoice with Party details & Bill duplicate status
   let newBillsCount = 0;
@@ -210,10 +179,8 @@ export default defineEventHandler(async (event) => {
       partyStatus = 'NEW_PARTY';
       newPartiesSet.add(normGstin);
 
-      // Check RapidAPI fresh resolved data or MongoDB GstinCache
-      const freshData = resolvedGstMap.get(normGstin);
-      const cacheDoc = gstinCacheMap.get(normGstin);
-      const rawData = freshData || cacheDoc?.rawData;
+      // Check cached GST Portal / Redis / MongoDB GstinCache data
+      const rawData = resolvedGstMap.get(normGstin);
       
       if (rawData) {
         const details = extractGstDetails(rawData, normGstin);
@@ -312,6 +279,7 @@ export default defineEventHandler(async (event) => {
         creditNotesCount,
         newPartiesCount: newPartiesSet.size,
         existingPartiesCount: existingPartiesSet.size,
+        uncachedGstinsCount: uncachedGstins.length,
         primaryPos,
         posBreakdown: Object.fromEntries(posCounts),
         skippedSummaryRows,

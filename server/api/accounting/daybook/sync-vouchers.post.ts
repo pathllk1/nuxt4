@@ -2,8 +2,7 @@ import { defineEventHandler, readBody, createError } from 'h3';
 import mongoose from 'mongoose';
 import Party from '../../../models/Party';
 import Bill from '../../../models/Bill';
-import GstinCache from '../../../models/GstinCache';
-import { lookupGstinWithCache } from '../../../utils/gstin-cache';
+import { lookupCachedGstinsBatch } from '../../../utils/gstin-cache';
 import { extractGstDetails } from '../../../utils/accounting/gst-address-helper';
 import { requireAuthSession } from '../../../utils/auth';
 import { connectDB } from '../../../plugins/mongodb';
@@ -73,15 +72,8 @@ export default defineEventHandler(async (event) => {
     }
   });
 
-  // 3. Query MongoDB GSTIN Cache
-  const cachedGstinDocs = await GstinCache.find({
-    gstin: { $in: uniqueGstins }
-  }).lean();
-
-  const gstinCacheMap = new Map<string, any>();
-  cachedGstinDocs.forEach((c: any) => {
-    gstinCacheMap.set(c.gstin.toUpperCase(), c);
-  });
+  // 3. Batch Query Cached GSTINs (MongoDB GstinCache + Upstash Redis)
+  const resolvedGstMap = await lookupCachedGstinsBatch(uniqueGstins);
 
   // 4. Query Existing Bills in this Firm
   const existingBills = await Bill.find({
@@ -100,50 +92,21 @@ export default defineEventHandler(async (event) => {
     }
   });
 
-  // 5. Resolve Missing GSTINs via RapidAPI (Throttled: 1 request every 1.1s to respect rate limit)
-  const gstinsToFetch = uniqueGstins.filter((g) => {
-    const cached = gstinCacheMap.get(g);
-    const isFreshCache = cached && new Date(cached.expiresAt) > new Date();
-    return !isFreshCache;
-  });
-
-  const resolvedGstMap = new Map<string, any>();
-
-  for (let i = 0; i < gstinsToFetch.length; i++) {
-    const gstin = gstinsToFetch[i];
-    if (!gstin) continue;
-    try {
-      if (i > 0) {
-        await new Promise((resolve) => setTimeout(resolve, 1100));
-      }
-      const res = await lookupGstinWithCache(gstin);
-      if (res?.data) {
-        resolvedGstMap.set(gstin, res.data);
-      }
-    } catch (err: any) {
-      console.warn(`[DAYBOOK_SYNC] RapidAPI lookup failed for ${gstin}:`, err.message);
-    }
-  }
-
-  // 6. Build Master Party Verification Map
+  // 5. Build Master Party Verification Map (using Party Master + Cached GST Portal records)
   const partiesResult: Record<string, any> = {};
 
   uniqueGstins.forEach((gstin) => {
     const pan = gstin.substring(2, 12);
     const existingParty = partyByGstinMap.get(gstin) || partyByPanMap.get(pan);
 
-    // Get GSTIN details from fresh fetch or cache
-    let rawGstData = resolvedGstMap.get(gstin);
-    if (!rawGstData) {
-      const cached = gstinCacheMap.get(gstin);
-      rawGstData = cached?.rawData?.data || cached?.rawData?.result || cached?.rawData;
-    }
-
-    let gstDetails = rawGstData ? extractGstDetails(rawGstData) : null;
+    // Get GSTIN details from cache (MongoDB / Upstash Redis)
+    const rawGstData = resolvedGstMap.get(gstin);
+    const gstDetails = rawGstData ? extractGstDetails(rawGstData, gstin) : null;
 
     const verifiedName = gstDetails?.tradeName || gstDetails?.legalName || existingParty?.name || '';
     const legalName = gstDetails?.legalName || '';
     const tradeName = gstDetails?.tradeName || '';
+    const isGstVerified = !!(gstDetails?.tradeName || gstDetails?.legalName);
 
     partiesResult[gstin] = {
       partyExists: !!existingParty,
@@ -155,7 +118,8 @@ export default defineEventHandler(async (event) => {
       gstStatus: gstDetails?.status || (existingParty ? 'ACTIVE' : 'UNKNOWN'),
       state: gstDetails?.state || existingParty?.state || '',
       address: gstDetails?.address || existingParty?.address || '',
-      isGstVerified: !!(gstDetails?.tradeName || gstDetails?.legalName)
+      isGstVerified,
+      requiresCaptcha: !isGstVerified
     };
   });
 

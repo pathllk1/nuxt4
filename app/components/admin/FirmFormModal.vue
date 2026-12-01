@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { reactive, onMounted, ref, watch } from 'vue'
 import { useAuth } from '../../composables/useAuth'
+import { useGstinLookup } from '../../composables/useGstinLookup'
 
 const props = defineProps<{
   open?: boolean;
@@ -13,9 +14,11 @@ const emit = defineEmits<{
 }>()
 
 const { apiFetch } = useAuth()
+const { lookupGstin } = useGstinLookup()
 const toast = useToast()
 const loading = ref(false)
 const fetchingGst = ref<Record<number, boolean>>({})
+const lastGstFirmSnapshot = ref<{ name: string; legal_name: string; pan_number: string; industry_type: string } | null>(null)
 
 const form = reactive({
   name: '',
@@ -71,6 +74,7 @@ const form = reactive({
 })
 
 const populateForm = () => {
+  lastGstFirmSnapshot.value = null
   if (props.firm) {
     Object.assign(form, props.firm)
     if (props.firm.locations && props.firm.locations.length > 0) {
@@ -115,67 +119,106 @@ const populateForm = () => {
 onMounted(populateForm)
 watch(() => props.firm, populateForm)
 
+const onLocationGstinInput = (index: number) => {
+  const loc = form.locations[index]
+  if (!loc) return
+  loc.gst_number = (loc.gst_number || '').toUpperCase()
+  loc.state = ''
+  loc.state_code = loc.gst_number.length >= 2 && /^\d{2}/.test(loc.gst_number) ? loc.gst_number.substring(0, 2) : ''
+  loc.city = ''
+  loc.pincode = ''
+  loc.address = ''
+
+  if (loc.is_default && lastGstFirmSnapshot.value) {
+    if (form.name === lastGstFirmSnapshot.value.name) form.name = ''
+    if (form.legal_name === lastGstFirmSnapshot.value.legal_name) form.legal_name = ''
+    if (form.pan_number === lastGstFirmSnapshot.value.pan_number) form.pan_number = ''
+    if (form.industry_type === lastGstFirmSnapshot.value.industry_type) form.industry_type = ''
+    lastGstFirmSnapshot.value = null
+  }
+}
+
 const fetchGstDetails = async (index: number) => {
-  const gstin = form.locations[index]?.gst_number
+  const gstin = (form.locations[index]?.gst_number || '').trim().toUpperCase()
   if (!gstin || gstin.length !== 15) {
     toast.add({ title: 'Invalid GSTIN', description: 'Please enter a valid 15-character GST number', color: 'error' })
     return
   }
+  form.locations[index]!.gst_number = gstin
 
   fetchingGst.value[index] = true
   try {
-    const res: any = await apiFetch(`/api/admin/firms/lookup-gst?gstin=${gstin}`)
+    const res = await lookupGstin(gstin, { endpoint: '/api/admin/firms/lookup-gst' })
+    if (!res) {
+      return
+    }
     if (res.success && res.data) {
       const data = res.data
       const loc = form.locations[index]!
-      
-      const businessName = data.trade_name || data.bnm || data.tradeName || ''
-      const legalName = data.legal_name || data.lgnm || data.legalName || businessName
-      
+
+      const businessName = data.trade_name || data.tradeName || data.tradeNam || data.bnm || data.name || ''
+      const legalName = data.legal_name || data.legalName || data.lgnm || businessName
+
       if (loc.is_default || !form.name) {
-        form.name = businessName || form.name
-        form.legal_name = legalName || form.legal_name
+        form.name = businessName || legalName || ''
+        form.legal_name = legalName || ''
         form.pan_number = gstin.substring(2, 12)
-        
-        if (data.registration_date) {
+
+        if (data.establishment_year) {
+          form.establishment_year = Number(data.establishment_year)
+        } else if (data.registration_date) {
           const parts = data.registration_date.split('/')
           const year = parts[parts.length - 1]
-          if (year && !isNaN(Number(year))) {
-            form.establishment_year = Number(year)
-          }
+          form.establishment_year = year && !isNaN(Number(year)) ? Number(year) : new Date().getFullYear()
+        } else {
+          form.establishment_year = new Date().getFullYear()
         }
 
-        form.business_type = data.business_constitution || form.business_type
+        form.business_type = data.business_type || data.business_constitution || 'Private Limited'
 
-        if (Array.isArray(data.business_activity_nature)) {
+        if (Array.isArray(data.business_activity_nature) && data.business_activity_nature.length > 0) {
           form.industry_type = data.business_activity_nature.join(', ')
+        } else {
+          form.industry_type = data.industry_type || ''
+        }
+
+        lastGstFirmSnapshot.value = {
+          name: form.name,
+          legal_name: form.legal_name,
+          pan_number: form.pan_number,
+          industry_type: form.industry_type
         }
       }
 
       const addrObj = data.place_of_business_principal?.address || data.pradr?.addr || data.principalAddress || data.address || {}
-      loc.state = addrObj.state || addrObj.stcd || data.state || loc.state
-      loc.city = addrObj.district || addrObj.dst || data.city || loc.city
-      loc.pincode = addrObj.pin_code || addrObj.pncd || data.pincode || loc.pincode
+      loc.state_code = data.state_code || gstin.substring(0, 2)
+      loc.state = data.state || addrObj.state || addrObj.stcd || ''
+      loc.city = data.city || addrObj.district || addrObj.dst || ''
+      loc.pincode = data.pincode || addrObj.pin_code || addrObj.pncd || ''
 
       const addrParts = [
-        addrObj.door_num || addrObj.bno, 
-        addrObj.building_name || addrObj.bnm, 
-        addrObj.street || addrObj.st,  
-        addrObj.location || addrObj.loc, 
-        addrObj.district || addrObj.dst, 
-        addrObj.state || addrObj.stcd 
+        addrObj.door_num || addrObj.bno,
+        addrObj.building_name || addrObj.bnm,
+        addrObj.street || addrObj.st,
+        addrObj.location || addrObj.loc,
+        addrObj.district || addrObj.dst,
+        addrObj.state || addrObj.stcd
       ].filter(Boolean)
 
-      if (addrParts.length > 0) {
+      if (typeof data.address === 'string' && data.address.trim()) {
+        loc.address = data.address.trim()
+      } else if (addrParts.length > 0) {
         loc.address = addrParts.join(', ')
       } else if (typeof addrObj === 'string') {
         loc.address = addrObj
+      } else {
+        loc.address = ''
       }
 
-      toast.add({ 
-        title: 'GST Verified', 
-        description: `Successfully populated details for ${legalName || businessName}.`, 
-        color: 'success' 
+      toast.add({
+        title: 'GST Verified',
+        description: `Successfully populated details for ${legalName || businessName}.`,
+        color: 'success'
       })
     }
   } catch (err: any) {
@@ -346,7 +389,7 @@ const onSubmit = async () => {
             <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
               <UFormField label="GSTIN">
                 <div class="flex items-center gap-1">
-                  <UInput v-model="loc.gst_number" placeholder="07AAAAA0000A1Z5" class="w-full" />
+                  <UInput v-model="loc.gst_number" maxlength="15" placeholder="07AAAAA0000A1Z5" class="w-full" @input="onLocationGstinInput(index)" />
                   <UButton size="xs" variant="soft" color="primary" icon="i-heroicons-magnifying-glass" :loading="fetchingGst[index]" @click="fetchGstDetails(index)" />
                 </div>
               </UFormField>

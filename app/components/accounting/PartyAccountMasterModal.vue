@@ -551,6 +551,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
 import { useApi } from '@/utils/api';
+import { gstinCaptchaState, useGstinLookup } from '@/composables/useGstinLookup';
 
 const props = defineProps<{
   modelValue: boolean;
@@ -566,6 +567,7 @@ const emit = defineEmits<{
 
 const api = useApi();
 const toast = useToast();
+const { lookupGstin } = useGstinLookup();
 
 let uidCounter = 0;
 function nextUid() {
@@ -578,6 +580,8 @@ const modalContainerRef = ref<HTMLElement | null>(null);
 const isSaving = ref(false);
 const isLoadingAccount = ref(false);
 const fetchingGstIndices = ref<Set<number>>(new Set());
+const lastGstFetchedName = ref('');
+const lastGstFetchedPan = ref('');
 const isFetchingIfsc = ref(false);
 const ifscVerified = ref(false);
 
@@ -772,6 +776,14 @@ function setType(val: string) {
     form.value.gstLocations = [
       { _uid: nextUid(), gstin: '', state: '', stateCode: '', address: '', pincode: '', contact: '', isPrimary: true, fetchStatus: 'none' }
     ];
+    if (lastGstFetchedName.value && form.value.account_name === lastGstFetchedName.value) {
+      form.value.account_name = '';
+    }
+    if (lastGstFetchedPan.value && form.value.pan === lastGstFetchedPan.value) {
+      form.value.pan = '';
+    }
+    lastGstFetchedName.value = '';
+    lastGstFetchedPan.value = '';
   }
   if (!autoSupportsBank && !form.value.enable_beneficiary_banking) {
     form.value.bank_name = '';
@@ -816,6 +828,8 @@ function resetForm() {
     ]
   };
   ifscVerified.value = false;
+  lastGstFetchedName.value = '';
+  lastGstFetchedPan.value = '';
 
   const matchedOpt = typeOptions.find(o => o.value === initialType);
   if (matchedOpt) {
@@ -1064,6 +1078,23 @@ function onLocationGstinInput(index: number) {
   const loc = form.value.gstLocations[index];
   if (!loc) return;
   loc.gstin = (loc.gstin || '').toUpperCase();
+  loc.fetchStatus = 'none';
+  loc.address = '';
+  loc.pincode = '';
+  loc.state = '';
+  loc.stateCode = '';
+
+  if (loc.isPrimary) {
+    if (lastGstFetchedName.value && form.value.account_name === lastGstFetchedName.value) {
+      form.value.account_name = '';
+      lastGstFetchedName.value = '';
+    }
+    if (lastGstFetchedPan.value && form.value.pan === lastGstFetchedPan.value) {
+      form.value.pan = '';
+      lastGstFetchedPan.value = '';
+    }
+  }
+
   if (loc.gstin.length >= 2 && /^\d{2}/.test(loc.gstin)) {
     const sc = loc.gstin.substring(0, 2);
     loc.stateCode = sc;
@@ -1081,12 +1112,13 @@ async function fetchGstForLocation(index: number) {
   loc.fetchStatus = 'none';
 
   try {
-    const res: any = await api.get(`/accounting/gst/lookup?gstin=${loc.gstin}`);
+    const res = await lookupGstin(loc.gstin);
     if (res && res.success && res.data) {
       const details = extractGstDetails(res.data, loc.gstin);
 
-      if (!form.value.account_name) {
+      if (!form.value.account_name || form.value.account_name === lastGstFetchedName.value) {
         form.value.account_name = details.displayName;
+        lastGstFetchedName.value = details.displayName;
       }
 
       loc.state = details.state;
@@ -1094,17 +1126,27 @@ async function fetchGstForLocation(index: number) {
       loc.address = details.address;
       loc.pincode = details.pincode;
 
-      if (details.pan && !form.value.pan) {
+      if (details.pan && (!form.value.pan || form.value.pan === lastGstFetchedPan.value)) {
         form.value.pan = details.pan;
+        lastGstFetchedPan.value = details.pan;
+      } else if (!details.pan && form.value.pan === lastGstFetchedPan.value) {
+        form.value.pan = '';
+        lastGstFetchedPan.value = '';
       }
 
       loc.fetchStatus = 'success';
       toast.add({ title: 'GSTIN Verified', description: `${details.legalName || details.tradeName || 'Verified'}`, color: 'success' });
+    } else if (res === null) {
+      // User dismissed CAPTCHA modal; mark cancelled so blur doesn't auto-reopen
+      loc.fetchStatus = 'cancelled';
     } else {
       loc.fetchStatus = 'failed';
     }
-  } catch {
+  } catch (err: any) {
     loc.fetchStatus = 'failed';
+    if (err?.message) {
+      toast.add({ title: 'GSTIN Lookup Failed', description: err.message, color: 'error' });
+    }
   } finally {
     fetchingGstIndices.value.delete(index);
   }
@@ -1198,6 +1240,7 @@ function onInputEnter(e: KeyboardEvent) {
 }
 
 function handleGlobalModalKeydown(e: KeyboardEvent) {
+  if (gstinCaptchaState.value.open) return;
   if (e.key === 'Escape') {
     e.preventDefault();
     closeModal();

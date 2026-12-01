@@ -600,6 +600,8 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue';
 import { useApi } from '~/utils/api';
+import { useGstinLookup } from '~/composables/useGstinLookup';
+import { extractGstDetails } from '~/utils/gst-address-helper';
 import AccountSelectMenu from './AccountSelectMenu.vue';
 
 const props = defineProps<{
@@ -607,6 +609,7 @@ const props = defineProps<{
 }>();
 
 const api = useApi();
+const { lookupGstin } = useGstinLookup();
 
 const fileInputRef = ref<HTMLInputElement | null>(null);
 const isDragging = ref(false);
@@ -733,17 +736,17 @@ const resolvingGstins = ref(new Set<string>());
 const resolveSingleGstin = async (gstin: string) => {
   resolvingGstins.value.add(gstin);
   try {
-    const res = await api.get(`/accounting/gst/lookup?gstin=${gstin}&refresh=true`);
-    if (res.success && res.data) {
-      const d = res.data;
-      const resolvedName = d.trade_name || d.tradeName || d.legal_name || d.legalName || d.lgnm || d.bnm;
-      if (resolvedName) {
+    const res = await lookupGstin(gstin);
+    if (res?.success && res.data) {
+      const details = extractGstDetails(res.data, gstin);
+      const resolvedName = details.displayName;
+      if (resolvedName && !resolvedName.startsWith('Vendor (')) {
         analyzedInvoices.value.forEach(inv => {
           if (inv.gstin === gstin) {
             inv.partyName = resolvedName;
-            if (d.state_jurisdiction || d.state || d.pradr?.addr?.stcd) {
-              inv.partyState = d.state_jurisdiction || d.state || inv.partyState;
-            }
+            if (details.state) inv.partyState = details.state;
+            if (details.address) inv.partyAddress = details.address;
+            if (details.pincode) inv.partyPin = details.pincode;
           }
         });
       }

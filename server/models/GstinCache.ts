@@ -36,7 +36,7 @@ const gstinCacheSchema = new Schema(
     legalName: { type: String, default: '' },
     status: { type: String, default: '' },
     state: { type: String, default: '' },
-    source: { type: String, default: 'rapidapi' },
+    source: { type: String, default: 'gst_portal' },
     fetchedAt: { type: Date, default: Date.now },
     expiresAt: {
       type: Date,

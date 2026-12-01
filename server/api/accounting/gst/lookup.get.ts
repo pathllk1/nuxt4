@@ -1,30 +1,34 @@
 import { defineEventHandler, createError, getQuery } from 'h3';
 import { lookupGstinWithCache } from '../../../utils/gstin-cache';
+import { GstinValidationError } from '../../../utils/gst-portal';
 
 export default defineEventHandler(async (event) => {
-  // Standard auth — any authenticated user can lookup a public GSTIN
-  // (auth is enforced by the global middleware/hooks already)
-
   const query = getQuery(event);
   const gstin = String(query.gstin || '').trim();
   const forceRefresh = query.refresh === 'true' || query.refresh === '1';
 
   if (!gstin) {
-    throw createError({ statusCode: 400, statusMessage: 'GSTIN is required' });
+    throw createError({ statusCode: 400, statusMessage: 'GSTIN is required', message: 'GSTIN is required' });
   }
 
   if (gstin.length !== 15) {
-    throw createError({ statusCode: 400, statusMessage: 'GSTIN must be exactly 15 characters' });
+    throw createError({
+      statusCode: 400,
+      statusMessage: 'GSTIN must be exactly 15 characters',
+      message: 'GSTIN must be exactly 15 characters',
+    });
   }
 
   try {
-    const result = await lookupGstinWithCache(gstin, forceRefresh);
-    return result;
+    return await lookupGstinWithCache(gstin, forceRefresh);
   } catch (error: any) {
-    console.error('[GST_LOOKUP] Error:', error.message);
+    const statusCode = error instanceof GstinValidationError ? 400 : error.statusCode || 502;
+    const msg = error.statusMessage || error.message || 'Failed to lookup GSTIN';
+    console.error('[GST_LOOKUP] Error:', msg);
     throw createError({
-      statusCode: error.message?.includes('not configured') ? 500 : 502,
-      statusMessage: error.message || 'Failed to reach GST lookup service',
+      statusCode,
+      statusMessage: msg,
+      message: msg,
     });
   }
 });

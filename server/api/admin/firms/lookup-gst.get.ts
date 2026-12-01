@@ -1,6 +1,7 @@
 import { defineEventHandler, createError, getQuery } from 'h3';
 import { requireSuperAdmin } from '../../../utils/admin-guard';
 import { lookupGstinWithCache } from '../../../utils/gstin-cache';
+import { GstinValidationError } from '../../../utils/gst-portal';
 
 export default defineEventHandler(async (event) => {
   await requireSuperAdmin(event);
@@ -10,16 +11,18 @@ export default defineEventHandler(async (event) => {
   const forceRefresh = query.refresh === 'true' || query.refresh === '1';
 
   if (!gstin) {
-    throw createError({ statusCode: 400, statusMessage: 'GSTIN is required' });
+    throw createError({ statusCode: 400, statusMessage: 'GSTIN is required', message: 'GSTIN is required' });
   }
 
   try {
-    const result = await lookupGstinWithCache(gstin, forceRefresh);
-    return result;
+    return await lookupGstinWithCache(gstin, forceRefresh);
   } catch (error: any) {
+    const statusCode = error instanceof GstinValidationError ? 400 : error.statusCode || 502;
+    const msg = error.statusMessage || error.message || 'Failed to lookup GSTIN';
     throw createError({
-      statusCode: error.statusCode || (error.message?.includes('not configured') ? 500 : 502),
-      statusMessage: error.statusMessage || error.message || 'Failed to reach GST lookup service',
+      statusCode,
+      statusMessage: msg,
+      message: msg,
     });
   }
 });

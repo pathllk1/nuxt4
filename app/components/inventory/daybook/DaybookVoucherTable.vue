@@ -47,7 +47,7 @@
           color="primary"
           size="xs"
           icon="i-heroicons-bolt"
-          :label="isSyncing ? 'Verifying with DB & RapidAPI...' : (syncData ? 'Re-Sync with DB & GST Portal' : '⚡ Verify with DB & GST Portal')"
+          :label="isSyncing ? 'Verifying with DB & GST Portal...' : (syncData ? 'Re-Sync with DB & GST Portal' : '⚡ Verify with DB & GST Portal')"
           :loading="isSyncing"
           class="font-black cursor-pointer shadow-xs"
           @click="triggerServerSync"
@@ -266,6 +266,21 @@
                     <span v-if="syncData.parties[v.gstin]?.gstStatus === 'ACTIVE'" class="text-[8px] text-emerald-600 dark:text-emerald-400 font-mono font-bold">
                       • ACTIVE
                     </span>
+
+                    <button
+                      v-if="!syncData.parties[v.gstin]?.isGstVerified"
+                      type="button"
+                      class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-primary-50 dark:bg-primary-950/60 text-primary-600 dark:text-primary-400 hover:bg-primary-100 cursor-pointer inline-flex items-center gap-1"
+                      :disabled="verifyingGstins.has(v.gstin)"
+                      @click="verifySingleDaybookGstin(v.gstin)"
+                    >
+                      <UIcon
+                        :name="verifyingGstins.has(v.gstin) ? 'i-heroicons-arrow-path' : 'i-heroicons-shield-check'"
+                        :class="{ 'animate-spin': verifyingGstins.has(v.gstin) }"
+                        class="w-3 h-3"
+                      />
+                      <span>{{ verifyingGstins.has(v.gstin) ? 'Verifying...' : 'Verify GSTIN' }}</span>
+                    </button>
                   </div>
                 </td>
 
@@ -442,6 +457,8 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue';
 import type { DaybookVoucher } from '@/utils/daybook-parser';
+import { useGstinLookup } from '@/composables/useGstinLookup';
+import { extractGstDetails } from '@/utils/gst-address-helper';
 import DaybookBatchPostModal from '@/components/inventory/daybook/DaybookBatchPostModal.vue';
 
 const props = defineProps<{
@@ -454,6 +471,37 @@ const filterType = ref('ALL');
 const expandedVouchers = ref<Set<string>>(new Set());
 const selectedVouchers = ref<Set<string>>(new Set());
 const showBatchPostModal = ref(false);
+
+const { lookupGstin } = useGstinLookup();
+const verifyingGstins = ref<Set<string>>(new Set());
+
+async function verifySingleDaybookGstin(gstin: string) {
+  const norm = (gstin || '').trim().toUpperCase();
+  if (!norm || !syncData.value) return;
+
+  verifyingGstins.value.add(norm);
+  try {
+    const res = await lookupGstin(norm);
+    if (res?.success && res.data && syncData.value.parties[norm]) {
+      const details = extractGstDetails(res.data, norm);
+      syncData.value.parties[norm] = {
+        ...syncData.value.parties[norm],
+        verifiedName: details.tradeName || details.legalName || syncData.value.parties[norm].verifiedName,
+        tradeName: details.tradeName,
+        legalName: details.legalName,
+        gstStatus: details.status || 'ACTIVE',
+        state: details.state || syncData.value.parties[norm].state,
+        address: details.address || syncData.value.parties[norm].address,
+        isGstVerified: !!(details.tradeName || details.legalName),
+        requiresCaptcha: false,
+      };
+    }
+  } catch (err: any) {
+    alert(`Failed to verify ${norm}: ${err?.message || err}`);
+  } finally {
+    verifyingGstins.value.delete(norm);
+  }
+}
 
 const isSyncing = ref(false);
 const syncData = ref<{
