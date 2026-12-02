@@ -150,17 +150,17 @@ onMounted(() => {
 <template>
   <div class="fixed inset-0 flex items-center justify-center p-2 sm:p-4 bg-slate-950/40 dark:bg-slate-950/80 backdrop-blur-md" style="z-index: 100000;">
     <div
-      class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl shadow-2xl w-full max-w-3xl h-[95vh] sm:h-auto sm:max-h-[85vh] overflow-hidden flex flex-col animate-in zoom-in-95 duration-200"
+      class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl shadow-2xl w-full max-w-4xl h-[95vh] sm:h-auto sm:max-h-[85vh] overflow-hidden flex flex-col animate-in zoom-in-95 duration-200"
     >
       <!-- Header -->
-      <div class="border-b border-slate-205 dark:border-slate-800 p-4 sm:p-6 flex justify-between items-center bg-slate-50/50 dark:bg-slate-950/40 shrink-0">
+      <div class="border-b border-slate-200 dark:border-slate-800 p-4 sm:p-6 flex justify-between items-center bg-slate-50/50 dark:bg-slate-950/40 shrink-0">
         <div>
           <p class="text-[10px] font-black text-indigo-500 uppercase tracking-widest">Calendar utility</p>
           <h2 class="text-xl sm:text-2xl font-black text-slate-900 dark:text-white mt-0.5 tracking-tight italic">Monthly Planner & Agenda</h2>
         </div>
         <button
           type="button"
-          class="w-10 h-10 flex items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-550 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white transition cursor-pointer"
+          class="w-10 h-10 flex items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white transition cursor-pointer"
           @click="emit('close')"
         >
           ✕
@@ -214,22 +214,21 @@ onMounted(() => {
               :class="[
                 cell.isMuted
                   ? 'text-slate-300 dark:text-slate-700 pointer-events-none'
-                  : 'text-slate-800 dark:text-white hover:bg-slate-100 dark:hover:bg-slate-800',
-                cell.dateKey === selectedDateKey
-                  ? 'bg-indigo-600 hover:bg-indigo-500 text-white font-black'
-                  : cell.isToday
-                    ? 'bg-slate-100 dark:bg-slate-800 border-2 border-indigo-500/40 text-indigo-600 dark:text-indigo-400 font-black'
-                    : 'bg-slate-50 dark:bg-slate-950/30 border border-slate-200 dark:border-slate-800/40'
+                  : cell.dateKey === selectedDateKey
+                    ? 'bg-indigo-600 hover:bg-indigo-500 text-white font-black shadow-sm'
+                    : cell.isToday
+                      ? 'bg-slate-100 dark:bg-slate-800 border-2 border-indigo-500/40 text-indigo-600 dark:text-indigo-400 font-black hover:bg-slate-200 dark:hover:bg-slate-700'
+                      : 'text-slate-800 dark:text-white bg-slate-50 dark:bg-slate-950/30 border border-slate-200 dark:border-slate-800/40 hover:bg-slate-100 dark:hover:bg-slate-800'
               ]"
               @click="selectCell(cell)"
             >
               <span>{{ cell.day || '' }}</span>
-              
+
               <!-- Event dot indicator -->
               <span
                 v-if="cell.day && hasEvents(cell.dateKey)"
-                class="absolute bottom-1.5 w-1.5 h-1.5 rounded-full bg-emerald-500"
-                :class="[cell.dateKey === selectedDateKey ? 'bg-white' : '']"
+                class="absolute bottom-1.5 w-1.5 h-1.5 rounded-full"
+                :class="cell.dateKey === selectedDateKey ? 'bg-white' : 'bg-emerald-500'"
               ></span>
             </button>
           </div>

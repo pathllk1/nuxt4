@@ -86,9 +86,9 @@ const tools: ToolItem[] = [
     category: 'productivity',
     categoryLabel: 'Productivity',
     title: 'Notepad Workspace',
-    subtitle: 'Markdown & Scratchpad',
-    description: 'Markdown-friendly text editor with local auto-save, note management, and file exports.',
-    keywords: 'notepad notes write editor memo draft markdown text'
+    subtitle: 'Multi-Note Scratchpad',
+    description: 'Fast plain-text multi-note workspace with local auto-save, search, duplication, and TXT export.',
+    keywords: 'notepad notes write editor memo draft text'
   },
   {
     id: 'calendar',
@@ -122,9 +122,9 @@ const tools: ToolItem[] = [
     category: 'utilities',
     categoryLabel: 'Utilities',
     title: 'Text Studio',
-    subtitle: 'Format & Encoding',
-    description: 'Casing transformations, cleaning, ROT13, base64 encoding/decoding, and live Markdown preview.',
-    keywords: 'text studio rot13 base64 markdown preview uppercase titlecase string format sanitize'
+    subtitle: 'Rich Document Editor',
+    description: 'Rich text document editor with formatting, tables, code blocks, find & replace, print, and TXT/HTML export.',
+    keywords: 'text studio rich editor document table code print html export find replace'
   },
   {
     id: 'weather',
@@ -147,7 +147,7 @@ const tools: ToolItem[] = [
     categoryLabel: 'Utilities',
     title: 'Daily News Feed',
     subtitle: 'Hindi & Bengali RSS',
-    description: 'Stay updated with Google RSS news articles translated in Hindi & Bengali business and tech tabs.',
+    description: 'Stay updated with Google News RSS headlines across Hindi & Bengali business and politics tabs.',
     keywords: 'news updates google rss feed reader business politics hindi bengali headlines'
   }
 ]
@@ -230,6 +230,9 @@ const handleKeyDown = (e: KeyboardEvent) => {
         openTool(selected.id)
       }
     }
+  } else if (activeToolId.value && e.key === 'Escape' && !e.defaultPrevented) {
+    e.preventDefault()
+    closeTool()
   }
 }
 
@@ -390,7 +393,7 @@ onUnmounted(() => {
               :class="[
                 index === activeIndex
                   ? 'bg-indigo-600 border-indigo-600 shadow-lg shadow-indigo-600/15 text-white scale-[1.01]'
-                  : 'bg-white dark:bg-zinc-850/90 border-slate-200/80 dark:border-zinc-800 hover:border-indigo-300 dark:hover:border-zinc-700 hover:shadow-md text-slate-700 dark:text-zinc-300'
+                  : 'bg-white dark:bg-zinc-800/90 border-slate-200/80 dark:border-zinc-800 hover:border-indigo-300 dark:hover:border-zinc-700 hover:shadow-md text-slate-700 dark:text-zinc-300'
               ]"
               :data-active="index === activeIndex"
               @mouseenter="activeIndex = index"

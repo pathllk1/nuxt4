@@ -22,6 +22,8 @@ const status = ref<'saved' | 'saving' | 'editing'>('saved')
 const statusLabel = ref('Saved')
 
 const activePanel = ref<null | 'find' | 'table' | 'link' | 'image' | 'code'>(null)
+const panelError = ref('')
+const pendingDeleteDocId = ref<string | null>(null)
 const findForm = ref({ find: '', replace: '' })
 const tableForm = ref({ rows: 3, cols: 3 })
 const linkForm = ref({ text: '', url: '' })
@@ -41,8 +43,8 @@ let isSyncingEditor = false
 
 const DEFAULT_DOC_HTML = `
   <h1 class="mb-4 text-3xl font-bold text-slate-900 dark:text-white">Enterprise Notepad Pro</h1>
-  <p class="mb-3 text-sm leading-7 text-slate-700 dark:text-slate-350">Begin your documentation here.</p>
-  <p class="text-sm leading-7 text-slate-700 dark:text-slate-350">Use the toolbar to format text, insert links, tables, images, and code blocks, then save documents in the directory panel.</p>
+  <p class="mb-3 text-sm leading-7 text-slate-700 dark:text-slate-300">Begin your documentation here.</p>
+  <p class="text-sm leading-7 text-slate-700 dark:text-slate-300">Use the toolbar to format text, insert links, tables, images, and code blocks, then save documents in the directory panel.</p>
 `
 
 const getActiveDoc = (): DocumentItem | null => {
@@ -96,7 +98,7 @@ const syncEditorFromState = () => {
   isSyncingEditor = true
   documentTitle.value = activeDoc.title
   if (editorRef.value) {
-    editorRef.value.innerHTML = stripInlineStyles(activeDoc.content || DEFAULT_DOC_HTML.trim())
+    editorRef.value.innerHTML = sanitizeEditorHtml(activeDoc.content || DEFAULT_DOC_HTML.trim())
   }
   isSyncingEditor = false
   updateCounts()
@@ -242,25 +244,30 @@ const duplicateDoc = (docId: string) => {
   syncEditorFromState()
 }
 
-const deleteDoc = (docId: string) => {
-  if (confirm('Delete this document?')) {
-    if (docs.value.length === 1) {
-      const initial = createDocument('Workspace Document')
-      docs.value = [initial]
-      activeDocId.value = initial.id
-      saveDocuments()
-      syncEditorFromState()
-      return
-    }
-
-    docs.value = docs.value.filter((d) => d.id !== docId)
-    if (activeDocId.value === docId) {
-      const firstDoc = docs.value[0]
-      if (firstDoc) activeDocId.value = firstDoc.id
-    }
+const confirmDeleteDoc = (docId: string) => {
+  pendingDeleteDocId.value = null
+  if (docs.value.length === 1) {
+    const initial = createDocument('Workspace Document')
+    docs.value = [initial]
+    activeDocId.value = initial.id
     saveDocuments()
     syncEditorFromState()
+    return
   }
+
+  docs.value = docs.value.filter((d) => d.id !== docId)
+  if (activeDocId.value === docId) {
+    const firstDoc = docs.value[0]
+    if (firstDoc) activeDocId.value = firstDoc.id
+  }
+  saveDocuments()
+  syncEditorFromState()
+}
+
+const selectDoc = (docId: string) => {
+  activeDocId.value = docId
+  pendingDeleteDocId.value = null
+  showSidebar.value = false
 }
 
 const exportDoc = (format: 'txt' | 'html') => {
@@ -283,29 +290,37 @@ const printDoc = () => {
   const editor = editorRef.value
   if (!editor) return
 
-  const printWindow = window.open('', '_blank', 'noopener,noreferrer')
-  if (!printWindow) return
+  const sanitizedBody = sanitizeEditorHtml(editor.innerHTML)
+  const docHtml = `<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Print Document</title>
+    <style>
+      body { font-family: system-ui, -apple-system, sans-serif; padding: 32px; color: #0f172a; line-height: 1.6; }
+      table { width: 100%; border-collapse: collapse; margin: 16px 0; }
+      th, td { border: 1px solid #cbd5e1; padding: 8px 12px; text-align: left; }
+      th { background: #f1f5f9; }
+      pre { background: #0f172a; color: #f8fafc; padding: 14px; border-radius: 8px; overflow-x: auto; }
+      blockquote { border-left: 4px solid #0ea5e9; padding-left: 12px; font-style: italic; }
+      img { max-width: 100%; border-radius: 8px; }
+    </style>
+  </head>
+  <body>${sanitizedBody}</body>
+</html>`
 
-  const styles = Array.from(document.querySelectorAll('style, link[rel="stylesheet"]'))
-    .map(style => style.outerHTML)
-    .join('\n')
-
-  printWindow.document.write(`
-    <!doctype html>
-    <html>
-      <head>
-        <meta charset="utf-8" />
-        <title>Print Document</title>
-        ${styles}
-      </head>
-      <body class="bg-white p-8 text-slate-900">
-        <div class="prose max-w-none">${editor.innerHTML}</div>
-      </body>
-    </html>
-  `)
-  printWindow.document.close()
-  printWindow.focus()
-  printWindow.print()
+  const blob = new Blob([docHtml], { type: 'text/html;charset=utf-8' })
+  const blobUrl = URL.createObjectURL(blob)
+  const printWindow = window.open(blobUrl, '_blank', 'noopener,noreferrer')
+  if (!printWindow) {
+    URL.revokeObjectURL(blobUrl)
+    return
+  }
+  printWindow.addEventListener('load', () => {
+    printWindow.focus()
+    printWindow.print()
+    URL.revokeObjectURL(blobUrl)
+  }, { once: true })
 }
 
 const findNext = () => {
@@ -341,7 +356,26 @@ const replaceAll = () => {
   if (!editor || !term) return
 
   const regex = new RegExp(escapeRegExp(term), 'gi')
-  editor.innerHTML = editor.innerHTML.replace(regex, escapeHtml(rep))
+  const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT)
+  const textNodes: Text[] = []
+  let currentNode = walker.nextNode()
+  while (currentNode) {
+    textNodes.push(currentNode as Text)
+    currentNode = walker.nextNode()
+  }
+
+  for (const textNode of textNodes) {
+    if (textNode.nodeValue && regex.test(textNode.nodeValue)) {
+      regex.lastIndex = 0
+      textNode.nodeValue = textNode.nodeValue.replace(regex, rep)
+    }
+  }
+
+  const activeDoc = getActiveDoc()
+  if (activeDoc) {
+    activeDoc.content = editor.innerHTML
+    activeDoc.modified = new Date().toISOString()
+  }
   saveSelection()
   updateCounts()
   queueSave()
@@ -368,13 +402,27 @@ const insertTable = () => {
   closePanels()
 }
 
+const isSafeHttpUrl = (rawUrl: string) => {
+  try {
+    const parsed = new URL(rawUrl.trim())
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:'
+  } catch {
+    return false
+  }
+}
+
 const insertLink = () => {
   const { text, url } = linkForm.value
   if (!url) return
+  if (!isSafeHttpUrl(url)) {
+    panelError.value = 'Please enter a valid http:// or https:// URL.'
+    return
+  }
 
+  panelError.value = ''
   const label = text || url
   insertHtml(
-    `<a class="text-sky-655 dark:text-sky-400 underline" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(label)}</a>`
+    `<a class="text-sky-600 dark:text-sky-400 underline" href="${escapeHtml(url.trim())}" target="_blank" rel="noopener noreferrer">${escapeHtml(label)}</a>`
   )
   closePanels()
 }
@@ -382,9 +430,14 @@ const insertLink = () => {
 const insertImage = () => {
   const { url, alt } = imageForm.value
   if (!url) return
+  if (!isSafeHttpUrl(url)) {
+    panelError.value = 'Please enter a valid http:// or https:// image URL.'
+    return
+  }
 
+  panelError.value = ''
   insertHtml(
-    `<img class="my-4 max-w-full rounded-lg border border-slate-200 dark:border-slate-800" src="${escapeHtml(url)}" alt="${escapeHtml(alt)}" />`
+    `<img class="my-4 max-w-full rounded-lg border border-slate-200 dark:border-slate-800" src="${escapeHtml(url.trim())}" alt="${escapeHtml(alt)}" />`
   )
   closePanels()
 }
@@ -538,6 +591,7 @@ const handleBlockChange = (e: Event) => {
 
 const closePanels = () => {
   activePanel.value = null
+  panelError.value = ''
 }
 
 const escapeHtml = (value = '') => {
@@ -553,8 +607,29 @@ const sanitizeFilename = (value = 'document') => {
   return String(value).trim().replace(/[^a-z0-9-_]+/gi, '_') || 'document'
 }
 
-const stripInlineStyles = (html: string) => {
-  return html.replace(/\sstyle\s*=\s*(?:"[^"]*"|'[^']*')/gi, '')
+const sanitizeEditorHtml = (html: string) => {
+  if (typeof window === 'undefined' || typeof DOMParser === 'undefined') {
+    return html
+  }
+  const parser = new DOMParser()
+  const doc = parser.parseFromString(html, 'text/html')
+
+  doc.querySelectorAll('script, iframe, object, embed, style, link, meta, base, form').forEach(el => el.remove())
+
+  const walk = doc.body.querySelectorAll('*')
+  walk.forEach(el => {
+    for (const attr of Array.from(el.attributes)) {
+      const name = attr.name.toLowerCase()
+      const val = attr.value.trim()
+      if (name.startsWith('on') || name === 'style' || name === 'srcdoc') {
+        el.removeAttribute(attr.name)
+      } else if ((name === 'href' || name === 'src') && !isSafeHttpUrl(val) && !val.startsWith('#')) {
+        el.removeAttribute(attr.name)
+      }
+    }
+  })
+
+  return doc.body.innerHTML
 }
 
 const escapeRegExp = (value: string) => {
@@ -571,6 +646,11 @@ const formatTimestamp = (value: string) => {
 }
 
 const handleKeyDown = (event: KeyboardEvent) => {
+  if (event.key === 'Escape' && activePanel.value) {
+    event.preventDefault()
+    closePanels()
+    return
+  }
   if (!(event.ctrlKey || event.metaKey)) return
 
   const key = event.key.toLowerCase()
@@ -640,15 +720,15 @@ onBeforeUnmount(() => {
       <div class="flex overflow-x-auto whitespace-nowrap scrollbar-hide py-2 px-4 gap-2 border-b border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/20 shrink-0">
         <!-- Document Operations -->
         <div class="flex items-center gap-0.5 bg-white dark:bg-slate-950 p-1 border border-slate-200 dark:border-slate-800 rounded-xl">
-          <button type="button" class="px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase text-slate-700 dark:text-slate-350 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer" @click="createNewDoc">New</button>
-          <button type="button" class="px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase text-slate-700 dark:text-slate-350 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer" @click="queueSave('Saving')">Save</button>
-          <button type="button" class="px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase text-slate-700 dark:text-slate-350 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer" @click="printDoc">Print</button>
+          <button type="button" class="px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer" @click="createNewDoc">New</button>
+          <button type="button" class="px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer" @click="queueSave('Saving')">Save</button>
+          <button type="button" class="px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer" @click="printDoc">Print</button>
         </div>
 
         <!-- History Operations -->
         <div class="flex items-center gap-0.5 bg-white dark:bg-slate-950 p-1 border border-slate-200 dark:border-slate-800 rounded-xl">
-          <button type="button" class="px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase text-slate-700 dark:text-slate-350 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer" @click="exec('undo')">Undo</button>
-          <button type="button" class="px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase text-slate-700 dark:text-slate-355 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer" @click="exec('redo')">Redo</button>
+          <button type="button" class="px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer" @click="exec('undo')">Undo</button>
+          <button type="button" class="px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer" @click="exec('redo')">Redo</button>
         </div>
 
         <!-- Typography Selection -->
@@ -736,7 +816,7 @@ onBeforeUnmount(() => {
         </div>
 
         <!-- Alignment -->
-        <div class="flex items-center gap-0.5 bg-white dark:bg-slate-955 p-1 border border-slate-200 dark:border-slate-800 rounded-xl">
+        <div class="flex items-center gap-0.5 bg-white dark:bg-slate-950 p-1 border border-slate-200 dark:border-slate-800 rounded-xl">
           <button type="button" class="px-2 py-1 rounded-lg text-[10px] font-black uppercase text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer" @click="applyAlignment('text-left')">Left</button>
           <button type="button" class="px-2 py-1 rounded-lg text-[10px] font-black uppercase text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer" @click="applyAlignment('text-center')">Center</button>
           <button type="button" class="px-2 py-1 rounded-lg text-[10px] font-black uppercase text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer" @click="applyAlignment('text-right')">Right</button>
@@ -744,7 +824,7 @@ onBeforeUnmount(() => {
         </div>
 
         <!-- Lists & Indent -->
-        <div class="flex items-center gap-0.5 bg-white dark:bg-slate-955 p-1 border border-slate-200 dark:border-slate-800 rounded-xl">
+        <div class="flex items-center gap-0.5 bg-white dark:bg-slate-950 p-1 border border-slate-200 dark:border-slate-800 rounded-xl">
           <button type="button" class="px-2 py-1 rounded-lg text-[10px] font-black uppercase text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer" @click="exec('insertUnorderedList')">Bullets</button>
           <button type="button" class="px-2 py-1 rounded-lg text-[10px] font-black uppercase text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer" @click="exec('insertOrderedList')">Numbered</button>
           <button type="button" class="px-2 py-1 rounded-lg text-[10px] font-black uppercase text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer" @click="applyIndent">Indent</button>
@@ -752,7 +832,7 @@ onBeforeUnmount(() => {
         </div>
 
         <!-- Insert Operations -->
-        <div class="flex items-center gap-0.5 bg-white dark:bg-slate-955 p-1 border border-slate-200 dark:border-slate-800 rounded-xl">
+        <div class="flex items-center gap-0.5 bg-white dark:bg-slate-950 p-1 border border-slate-200 dark:border-slate-800 rounded-xl">
           <button type="button" class="px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer" @click="activePanel = 'link'">Link</button>
           <button type="button" class="px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer" @click="activePanel = 'image'">Image</button>
           <button type="button" class="px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer" @click="activePanel = 'table'">Table</button>
@@ -771,7 +851,7 @@ onBeforeUnmount(() => {
               type="text" 
               v-model="documentTitle" 
               @input="handleTitleInput"
-              class="flex-1 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-55 dark:bg-slate-950 px-4 py-2.5 text-sm font-semibold text-slate-900 dark:text-white outline-none transition focus:border-sky-400 focus:bg-white dark:focus:bg-slate-900" 
+              class="flex-1 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-4 py-2.5 text-sm font-semibold text-slate-900 dark:text-white outline-none transition focus:border-sky-400 focus:bg-white dark:focus:bg-slate-900" 
               placeholder="Document title" 
             />
             <!-- Desktop Status -->
@@ -818,12 +898,12 @@ onBeforeUnmount(() => {
             </div>
             <div class="flex items-center gap-2">
               <button type="button" class="rounded-xl bg-indigo-600 hover:bg-indigo-500 px-3 py-2 text-[10px] font-black uppercase tracking-[0.2em] text-white transition cursor-pointer" @click="createNewDoc">New</button>
-              <button type="button" class="md:hidden w-8 h-8 flex items-center justify-center rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-755 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white font-black text-xs cursor-pointer" @click="showSidebar = false">✕</button>
+              <button type="button" class="md:hidden w-8 h-8 flex items-center justify-center rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white font-black text-xs cursor-pointer" @click="showSidebar = false">✕</button>
             </div>
           </div>
           <div class="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 px-4 py-3 shrink-0 bg-slate-50 dark:bg-slate-950/20">
-            <button type="button" class="flex-1 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2 text-[10px] font-black uppercase tracking-[0.2em] text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-850 transition cursor-pointer" @click="exportDoc('txt')">TXT</button>
-            <button type="button" class="flex-1 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2 text-[10px] font-black uppercase tracking-[0.2em] text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-850 transition cursor-pointer" @click="exportDoc('html')">HTML</button>
+            <button type="button" class="flex-1 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2 text-[10px] font-black uppercase tracking-[0.2em] text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition cursor-pointer" @click="exportDoc('txt')">TXT</button>
+            <button type="button" class="flex-1 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2 text-[10px] font-black uppercase tracking-[0.2em] text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition cursor-pointer" @click="exportDoc('html')">HTML</button>
           </div>
           
           <!-- Doc List scroll area -->
@@ -835,19 +915,25 @@ onBeforeUnmount(() => {
               :class="[
                 doc.id === activeDocId 
                   ? 'border-indigo-600 bg-indigo-600 text-white shadow-md shadow-indigo-950/10' 
-                  : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950/30 text-slate-800 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-850'
+                  : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950/30 text-slate-800 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
               ]"
             >
-              <button type="button" class="flex w-full items-start gap-3 px-3 py-3 text-left cursor-pointer" @click="activeDocId = doc.id">
-                <span class="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl font-black text-xs" :class="[doc.id === activeDocId ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-850 text-slate-500 dark:text-slate-400']">Tx</span>
+              <button type="button" class="flex w-full items-start gap-3 px-3 py-3 text-left cursor-pointer" @click="selectDoc(doc.id)">
+                <span class="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl font-black text-xs" :class="[doc.id === activeDocId ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400']">Tx</span>
                 <span class="min-w-0 flex-1">
                   <span class="block truncate text-xs font-bold leading-normal">{{ doc.title || 'Untitled' }}</span>
                   <span class="block truncate text-[10px] font-medium font-mono mt-1" :class="[doc.id === activeDocId ? 'text-indigo-200' : 'text-slate-400 dark:text-slate-500']">{{ formatTimestamp(doc.modified) }}</span>
                 </span>
               </button>
               <div class="flex items-center justify-end gap-1.5 px-3 pb-3">
-                <button type="button" class="rounded-lg px-2.5 py-1 text-[9px] font-black uppercase tracking-wider transition cursor-pointer" :class="[doc.id === activeDocId ? 'bg-white/10 text-white hover:bg-white/25' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700']" @click.stop="duplicateDoc(doc.id)">Copy</button>
-                <button type="button" class="rounded-lg px-2.5 py-1 text-[9px] font-black uppercase tracking-wider transition cursor-pointer" :class="[doc.id === activeDocId ? 'bg-rose-500/25 text-white hover:bg-rose-500/40' : 'bg-rose-50 dark:bg-rose-950/20 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/40']" @click.stop="deleteDoc(doc.id)">Delete</button>
+                <template v-if="pendingDeleteDocId === doc.id">
+                  <button type="button" class="rounded-lg px-2.5 py-1 text-[9px] font-black uppercase tracking-wider bg-rose-600 text-white hover:bg-rose-500 transition cursor-pointer" @click.stop="confirmDeleteDoc(doc.id)">Confirm</button>
+                  <button type="button" class="rounded-lg px-2.5 py-1 text-[9px] font-black uppercase tracking-wider bg-slate-200 text-slate-700 hover:bg-slate-300 transition cursor-pointer" @click.stop="pendingDeleteDocId = null">Cancel</button>
+                </template>
+                <template v-else>
+                  <button type="button" class="rounded-lg px-2.5 py-1 text-[9px] font-black uppercase tracking-wider transition cursor-pointer" :class="[doc.id === activeDocId ? 'bg-white/10 text-white hover:bg-white/25' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700']" @click.stop="duplicateDoc(doc.id)">Copy</button>
+                  <button type="button" class="rounded-lg px-2.5 py-1 text-[9px] font-black uppercase tracking-wider transition cursor-pointer" :class="[doc.id === activeDocId ? 'bg-rose-500/25 text-white hover:bg-rose-500/40' : 'bg-rose-50 dark:bg-rose-950/20 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/40']" @click.stop="pendingDeleteDocId = doc.id">Delete</button>
+                </template>
               </div>
             </div>
           </div>
@@ -863,19 +949,19 @@ onBeforeUnmount(() => {
           <h4 class="text-sm font-bold text-slate-900 dark:text-white">Find and Replace</h4>
           <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Search within the active document and replace selected matches or all matches.</p>
           <div class="mt-5 space-y-3">
-            <input type="text" v-model="findForm.find" class="w-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-4 py-2.5 text-sm text-slate-900 dark:text-white outline-none focus:border-sky-400 focus:bg-white dark:focus:bg-slate-900" placeholder="Find text" />
+            <input data-find-input type="text" v-model="findForm.find" class="w-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-4 py-2.5 text-sm text-slate-900 dark:text-white outline-none focus:border-sky-400 focus:bg-white dark:focus:bg-slate-900" placeholder="Find text" />
             <input type="text" v-model="findForm.replace" class="w-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-4 py-2.5 text-sm text-slate-900 dark:text-white outline-none focus:border-sky-400 focus:bg-white dark:focus:bg-slate-900" placeholder="Replace with" />
           </div>
           <div class="mt-5 flex flex-wrap gap-2">
-            <button type="button" class="rounded-xl bg-slate-900 dark:bg-slate-800 hover:bg-slate-850 dark:hover:bg-slate-700 px-4 py-2 text-[10px] font-black uppercase tracking-widest text-white cursor-pointer" @click="findNext">Find</button>
+            <button type="button" class="rounded-xl bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 px-4 py-2 text-[10px] font-black uppercase tracking-widest text-white cursor-pointer" @click="findNext">Find</button>
             <button type="button" class="rounded-xl bg-indigo-600 hover:bg-indigo-500 px-4 py-2 text-[10px] font-black uppercase tracking-widest text-white cursor-pointer" @click="replaceCurrent">Replace</button>
             <button type="button" class="rounded-xl bg-emerald-600 hover:bg-emerald-500 px-4 py-2 text-[10px] font-black uppercase tracking-widest text-white cursor-pointer" @click="replaceAll">Replace All</button>
-            <button type="button" class="ml-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-850 px-4 py-2 text-[10px] font-black uppercase tracking-widest text-slate-500 dark:text-slate-400 cursor-pointer" @click="closePanels">Close</button>
+            <button type="button" class="ml-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 px-4 py-2 text-[10px] font-black uppercase tracking-widest text-slate-500 dark:text-slate-400 cursor-pointer" @click="closePanels">Close</button>
           </div>
         </div>
 
         <!-- 2. Table panel -->
-        <div v-if="activePanel === 'table'" class="relative w-full max-w-md rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-905 p-6 shadow-2xl animate-in zoom-in-95 duration-150">
+        <div v-if="activePanel === 'table'" class="relative w-full max-w-md rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-2xl animate-in zoom-in-95 duration-150">
           <h4 class="text-sm font-bold text-slate-900 dark:text-white">Insert Table</h4>
           <div class="mt-5 grid grid-cols-2 gap-3">
             <label class="space-y-2 text-xs font-semibold text-slate-500">
@@ -888,8 +974,8 @@ onBeforeUnmount(() => {
             </label>
           </div>
           <div class="mt-5 flex items-center gap-2">
-            <button type="button" class="rounded-xl bg-slate-900 dark:bg-slate-800 hover:bg-slate-850 dark:hover:bg-slate-700 px-4 py-2 text-[10px] font-black uppercase tracking-widest text-white cursor-pointer" @click="insertTable">Insert</button>
-            <button type="button" class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-850 px-4 py-2 text-[10px] font-black uppercase tracking-widest text-slate-500 dark:text-slate-400 cursor-pointer" @click="closePanels">Close</button>
+            <button type="button" class="rounded-xl bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 px-4 py-2 text-[10px] font-black uppercase tracking-widest text-white cursor-pointer" @click="insertTable">Insert</button>
+            <button type="button" class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 px-4 py-2 text-[10px] font-black uppercase tracking-widest text-slate-500 dark:text-slate-400 cursor-pointer" @click="closePanels">Close</button>
           </div>
         </div>
 
@@ -899,10 +985,11 @@ onBeforeUnmount(() => {
           <div class="mt-5 space-y-3">
             <input type="text" v-model="linkForm.text" class="w-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-4 py-2.5 text-sm text-slate-900 dark:text-white outline-none focus:border-sky-400 focus:bg-white dark:focus:bg-slate-900" placeholder="Link text" />
             <input type="url" v-model="linkForm.url" class="w-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-4 py-2.5 text-sm text-slate-900 dark:text-white outline-none focus:border-sky-400 focus:bg-white dark:focus:bg-slate-900" placeholder="https://example.com" />
+            <p v-if="panelError" class="text-xs font-bold text-rose-600">{{ panelError }}</p>
           </div>
           <div class="mt-5 flex items-center gap-2">
-            <button type="button" class="rounded-xl bg-slate-900 dark:bg-slate-800 hover:bg-slate-850 dark:hover:bg-slate-700 px-4 py-2 text-[10px] font-black uppercase tracking-widest text-white cursor-pointer" @click="insertLink">Insert</button>
-            <button type="button" class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-850 px-4 py-2 text-[10px] font-black uppercase tracking-widest text-slate-500 dark:text-slate-400 cursor-pointer" @click="closePanels">Close</button>
+            <button type="button" class="rounded-xl bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 px-4 py-2 text-[10px] font-black uppercase tracking-widest text-white cursor-pointer" @click="insertLink">Insert</button>
+            <button type="button" class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 px-4 py-2 text-[10px] font-black uppercase tracking-widest text-slate-500 dark:text-slate-400 cursor-pointer" @click="closePanels">Close</button>
           </div>
         </div>
 
@@ -910,12 +997,13 @@ onBeforeUnmount(() => {
         <div v-if="activePanel === 'image'" class="relative w-full max-w-md rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-2xl animate-in zoom-in-95 duration-150">
           <h4 class="text-sm font-bold text-slate-900 dark:text-white">Insert Image</h4>
           <div class="mt-5 space-y-3">
-            <input type="url" v-model="imageForm.url" class="w-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-4 py-2.5 text-sm text-slate-900 dark:text-white outline-none focus:border-sky-400 focus:bg-white dark:focus:bg-slate-900" placeholder="Image URL" />
+            <input type="url" v-model="imageForm.url" class="w-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-4 py-2.5 text-sm text-slate-900 dark:text-white outline-none focus:border-sky-400 focus:bg-white dark:focus:bg-slate-900" placeholder="https://example.com/image.png" />
             <input type="text" v-model="imageForm.alt" class="w-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-4 py-2.5 text-sm text-slate-900 dark:text-white outline-none focus:border-sky-400 focus:bg-white dark:focus:bg-slate-900" placeholder="Alt text" />
+            <p v-if="panelError" class="text-xs font-bold text-rose-600">{{ panelError }}</p>
           </div>
           <div class="mt-5 flex items-center gap-2">
-            <button type="button" class="rounded-xl bg-slate-900 dark:bg-slate-800 hover:bg-slate-850 dark:hover:bg-slate-700 px-4 py-2 text-[10px] font-black uppercase tracking-widest text-white cursor-pointer" @click="insertImage">Insert</button>
-            <button type="button" class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-850 px-4 py-2 text-[10px] font-black uppercase tracking-widest text-slate-500 dark:text-slate-400 cursor-pointer" @click="closePanels">Close</button>
+            <button type="button" class="rounded-xl bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 px-4 py-2 text-[10px] font-black uppercase tracking-widest text-white cursor-pointer" @click="insertImage">Insert</button>
+            <button type="button" class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 px-4 py-2 text-[10px] font-black uppercase tracking-widest text-slate-500 dark:text-slate-400 cursor-pointer" @click="closePanels">Close</button>
           </div>
         </div>
 
@@ -923,7 +1011,7 @@ onBeforeUnmount(() => {
         <div v-if="activePanel === 'code'" class="relative w-full max-w-2xl rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-2xl animate-in zoom-in-95 duration-150">
           <h4 class="text-sm font-bold text-slate-900 dark:text-white">Insert Code Block</h4>
           <div class="mt-5 space-y-3">
-            <select v-model="codeForm.language" class="h-10 w-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-55 dark:bg-slate-950 px-4 text-sm text-slate-900 dark:text-white outline-none focus:border-sky-400 focus:bg-white dark:focus:bg-slate-900 cursor-pointer">
+            <select v-model="codeForm.language" class="h-10 w-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-4 text-sm text-slate-900 dark:text-white outline-none focus:border-sky-400 focus:bg-white dark:focus:bg-slate-900 cursor-pointer">
               <option value="javascript">JavaScript</option>
               <option value="html">HTML</option>
               <option value="css">CSS</option>
@@ -935,8 +1023,8 @@ onBeforeUnmount(() => {
             <textarea v-model="codeForm.content" class="min-h-[200px] w-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-4 py-3 font-mono text-sm text-slate-900 dark:text-white outline-none focus:border-sky-400 focus:bg-white dark:focus:bg-slate-900" placeholder="Paste code here"></textarea>
           </div>
           <div class="mt-5 flex items-center gap-2">
-            <button type="button" class="rounded-xl bg-slate-900 dark:bg-slate-800 hover:bg-slate-850 dark:hover:bg-slate-700 px-4 py-2 text-[10px] font-black uppercase tracking-widest text-white cursor-pointer" @click="insertCodeBlock">Insert</button>
-            <button type="button" class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-850 px-4 py-2 text-[10px] font-black uppercase tracking-widest text-slate-500 dark:text-slate-400 cursor-pointer" @click="closePanels">Close</button>
+            <button type="button" class="rounded-xl bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 px-4 py-2 text-[10px] font-black uppercase tracking-widest text-white cursor-pointer" @click="insertCodeBlock">Insert</button>
+            <button type="button" class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 px-4 py-2 text-[10px] font-black uppercase tracking-widest text-slate-500 dark:text-slate-400 cursor-pointer" @click="closePanels">Close</button>
           </div>
         </div>
       </div>

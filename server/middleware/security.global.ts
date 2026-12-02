@@ -198,6 +198,24 @@ export default defineEventHandler(async (event) => {
     }
   }
 
+  // 2c. Rate Limiting for Global Utility Tool proxies
+  if (path.startsWith('/api/tools/')) {
+    const ip = getRequestIP(event, { xForwardedFor: true }) || 'unknown';
+    const limitCheck = await checkRateLimit(ip, 'tools', 60, 60 * 1000);
+
+    if (!limitCheck.allowed) {
+      setHeader(event, 'Retry-After', String(limitCheck.retryAfter) as any);
+      throw createError({
+        statusCode: 429,
+        statusMessage: 'Too Many Requests',
+        data: {
+          retryAfter: limitCheck.retryAfter,
+          message: `Too many requests. Please try again after ${limitCheck.retryAfter} seconds.`
+        }
+      });
+    }
+  }
+
   // 3. XSS Sanitization for Request Body & Query Parameters
   // Sanitize query params
   const query = getQuery(event);

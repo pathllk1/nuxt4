@@ -23,12 +23,72 @@ const calcPreview = ref('')
 const calcHistory = ref<string[]>([])
 const calcMemory = ref<number | null>(null)
 
+// Safe recursive-descent arithmetic parser (avoids eval / new Function)
+const parseArithmetic = (input: string): number => {
+  let pos = 0
+
+  const parseExpression = (): number => {
+    let left = parseTerm()
+    while (pos < input.length && (input[pos] === '+' || input[pos] === '-')) {
+      const op = input[pos++]
+      const right = parseTerm()
+      left = op === '+' ? left + right : left - right
+    }
+    return left
+  }
+
+  const parseTerm = (): number => {
+    let left = parseFactor()
+    while (pos < input.length && (input[pos] === '*' || input[pos] === '/' || input[pos] === '%')) {
+      const op = input[pos++]
+      const right = parseFactor()
+      if (op === '*') left *= right
+      else if (op === '/') {
+        if (right === 0) throw new Error('Division by zero')
+        left /= right
+      } else {
+        if (right === 0) throw new Error('Division by zero')
+        left %= right
+      }
+    }
+    return left
+  }
+
+  const parseFactor = (): number => {
+    if (input[pos] === '+') {
+      pos++
+      return parseFactor()
+    }
+    if (input[pos] === '-') {
+      pos++
+      return -parseFactor()
+    }
+    if (input[pos] === '(') {
+      pos++
+      const val = parseExpression()
+      if (input[pos] !== ')') throw new Error('Mismatched parenthesis')
+      pos++
+      return val
+    }
+    const numMatch = input.slice(pos).match(/^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/)
+    if (!numMatch) throw new Error('Invalid token')
+    pos += numMatch[0].length
+    const num = Number(numMatch[0])
+    if (!Number.isFinite(num)) throw new Error('Invalid number')
+    return num
+  }
+
+  const result = parseExpression()
+  if (pos !== input.length) throw new Error('Unexpected trailing characters')
+  return result
+}
+
 const evalExpr = (input: string): { ok: true; val: string } | { ok: false; msg: string } => {
   const s = input.replace(/\s+/g, '')
   if (!s) return { ok: true, val: '0' }
-  if (!/^[\d+\-*/().%e]+$/i.test(s)) return { ok: false, msg: 'Invalid characters' }
+  if (!/^[\d+\-*/().%eE]+$/.test(s)) return { ok: false, msg: 'Invalid characters' }
   try {
-    const v = new Function(`return (${s})`)()
+    const v = parseArithmetic(s)
     if (typeof v !== 'number' || !isFinite(v)) return { ok: false, msg: 'Invalid result' }
     return { ok: true, val: parseFloat(v.toFixed(12)).toString() }
   } catch {
@@ -119,11 +179,21 @@ const dateDiffForm = reactive({
 })
 const dateDiffRes = ref<any>(null)
 
+const parseLocalDate = (dateStr: string): Date | null => {
+  if (!dateStr) return null
+  const parts = dateStr.split('-').map(Number)
+  if (parts.length !== 3 || parts.some(n => !Number.isFinite(n))) return null
+  const [y, m, d] = parts as [number, number, number]
+  const dt = new Date(y, m - 1, d)
+  return isNaN(dt.getTime()) ? null : dt
+}
+
 const calcDateDiff = () => {
-  const s = new Date(dateDiffForm.start)
-  const e = new Date(dateDiffForm.end)
+  const s = parseLocalDate(dateDiffForm.start)
+  const e = parseLocalDate(dateDiffForm.end)
+  if (!s || !e) return
   const diffTime = Math.abs(e.getTime() - s.getTime())
-  const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24))
+  const diffDays = Math.round(diffTime / (1000 * 60 * 60 * 24))
   dateDiffRes.value = {
     days: diffDays,
     weeks: (diffDays / 7).toFixed(1),
@@ -141,9 +211,10 @@ const dateArithForm = reactive({
 const dateArithRes = ref<string | null>(null)
 
 const calcDateArith = () => {
-  const d = new Date(dateArithForm.start)
+  const d = parseLocalDate(dateArithForm.start)
+  if (!d) return
   const mult = dateArithForm.op === 'add' ? 1 : -1
-  const amt = dateArithForm.amount
+  const amt = Number(dateArithForm.amount) || 0
   if (dateArithForm.unit === 'days') d.setDate(d.getDate() + amt * mult)
   else if (dateArithForm.unit === 'weeks') d.setDate(d.getDate() + amt * 7 * mult)
   else if (dateArithForm.unit === 'months') d.setMonth(d.getMonth() + amt * mult)
@@ -158,8 +229,13 @@ const ageForm = reactive({
 const ageRes = ref<any>(null)
 
 const calcAge = () => {
-  const d = new Date(ageForm.dob)
-  const a = new Date(ageForm.asOf)
+  const d = parseLocalDate(ageForm.dob)
+  const a = parseLocalDate(ageForm.asOf)
+  if (!d || !a) return
+  if (a < d) {
+    ageRes.value = { years: 0, months: 0, days: 0 }
+    return
+  }
   let years = a.getFullYear() - d.getFullYear()
   let months = a.getMonth() - d.getMonth()
   let days = a.getDate() - d.getDate()
@@ -182,23 +258,22 @@ const workDaysForm = reactive({
 const workDaysRes = ref<any>(null)
 
 const calcWorkDays = () => {
-  const s = new Date(workDaysForm.start)
-  const e = new Date(workDaysForm.end)
-  let count = 0
-  let total = 0
-  let weekends = 0
-  const cur = new Date(s)
-  while (cur <= e) {
-    total++
-    const day = cur.getDay()
-    if (day === 0 || day === 6) {
-      weekends++
-    } else {
-      count++
-    }
-    cur.setDate(cur.getDate() + 1)
+  const rawS = parseLocalDate(workDaysForm.start)
+  const rawE = parseLocalDate(workDaysForm.end)
+  if (!rawS || !rawE) return
+
+  const s = rawS <= rawE ? rawS : rawE
+  const e = rawS <= rawE ? rawE : rawS
+  const total = Math.round((e.getTime() - s.getTime()) / (1000 * 60 * 60 * 24)) + 1
+  const fullWeeks = Math.floor(total / 7)
+  let weekends = fullWeeks * 2
+  const remainder = total % 7
+  const startDay = s.getDay()
+  for (let i = 0; i < remainder; i++) {
+    const day = (startDay + i) % 7
+    if (day === 0 || day === 6) weekends++
   }
-  workDaysRes.value = { total, working: count, weekends }
+  workDaysRes.value = { total, working: total - weekends, weekends }
 }
 
 // ==========================================
@@ -214,16 +289,16 @@ const investForm = reactive({
 const investRes = ref<any>(null)
 
 const calcInvest = () => {
-  const P = investForm.principal
-  const R = investForm.rate
-  const T = investForm.time
+  const P = Math.max(0, Number(investForm.principal) || 0)
+  const R = Math.max(0, Number(investForm.rate) || 0)
+  const T = Math.max(0, Number(investForm.time) || 0)
 
   if (investType.value === 'simple') {
     const interest = (P * R * T) / 100
     const total = P + interest
     investRes.value = { principal: P, interest, total }
   } else if (investType.value === 'compound') {
-    const n = investForm.compounding
+    const n = Math.max(1, Number(investForm.compounding) || 1)
     const r = R / 100
     const total = P * Math.pow(1 + r / n, n * T)
     const interest = total - P
@@ -231,9 +306,11 @@ const calcInvest = () => {
   } else if (investType.value === 'sip') {
     const monthlyAmt = P
     const i = R / 12 / 100
-    const n = T * 12
-    const total = monthlyAmt * ((Math.pow(1 + i, n) - 1) / i) * (1 + i)
+    const n = Math.round(T * 12)
     const invested = monthlyAmt * n
+    const total = i === 0
+      ? invested
+      : monthlyAmt * ((Math.pow(1 + i, n) - 1) / i) * (1 + i)
     const gains = total - invested
     investRes.value = { principal: invested, interest: gains, total }
   }
@@ -251,10 +328,14 @@ const emiForm = reactive({
 const emiRes = ref<any>(null)
 
 const calcEMI = () => {
-  const P = emiForm.principal
-  const r = emiForm.rate / 12 / 100
-  const n = emiForm.tenure
-  const emi = (P * r * Math.pow(1 + r, n)) / (Math.pow(1 + r, n) - 1)
+  const P = Math.max(0, Number(emiForm.principal) || 0)
+  const annualRate = Math.max(0, Number(emiForm.rate) || 0)
+  const n = Math.min(600, Math.max(1, Math.round(Number(emiForm.tenure) || 1)))
+  const r = annualRate / 12 / 100
+
+  const emi = r === 0
+    ? P / n
+    : (P * r * Math.pow(1 + r, n)) / (Math.pow(1 + r, n) - 1)
   const totalPayment = emi * n
   const totalInterest = totalPayment - P
 
@@ -368,7 +449,7 @@ onMounted(() => {
 <template>
   <div class="fixed inset-0 flex items-center justify-center p-2 sm:p-4 bg-slate-950/40 dark:bg-slate-950/80 backdrop-blur-md" style="z-index: 100000;">
     <div
-      class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl shadow-2xl w-full max-w-4xl h-[95vh] sm:h-auto sm:max-h-[85vh] overflow-hidden flex flex-col animate-in zoom-in-95 duration-200"
+      class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl shadow-2xl w-full max-w-5xl h-[95vh] sm:h-auto sm:max-h-[85vh] overflow-hidden flex flex-col animate-in zoom-in-95 duration-200"
     >
       <!-- Header -->
       <div class="border-b border-slate-200 dark:border-slate-800 p-4 sm:p-6 flex justify-between items-center bg-slate-50/50 dark:bg-slate-950/40 shrink-0">
@@ -432,7 +513,7 @@ onMounted(() => {
                 <div class="text-3xl sm:text-4xl font-black text-slate-900 dark:text-white text-right font-mono tracking-tighter leading-none mt-2 truncate">
                   {{ calcResult }}
                 </div>
-                <div class="text-xs text-slate-450 dark:text-slate-500 text-right font-mono mt-1 min-h-[1.25em] truncate">
+                <div class="text-xs text-slate-400 dark:text-slate-500 text-right font-mono mt-1 min-h-[1.25em] truncate">
                   {{ calcPreview ? '= ' + calcPreview : '' }}
                 </div>
               </div>
@@ -559,7 +640,7 @@ onMounted(() => {
 
             <!-- Age Calculator -->
             <div class="bg-slate-50/50 dark:bg-slate-950/40 rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-800">
-              <h3 class="text-xs font-black uppercase tracking-widest text-violet-650 dark:text-violet-400 mb-4">Age Calculator</h3>
+              <h3 class="text-xs font-black uppercase tracking-widest text-violet-600 dark:text-violet-400 mb-4">Age Calculator</h3>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
                 <div class="flex flex-col gap-1.5">
                   <label class="text-[10px] font-black uppercase text-slate-500 dark:text-slate-400 tracking-wider">Date of Birth</label>
@@ -576,7 +657,7 @@ onMounted(() => {
                   <div class="text-[8px] font-black text-slate-500 uppercase tracking-widest mt-1">Years</div>
                 </div>
                 <div class="text-center">
-                  <div class="text-2xl font-black text-indigo-655 dark:text-indigo-400 font-mono">{{ ageRes.months }}</div>
+                  <div class="text-2xl font-black text-indigo-600 dark:text-indigo-400 font-mono">{{ ageRes.months }}</div>
                   <div class="text-[8px] font-black text-slate-500 uppercase tracking-widest mt-1">Months</div>
                 </div>
                 <div class="text-center">
@@ -588,7 +669,7 @@ onMounted(() => {
 
             <!-- Working Days -->
             <div class="bg-slate-50/50 dark:bg-slate-950/40 rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-800">
-              <h3 class="text-xs font-black uppercase tracking-widest text-amber-655 dark:text-amber-400 mb-4">Working Days Between Dates</h3>
+              <h3 class="text-xs font-black uppercase tracking-widest text-amber-600 dark:text-amber-400 mb-4">Working Days Between Dates</h3>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
                 <div class="flex flex-col gap-1.5">
                   <label class="text-[10px] font-black uppercase text-slate-500 dark:text-slate-400 tracking-wider">From Date</label>
@@ -621,7 +702,7 @@ onMounted(() => {
             <div class="bg-slate-50/50 dark:bg-slate-950/40 rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-800">
               <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 mb-4">
                 <h3 class="text-xs font-black uppercase tracking-widest text-indigo-600 dark:text-indigo-400">Investment Calculator</h3>
-                <div class="flex p-0.5 bg-white dark:bg-slate-955 border border-slate-200 dark:border-slate-800 rounded-xl w-fit">
+                <div class="flex p-0.5 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl w-fit">
                   <button type="button" class="px-3 py-1 rounded-lg text-[10px] font-black transition uppercase cursor-pointer" :class="[investType === 'simple' ? 'bg-indigo-600 text-white' : 'text-slate-500 dark:text-slate-400']" @click="investType = 'simple'; calcInvest()">Simple</button>
                   <button type="button" class="px-3 py-1 rounded-lg text-[10px] font-black transition uppercase cursor-pointer" :class="[investType === 'compound' ? 'bg-indigo-600 text-white' : 'text-slate-500 dark:text-slate-400']" @click="investType = 'compound'; calcInvest()">Compound</button>
                   <button type="button" class="px-3 py-1 rounded-lg text-[10px] font-black transition uppercase cursor-pointer" :class="[investType === 'sip' ? 'bg-indigo-600 text-white' : 'text-slate-500 dark:text-slate-400']" @click="investType = 'sip'; calcInvest()">SIP</button>

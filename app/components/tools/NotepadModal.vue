@@ -14,6 +14,14 @@ const notes = ref<Note[]>([])
 const activeNoteId = ref<string | null>(null)
 const searchQuery = ref('')
 const showListOnMobile = ref(true)
+const fontSizeClass = ref('text-sm')
+
+const FONT_SIZE_CLASS_MAP: Record<number, string> = {
+  12: 'text-xs',
+  14: 'text-sm',
+  16: 'text-base',
+  18: 'text-lg'
+}
 
 const activeNote = computed(() => {
   return notes.value.find(n => n.id === activeNoteId.value) || null
@@ -129,12 +137,24 @@ const selectNote = (id: string) => {
 }
 
 onMounted(() => {
+  try {
+    const prefsRaw = localStorage.getItem('global-tools-preferences')
+    if (prefsRaw) {
+      const prefs = JSON.parse(prefsRaw)
+      const size = Number(prefs?.notepadFontSize)
+      if (size in FONT_SIZE_CLASS_MAP) {
+        fontSizeClass.value = FONT_SIZE_CLASS_MAP[size]!
+      }
+    }
+  } catch {
+    // Ignore malformed preferences
+  }
   loadWorkspace()
 })
 </script>
 
 <template>
-  <div class="fixed inset-0 flex items-center justify-center p-2 sm:p-4 bg-slate-955/40 dark:bg-slate-950/80 backdrop-blur-md" style="z-index: 100000;">
+  <div class="fixed inset-0 flex items-center justify-center p-2 sm:p-4 bg-slate-950/40 dark:bg-slate-950/80 backdrop-blur-md" style="z-index: 100000;">
     <div
       class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl shadow-2xl w-full max-w-5xl h-[90vh] sm:h-[80vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-200"
     >
@@ -170,7 +190,7 @@ onMounted(() => {
             </button>
             <button
               type="button"
-              class="flex-1 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-white text-[10px] py-2.5 rounded-xl font-black uppercase tracking-widest transition border border-slate-250 dark:border-slate-700/50 cursor-pointer"
+              class="flex-1 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-white text-[10px] py-2.5 rounded-xl font-black uppercase tracking-widest transition border border-slate-200 dark:border-slate-700/50 cursor-pointer"
               @click="duplicateNote"
             >
               Dup
@@ -193,14 +213,14 @@ onMounted(() => {
               :class="[
                 note.id === activeNoteId
                   ? 'bg-indigo-600 text-white shadow-md'
-                  : 'bg-slate-50 dark:bg-slate-950/30 hover:bg-slate-100 dark:hover:bg-slate-800/40 text-slate-700 dark:text-slate-300 border border-slate-150 dark:border-slate-900/20'
+                  : 'bg-slate-50 dark:bg-slate-950/30 hover:bg-slate-100 dark:hover:bg-slate-800/40 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-900/20'
               ]"
               @click="selectNote(note.id)"
             >
               <span class="font-bold text-xs truncate w-full">{{ note.title || 'Untitled note' }}</span>
               <span
                 class="text-[9px] font-mono tracking-tight"
-                :class="[note.id === activeNoteId ? 'text-indigo-200' : 'text-slate-450 dark:text-slate-500']"
+                :class="[note.id === activeNoteId ? 'text-indigo-200' : 'text-slate-400 dark:text-slate-500']"
               >
                 {{ new Intl.DateTimeFormat('en-US', { month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(note.updatedAt)) }}
               </span>
@@ -232,7 +252,7 @@ onMounted(() => {
             </button>
             <input
               v-model="activeNote.title"
-              class="flex-1 bg-transparent border-none text-slate-900 dark:text-white font-black text-base sm:text-lg focus:outline-none placeholder:text-slate-405 dark:placeholder:text-slate-700"
+              class="flex-1 bg-transparent border-none text-slate-900 dark:text-white font-black text-base sm:text-lg focus:outline-none placeholder:text-slate-400 dark:placeholder:text-slate-700"
               type="text"
               placeholder="Note title"
               @input="updateActiveNote"
@@ -247,7 +267,7 @@ onMounted(() => {
               </button>
               <button
                 type="button"
-                class="bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/20 dark:hover:bg-rose-900 text-rose-600 dark:text-rose-500 hover:text-rose-700 dark:hover:text-white text-[10px] px-3 sm:px-4 py-2.5 rounded-xl font-black uppercase tracking-widest transition border border-rose-200 dark:border-rose-955/40 cursor-pointer"
+                class="bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/20 dark:hover:bg-rose-900 text-rose-600 dark:text-rose-500 hover:text-rose-700 dark:hover:text-white text-[10px] px-3 sm:px-4 py-2.5 rounded-xl font-black uppercase tracking-widest transition border border-rose-200 dark:border-rose-950/40 cursor-pointer"
                 @click="deleteNote"
               >
                 Delete
@@ -256,14 +276,15 @@ onMounted(() => {
           </div>
 
           <!-- Note Stats Bar -->
-          <div class="px-6 py-2 text-[9px] font-black uppercase tracking-widest text-slate-450 dark:text-slate-500 border-b border-slate-200 dark:border-slate-800/40 bg-slate-50/50 dark:bg-slate-950/20 shrink-0">
+          <div class="px-6 py-2 text-[9px] font-black uppercase tracking-widest text-slate-400 dark:text-slate-500 border-b border-slate-200 dark:border-slate-800/40 bg-slate-50/50 dark:bg-slate-950/20 shrink-0">
             {{ wordCount }} words  |  {{ charCount }} chars  |  Updated {{ formattedUpdateDate }}
           </div>
 
           <!-- Note Body Textarea -->
           <textarea
             v-model="activeNote.body"
-            class="flex-1 bg-transparent border-0 px-6 py-6 text-slate-800 dark:text-slate-300 text-sm leading-relaxed focus:outline-none resize-none overflow-y-auto placeholder:text-slate-400 dark:placeholder:text-slate-700"
+            class="flex-1 bg-transparent border-0 px-6 py-6 text-slate-800 dark:text-slate-300 leading-relaxed focus:outline-none resize-none overflow-y-auto placeholder:text-slate-400 dark:placeholder:text-slate-700"
+            :class="fontSizeClass"
             placeholder="Start typing your note here..."
             @input="updateActiveNote"
           ></textarea>

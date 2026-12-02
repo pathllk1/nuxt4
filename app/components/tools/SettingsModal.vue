@@ -55,6 +55,17 @@ const localPrintConfig = reactive<PrintConfig>({
 })
 
 const saveSuccessMessage = ref('')
+const feedbackBanner = ref<{ type: 'success' | 'error'; text: string } | null>(null)
+const confirmingReset = ref(false)
+
+const showFeedback = (type: 'success' | 'error', text: string) => {
+  feedbackBanner.value = { type, text }
+  setTimeout(() => {
+    if (feedbackBanner.value?.text === text) {
+      feedbackBanner.value = null
+    }
+  }, 4000)
+}
 
 const loadPreferences = () => {
   try {
@@ -92,7 +103,10 @@ const applyTheme = (theme: string) => {
 }
 
 function syncPrintStateFromMaster() {
-  Object.assign(localPrintConfig, printConfig)
+  Object.assign(localPrintConfig, {
+    ...printConfig,
+    terms: Array.isArray(printConfig.terms) ? [...printConfig.terms] : []
+  })
 }
 
 async function handleSaveErpPrintConfig() {
@@ -103,43 +117,43 @@ async function handleSaveErpPrintConfig() {
       saveSuccessMessage.value = ''
     }, 3000)
   } else {
-    alert('Failed to save print settings to server. Saved to local cache.')
+    showFeedback('error', 'Failed to save print settings to server. Saved to local cache.')
   }
 }
 
 const resetDefaults = () => {
-  if (confirm('Reset all tool preferences and ERP print settings to defaults?')) {
-    preferences.value = {
-      theme: 'light',
-      defaultCurrency: 'INR',
-      defaultTempUnit: 'C',
-      defaultNewsLang: 'hi',
-      defaultNewsTopic: 'business',
-      notepadFontSize: 14,
-      defaultCity: 'New Delhi, India',
-      defaultCityLat: 28.6139,
-      defaultCityLon: 77.2090
-    }
-    savePreferences()
-    applyTheme('light')
-
-    localPrintConfig.showHsn = true
-    localPrintConfig.showQty = true
-    localPrintConfig.showUom = true
-    localPrintConfig.showRate = true
-    localPrintConfig.showDisc = true
-    localPrintConfig.showGst = true
-    localPrintConfig.showBatch = true
-    localPrintConfig.showNarration = true
-    localPrintConfig.showBank = true
-    localPrintConfig.defaultBankAccountId = ''
-    localPrintConfig.jurisdiction = 'Subject to local jurisdiction only.'
-    localPrintConfig.declaration = 'Certified that the particulars given above are true and correct.'
-    localPrintConfig.signatoryTitle = 'Authorised Signatory'
-    localPrintConfig.defaultCopyType = 'ORIGINAL FOR RECIPIENT'
-
-    handleSaveErpPrintConfig()
+  confirmingReset.value = false
+  preferences.value = {
+    theme: 'light',
+    defaultCurrency: 'INR',
+    defaultTempUnit: 'C',
+    defaultNewsLang: 'hi',
+    defaultNewsTopic: 'business',
+    notepadFontSize: 14,
+    defaultCity: 'New Delhi, India',
+    defaultCityLat: 28.6139,
+    defaultCityLon: 77.2090
   }
+  savePreferences()
+  applyTheme('light')
+
+  localPrintConfig.showHsn = true
+  localPrintConfig.showQty = true
+  localPrintConfig.showUom = true
+  localPrintConfig.showRate = true
+  localPrintConfig.showDisc = true
+  localPrintConfig.showGst = true
+  localPrintConfig.showBatch = true
+  localPrintConfig.showNarration = true
+  localPrintConfig.showBank = true
+  localPrintConfig.defaultBankAccountId = ''
+  localPrintConfig.jurisdiction = 'Subject to local jurisdiction only.'
+  localPrintConfig.declaration = 'Certified that the particulars given above are true and correct.'
+  localPrintConfig.signatoryTitle = 'Authorised Signatory'
+  localPrintConfig.defaultCopyType = 'ORIGINAL FOR RECIPIENT'
+
+  handleSaveErpPrintConfig()
+  showFeedback('success', 'All settings reset to defaults.')
 }
 
 const exportPrefs = () => {
@@ -157,6 +171,48 @@ const exportPrefs = () => {
   URL.revokeObjectURL(url)
 }
 
+const applyValidatedPreferences = (raw: Record<string, any>) => {
+  if (raw.theme === 'light' || raw.theme === 'dark') preferences.value.theme = raw.theme
+  if (typeof raw.defaultCurrency === 'string' && ['INR', 'USD', 'EUR', 'GBP'].includes(raw.defaultCurrency)) {
+    preferences.value.defaultCurrency = raw.defaultCurrency
+  }
+  if (raw.defaultTempUnit === 'C' || raw.defaultTempUnit === 'F') {
+    preferences.value.defaultTempUnit = raw.defaultTempUnit
+  }
+  if (raw.defaultNewsLang === 'hi' || raw.defaultNewsLang === 'bn') {
+    preferences.value.defaultNewsLang = raw.defaultNewsLang
+  }
+  if (raw.defaultNewsTopic === 'business' || raw.defaultNewsTopic === 'politics') {
+    preferences.value.defaultNewsTopic = raw.defaultNewsTopic
+  }
+  if (typeof raw.notepadFontSize === 'number' && [12, 14, 16, 18].includes(raw.notepadFontSize)) {
+    preferences.value.notepadFontSize = raw.notepadFontSize
+  }
+  if (typeof raw.defaultCity === 'string' && raw.defaultCity.length <= 100) {
+    preferences.value.defaultCity = raw.defaultCity
+  }
+  if (typeof raw.defaultCityLat === 'number' && raw.defaultCityLat >= -90 && raw.defaultCityLat <= 90) {
+    preferences.value.defaultCityLat = raw.defaultCityLat
+  }
+  if (typeof raw.defaultCityLon === 'number' && raw.defaultCityLon >= -180 && raw.defaultCityLon <= 180) {
+    preferences.value.defaultCityLon = raw.defaultCityLon
+  }
+}
+
+const applyValidatedPrintConfig = (raw: Record<string, any>) => {
+  const boolKeys = ['showHsn', 'showQty', 'showUom', 'showRate', 'showDisc', 'showGst', 'showBatch', 'showNarration', 'showBank'] as const
+  for (const key of boolKeys) {
+    if (typeof raw[key] === 'boolean') localPrintConfig[key] = raw[key]
+  }
+  const strKeys = ['defaultBankAccountId', 'jurisdiction', 'declaration', 'signatoryTitle', 'defaultCopyType'] as const
+  for (const key of strKeys) {
+    if (typeof raw[key] === 'string' && raw[key].length <= 500) localPrintConfig[key] = raw[key]
+  }
+  if (Array.isArray(raw.terms)) {
+    localPrintConfig.terms = raw.terms.filter((t): t is string => typeof t === 'string').slice(0, 20)
+  }
+}
+
 const triggerImport = () => {
   const input = document.createElement('input')
   input.type = 'file'
@@ -167,26 +223,28 @@ const triggerImport = () => {
       if (!file) return
       const text = await file.text()
       const parsed = JSON.parse(text)
-      
-      if (parsed.preferences) {
-        preferences.value = { ...preferences.value, ...parsed.preferences }
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new Error('Invalid configuration format')
+      }
+
+      if (parsed.preferences && typeof parsed.preferences === 'object') {
+        applyValidatedPreferences(parsed.preferences)
         savePreferences()
         applyTheme(preferences.value.theme)
       } else if (!parsed.printConfig) {
-        // Flat legacy preference file
-        preferences.value = { ...preferences.value, ...parsed }
+        applyValidatedPreferences(parsed)
         savePreferences()
         applyTheme(preferences.value.theme)
       }
 
-      if (parsed.printConfig) {
-        Object.assign(localPrintConfig, parsed.printConfig)
-        handleSaveErpPrintConfig()
+      if (parsed.printConfig && typeof parsed.printConfig === 'object') {
+        applyValidatedPrintConfig(parsed.printConfig)
+        await handleSaveErpPrintConfig()
       }
 
-      alert('Configuration bundle imported successfully!')
-    } catch (err) {
-      alert('Failed to parse configuration file.')
+      showFeedback('success', 'Configuration bundle imported successfully!')
+    } catch {
+      showFeedback('error', 'Failed to parse configuration file.')
     }
   }
   input.click()
@@ -208,7 +266,7 @@ onMounted(async () => {
 <template>
   <div class="fixed inset-0 flex items-center justify-center p-2 sm:p-4 bg-slate-950/50 dark:bg-slate-950/80 backdrop-blur-md" style="z-index: 100000;">
     <div
-      class="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-3xl shadow-2xl w-full max-w-4xl h-[92vh] max-h-[850px] overflow-hidden flex flex-col animate-in zoom-in-95 duration-200"
+      class="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-3xl shadow-2xl w-full max-w-5xl h-[92vh] max-h-[850px] overflow-hidden flex flex-col animate-in zoom-in-95 duration-200"
     >
       <!-- Top Modal Header -->
       <div class="border-b border-slate-100 dark:border-zinc-800 px-6 py-4 flex justify-between items-center bg-slate-50/80 dark:bg-zinc-900/90 shrink-0">
@@ -357,6 +415,14 @@ onMounted(async () => {
 
         <!-- Scrollable Tab Content View -->
         <div class="flex-1 overflow-y-auto p-5 sm:p-7 space-y-6 bg-white dark:bg-zinc-900 min-h-0">
+          <div
+            v-if="feedbackBanner"
+            class="px-4 py-3 rounded-2xl text-xs font-bold border flex items-center justify-between gap-2"
+            :class="feedbackBanner.type === 'success' ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-rose-50 border-rose-200 text-rose-700'"
+          >
+            <span>{{ feedbackBanner.text }}</span>
+            <button type="button" class="text-[10px] font-black uppercase cursor-pointer opacity-70 hover:opacity-100" @click="feedbackBanner = null">✕</button>
+          </div>
 
           <!-- ================= TAB 1: INVOICE & PRINT CONFIGURATION ================= -->
           <div v-if="activeTab === 'invoice'" class="space-y-6 animate-in fade-in duration-150">
@@ -649,6 +715,22 @@ onMounted(async () => {
                 </select>
               </div>
 
+              <!-- News Topic -->
+              <div class="p-4 bg-slate-50 dark:bg-zinc-800/40 border border-slate-200 dark:border-zinc-800 rounded-2xl space-y-2">
+                <div>
+                  <label class="text-xs font-black text-slate-900 dark:text-white block">News Feed Topic</label>
+                  <p class="text-[10px] text-slate-500 dark:text-zinc-400 font-medium">Default category on open</p>
+                </div>
+                <select
+                  :value="preferences.defaultNewsTopic"
+                  @change="updatePreference('defaultNewsTopic', ($event.target as HTMLSelectElement).value)"
+                  class="w-full px-3 py-2 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 text-slate-900 dark:text-white rounded-xl text-xs font-bold focus:outline-none cursor-pointer"
+                >
+                  <option value="business">Business</option>
+                  <option value="politics">Politics</option>
+                </select>
+              </div>
+
               <!-- Notepad Font Size -->
               <div class="p-4 bg-slate-50 dark:bg-zinc-800/40 border border-slate-200 dark:border-zinc-800 rounded-2xl space-y-2">
                 <div>
@@ -717,18 +799,36 @@ onMounted(async () => {
               </div>
             </div>
 
-            <div class="p-4 rounded-2xl border border-rose-100 dark:border-rose-950/60 bg-rose-50/40 dark:bg-rose-950/20 flex items-center justify-between gap-3">
+            <div class="p-4 rounded-2xl border border-rose-100 dark:border-rose-950/60 bg-rose-50/40 dark:bg-rose-950/20 flex flex-wrap items-center justify-between gap-3">
               <div>
                 <span class="text-xs font-black text-rose-900 dark:text-rose-300 block">Factory Reset Settings</span>
                 <span class="text-[10px] text-rose-600 dark:text-rose-400 font-medium">Revert all print layout columns and tool options to system initial state.</span>
               </div>
-              <button
-                type="button"
-                class="px-3.5 py-2 bg-white dark:bg-zinc-900 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900/60 text-xs font-black rounded-xl transition cursor-pointer shrink-0"
-                @click="resetDefaults"
-              >
-                Reset Defaults
-              </button>
+              <div v-if="!confirmingReset">
+                <button
+                  type="button"
+                  class="px-3.5 py-2 bg-white dark:bg-zinc-900 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900/60 text-xs font-black rounded-xl transition cursor-pointer shrink-0"
+                  @click="confirmingReset = true"
+                >
+                  Reset Defaults
+                </button>
+              </div>
+              <div v-else class="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  class="px-3 py-2 bg-rose-600 hover:bg-rose-500 text-white text-xs font-black rounded-xl transition cursor-pointer"
+                  @click="resetDefaults"
+                >
+                  Confirm Reset
+                </button>
+                <button
+                  type="button"
+                  class="px-3 py-2 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 text-slate-600 dark:text-zinc-300 text-xs font-bold rounded-xl transition cursor-pointer"
+                  @click="confirmingReset = false"
+                >
+                  Cancel
+                </button>
+              </div>
             </div>
           </div>
 

@@ -12,6 +12,7 @@ const timerRemaining = ref(5 * 60 * 1000)
 const laps = ref<number[]>([])
 
 const displayTime = ref(0)
+const timerFinished = ref(false)
 let tickerId: any = null
 
 const formatDuration = (ms: number) => {
@@ -25,6 +26,12 @@ const formatDuration = (ms: number) => {
 
 const startTicker = () => {
   if (running.value) return
+  if (mode.value === 'timer' && timerRemaining.value <= 0) {
+    handleTimerDurationBlur()
+    timerRemaining.value = timerDurationMin.value * 60 * 1000
+    displayTime.value = timerRemaining.value
+  }
+  timerFinished.value = false
   running.value = true
   startedAt.value = Date.now()
   tickerId = setInterval(tick, 33)
@@ -59,6 +66,7 @@ const tick = () => {
       displayTime.value = 0
       pauseTicker()
       timerRemaining.value = 0
+      timerFinished.value = true
     } else {
       displayTime.value = remaining
     }
@@ -67,8 +75,11 @@ const tick = () => {
 
 const resetTicker = () => {
   pauseTicker()
+  timerFinished.value = false
   elapsed.value = 0
-  timerRemaining.value = timerDurationMin.value * 60 * 1000
+  const mins = Math.max(1, Number(timerDurationMin.value) || 1)
+  timerDurationMin.value = mins
+  timerRemaining.value = mins * 60 * 1000
   displayTime.value = mode.value === 'stopwatch' ? 0 : timerRemaining.value
   laps.value = []
 }
@@ -88,7 +99,17 @@ const changeMode = (newMode: 'stopwatch' | 'timer') => {
 }
 
 const handleTimerDurationChange = () => {
-  const min = Math.max(1, Number(timerDurationMin.value || 1))
+  const raw = Number(timerDurationMin.value)
+  if (!Number.isFinite(raw) || raw < 1) return
+  if (!running.value && mode.value === 'timer') {
+    timerFinished.value = false
+    timerRemaining.value = Math.floor(raw) * 60 * 1000
+    displayTime.value = timerRemaining.value
+  }
+}
+
+const handleTimerDurationBlur = () => {
+  const min = Math.max(1, Math.floor(Number(timerDurationMin.value) || 1))
   timerDurationMin.value = min
   if (!running.value && mode.value === 'timer') {
     timerRemaining.value = min * 60 * 1000
@@ -116,7 +137,7 @@ onUnmounted(() => {
         </div>
         <button
           type="button"
-          class="w-10 h-10 flex items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-550 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white transition cursor-pointer"
+          class="w-10 h-10 flex items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white transition cursor-pointer"
           @click="emit('close')"
         >
           ✕
@@ -134,7 +155,7 @@ onUnmounted(() => {
             <button
               type="button"
               class="px-4 py-1.5 rounded-lg text-[10px] font-black uppercase transition cursor-pointer"
-              :class="[mode === 'stopwatch' ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-500 dark:text-slate-400 bg-slate-100 hover:bg-slate-200 dark:bg-slate-850 dark:hover:bg-slate-700']"
+              :class="[mode === 'stopwatch' ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-500 dark:text-slate-400 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700']"
               @click="changeMode('stopwatch')"
             >
               Stopwatch
@@ -142,7 +163,7 @@ onUnmounted(() => {
             <button
               type="button"
               class="px-4 py-1.5 rounded-lg text-[10px] font-black uppercase transition cursor-pointer"
-              :class="[mode === 'timer' ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-500 dark:text-slate-400 bg-slate-100 hover:bg-slate-200 dark:bg-slate-850 dark:hover:bg-slate-700']"
+              :class="[mode === 'timer' ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-500 dark:text-slate-400 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700']"
               @click="changeMode('timer')"
             >
               Timer
@@ -151,8 +172,12 @@ onUnmounted(() => {
         </div>
 
         <!-- Large Digital Clock Display -->
-        <div class="text-4xl sm:text-5xl font-black text-slate-900 dark:text-white text-center py-8 sm:py-10 font-mono tracking-tighter tabular-nums bg-slate-50 dark:bg-slate-955 rounded-[2rem] border border-slate-200 dark:border-slate-800 shadow-inner">
-          {{ formatDuration(displayTime) }}
+        <div
+          class="text-4xl sm:text-5xl font-black text-center py-8 sm:py-10 font-mono tracking-tighter tabular-nums rounded-[2rem] border shadow-inner transition-colors"
+          :class="timerFinished ? 'bg-rose-50 dark:bg-rose-950/30 border-rose-300 dark:border-rose-800 text-rose-600 dark:text-rose-400' : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white'"
+        >
+          <div>{{ formatDuration(displayTime) }}</div>
+          <div v-if="timerFinished" class="text-xs font-black uppercase tracking-widest mt-2 text-rose-500">Time's Up!</div>
         </div>
 
         <!-- Buttons Grid -->
@@ -176,7 +201,7 @@ onUnmounted(() => {
           
           <button
             type="button"
-            class="bg-slate-100 hover:bg-slate-200 dark:bg-slate-850 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-705 dark:text-slate-300 py-4 rounded-2xl font-black text-xs uppercase tracking-widest transition cursor-pointer"
+            class="bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 py-4 rounded-2xl font-black text-xs uppercase tracking-widest transition cursor-pointer"
             @click="resetTicker"
           >
             Reset
@@ -204,6 +229,7 @@ onUnmounted(() => {
             v-model.number="timerDurationMin"
             class="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-2 text-sm text-slate-900 dark:text-white font-black text-center focus:outline-none focus:border-indigo-500 font-mono"
             @input="handleTimerDurationChange"
+            @blur="handleTimerDurationBlur"
           />
         </div>
 

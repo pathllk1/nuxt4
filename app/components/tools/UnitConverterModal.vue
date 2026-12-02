@@ -11,6 +11,8 @@ const toUnit = ref('')
 
 const currencyRates = ref<Record<string, number>>({})
 const loadingRates = ref(false)
+const ratesSource = ref<'live' | 'fallback' | null>(null)
+const preferredCurrency = ref('INR')
 
 const UNIT_DEFS = {
   length: {
@@ -102,7 +104,7 @@ const getUnitName = (code: string) => {
 const convertedValue = computed(() => {
   const val = Number(inputValue.value)
   if (isNaN(val)) return '0'
-  
+
   const from = fromUnit.value
   const to = toUnit.value
   if (!from || !to) return '0'
@@ -112,12 +114,12 @@ const convertedValue = computed(() => {
     let c = val
     if (from === 'F') c = ((val - 32) * 5) / 9
     else if (from === 'K') c = val - 273.15
-    
+
     if (to === 'C') return String(Number(c.toFixed(4)))
-    if (to === 'F') return String(Number((c * 9/5 + 32).toFixed(4)))
+    if (to === 'F') return String(Number((c * 9 / 5 + 32).toFixed(4)))
     if (to === 'K') return String(Number((c + 273.15).toFixed(4)))
   }
-  
+
   if (activeCategory.value === 'currency') {
     if (Object.keys(currencyRates.value).length === 0) return 'Loading rates...'
     const fromRate = currencyRates.value[from] || 1
@@ -135,23 +137,6 @@ const convertedValue = computed(() => {
   return String(Number(converted.toFixed(6)))
 })
 
-const loadCurrencyRates = async () => {
-  loadingRates.value = true
-  try {
-    const data = await $fetch<{ success: boolean; rates: Record<string, number> }>('/api/tools/currency-rates', { query: { base: 'USD' } }).catch(() => null)
-    if (data && data.success) {
-      currencyRates.value = data.rates
-    } else {
-      useFallbackRates()
-    }
-  } catch (e) {
-    console.error('Failed to load currency rates, using fallbacks.', e)
-    useFallbackRates()
-  } finally {
-    loadingRates.value = false
-  }
-}
-
 const useFallbackRates = () => {
   currencyRates.value = {
     USD: 1,
@@ -166,10 +151,38 @@ const useFallbackRates = () => {
     CHF: 0.91,
     CNY: 7.24
   }
+  ratesSource.value = 'fallback'
+}
+
+const loadCurrencyRates = async () => {
+  loadingRates.value = true
+  try {
+    const data = await $fetch<{ success: boolean; rates: Record<string, number> }>('/api/tools/currency-rates', {
+      query: { base: 'USD' }
+    })
+    if (data && data.success && data.rates) {
+      currencyRates.value = data.rates
+      ratesSource.value = 'live'
+    } else {
+      useFallbackRates()
+    }
+  } catch (e) {
+    console.error('Failed to load currency rates, using fallbacks.', e)
+    useFallbackRates()
+  } finally {
+    loadingRates.value = false
+  }
 }
 
 const syncUnits = () => {
   const opts = unitOptions.value
+  if (activeCategory.value === 'currency') {
+    fromUnit.value = 'USD'
+    toUnit.value = preferredCurrency.value !== 'USD' && opts.includes(preferredCurrency.value)
+      ? preferredCurrency.value
+      : (opts[1] || opts[0] || '')
+    return
+  }
   fromUnit.value = opts[0] || ''
   toUnit.value = opts[1] || opts[0] || ''
 }
@@ -188,6 +201,17 @@ const swapUnits = () => {
 }
 
 onMounted(() => {
+  try {
+    const raw = localStorage.getItem('global-tools-preferences')
+    if (raw) {
+      const prefs = JSON.parse(raw)
+      if (prefs?.defaultCurrency && prefs.defaultCurrency in UNIT_DEFS.currency.names) {
+        preferredCurrency.value = prefs.defaultCurrency
+      }
+    }
+  } catch {
+    // Ignore malformed preferences
+  }
   syncUnits()
 })
 </script>
@@ -195,7 +219,7 @@ onMounted(() => {
 <template>
   <div class="fixed inset-0 flex items-center justify-center p-2 sm:p-4 bg-slate-950/40 dark:bg-slate-950/80 backdrop-blur-md" style="z-index: 100000;">
     <div
-      class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl shadow-2xl w-full max-w-md overflow-hidden animate-in zoom-in-95 duration-200"
+      class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl shadow-2xl w-full max-w-xl overflow-hidden animate-in zoom-in-95 duration-200"
     >
       <!-- Header -->
       <div class="border-b border-slate-200 dark:border-slate-800 p-4 sm:p-6 flex justify-between items-center bg-slate-50/50 dark:bg-slate-950/40 shrink-0">
@@ -205,7 +229,7 @@ onMounted(() => {
         </div>
         <button
           type="button"
-          class="w-10 h-10 flex items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-555 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white transition cursor-pointer"
+          class="w-10 h-10 flex items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white transition cursor-pointer"
           @click="emit('close')"
         >
           ✕
@@ -217,7 +241,7 @@ onMounted(() => {
         <!-- Category Selector tabs -->
         <div class="space-y-1.5">
           <label class="block text-[9px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-widest ml-1">Measure Category</label>
-          <div class="grid grid-cols-4 gap-1 bg-slate-50 dark:bg-slate-955 border border-slate-200 dark:border-slate-800 p-1 rounded-2xl">
+          <div class="grid grid-cols-4 gap-1 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-1 rounded-2xl">
             <button
               v-for="cat in (['length', 'weight', 'temperature', 'currency'] as const)"
               :key="cat"
@@ -242,7 +266,7 @@ onMounted(() => {
             v-model.number="inputValue"
             type="number"
             step="any"
-            class="w-full bg-slate-50 dark:bg-slate-955 border border-slate-200 dark:border-slate-800 rounded-2xl px-4 py-4 text-slate-900 dark:text-white text-2xl font-black focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500/20 text-center font-mono"
+            class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-2xl px-4 py-4 text-slate-900 dark:text-white text-2xl font-black focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500/20 text-center font-mono"
             placeholder="Enter quantity"
           />
         </div>
@@ -280,9 +304,28 @@ onMounted(() => {
 
         <!-- Resulting Value -->
         <div class="space-y-1.5">
-          <label class="block text-[9px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-widest ml-1">Resulting Value</label>
+          <div class="flex items-center justify-between px-1">
+            <label class="block text-[9px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-widest">Resulting Value</label>
+            <div v-if="activeCategory === 'currency'" class="flex items-center gap-2">
+              <span
+                v-if="ratesSource"
+                class="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded"
+                :class="ratesSource === 'live' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'"
+              >
+                {{ ratesSource === 'live' ? 'Live Forex' : 'Offline Fallback' }}
+              </span>
+              <button
+                type="button"
+                class="text-[9px] font-black uppercase text-indigo-600 hover:underline cursor-pointer disabled:opacity-50"
+                :disabled="loadingRates"
+                @click="loadCurrencyRates"
+              >
+                {{ loadingRates ? 'Syncing...' : 'Refresh' }}
+              </button>
+            </div>
+          </div>
           <div
-            class="w-full bg-emerald-50 dark:bg-emerald-955/20 border border-emerald-205 dark:border-emerald-900/30 rounded-2xl px-4 py-4 text-emerald-600 dark:text-emerald-400 text-2xl font-black text-center font-mono shadow-inner truncate"
+            class="w-full bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-900/30 rounded-2xl px-4 py-4 text-emerald-600 dark:text-emerald-400 text-2xl font-black text-center font-mono shadow-inner truncate"
           >
             {{ convertedValue }}
           </div>
