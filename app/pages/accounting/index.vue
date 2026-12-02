@@ -163,7 +163,7 @@
             
             <div class="space-y-2">
                <h3 class="text-[9px] font-black text-gray-400 dark:text-zinc-500 uppercase tracking-widest ml-1 leading-none">Quick Workflows</h3>
-               <button @click="$router.push('/accounting/daybook')" class="w-full p-2 px-3 flex items-center gap-3 rounded-xl bg-gray-50/60 dark:bg-zinc-800/40 hover:bg-gray-100 dark:hover:bg-zinc-850/60 transition-all border border-gray-100/50 dark:border-zinc-800/50 group">
+               <button @click="$router.push('/accounting/daybook')" class="w-full p-2 px-3 flex items-center gap-3 rounded-xl bg-gray-50/60 dark:bg-zinc-800/40 hover:bg-gray-100 dark:hover:bg-zinc-800/60 transition-[background-color,border-color] duration-200 ease-out border border-gray-100/50 dark:border-zinc-800/50 group cursor-pointer">
                   <div class="w-8 h-8 rounded-lg bg-teal-500/10 text-teal-500 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                      <UIcon name="i-heroicons-book-open" class="w-4.5 h-4.5" />
                   </div>
@@ -172,7 +172,7 @@
                      <p class="text-[9px] text-gray-400 dark:text-zinc-500 font-bold uppercase mt-0.5 leading-none">Daily Journal & Vouchers</p>
                   </div>
                </button>
-               <button @click="$router.push('/accounting/coa')" class="w-full p-2 px-3 flex items-center gap-3 rounded-xl bg-gray-50/60 dark:bg-zinc-800/40 hover:bg-gray-100 dark:hover:bg-zinc-850/60 transition-all border border-gray-100/50 dark:border-zinc-800/50 group">
+               <button @click="$router.push('/accounting/coa')" class="w-full p-2 px-3 flex items-center gap-3 rounded-xl bg-gray-50/60 dark:bg-zinc-800/40 hover:bg-gray-100 dark:hover:bg-zinc-800/60 transition-[background-color,border-color] duration-200 ease-out border border-gray-100/50 dark:border-zinc-800/50 group cursor-pointer">
                   <div class="w-8 h-8 rounded-lg bg-amber-500/10 text-amber-500 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                      <UIcon name="i-heroicons-clipboard-document-list" class="w-4.5 h-4.5" />
                   </div>
@@ -181,7 +181,7 @@
                      <p class="text-[9px] text-gray-400 dark:text-zinc-500 font-bold uppercase mt-0.5 leading-none">Manage Account Heads</p>
                   </div>
                </button>
-               <button @click="$router.push('/accounting/parties')" class="w-full p-2 px-3 flex items-center gap-3 rounded-xl bg-gray-50/60 dark:bg-zinc-800/40 hover:bg-gray-100 dark:hover:bg-zinc-850/60 transition-all border border-gray-100/50 dark:border-zinc-800/50 group">
+               <button @click="$router.push('/accounting/parties')" class="w-full p-2 px-3 flex items-center gap-3 rounded-xl bg-gray-50/60 dark:bg-zinc-800/40 hover:bg-gray-100 dark:hover:bg-zinc-800/60 transition-[background-color,border-color] duration-200 ease-out border border-gray-100/50 dark:border-zinc-800/50 group cursor-pointer">
                   <div class="w-8 h-8 rounded-lg bg-blue-500/10 text-blue-500 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                      <UIcon name="i-heroicons-user-group" class="w-4.5 h-4.5" />
                   </div>
@@ -190,7 +190,7 @@
                      <p class="text-[9px] text-gray-400 dark:text-zinc-500 font-bold uppercase mt-0.5 leading-none">Customer & Supplier Masters</p>
                   </div>
                </button>
-               <button @click="$router.push('/accounting/ledger-view')" class="w-full p-2 px-3 flex items-center gap-3 rounded-xl bg-gray-50/60 dark:bg-zinc-800/40 hover:bg-gray-100 dark:hover:bg-zinc-850/60 transition-all border border-gray-100/50 dark:border-zinc-800/50 group">
+               <button @click="$router.push('/accounting/ledger-view')" class="w-full p-2 px-3 flex items-center gap-3 rounded-xl bg-gray-50/60 dark:bg-zinc-800/40 hover:bg-gray-100 dark:hover:bg-zinc-800/60 transition-[background-color,border-color] duration-200 ease-out border border-gray-100/50 dark:border-zinc-800/50 group cursor-pointer">
                   <div class="w-8 h-8 rounded-lg bg-violet-500/10 text-violet-500 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                      <UIcon name="i-heroicons-document-chart-bar" class="w-4.5 h-4.5" />
                   </div>
@@ -199,7 +199,7 @@
                      <p class="text-[9px] text-gray-400 dark:text-zinc-500 font-bold uppercase mt-0.5 leading-none">Full account reporting</p>
                   </div>
                </button>
-               <button @click="$router.push('/accounting/banking')" class="w-full p-2 px-3 flex items-center gap-3 rounded-xl bg-gray-50/60 dark:bg-zinc-800/40 hover:bg-gray-100 dark:hover:bg-zinc-850/60 transition-all border border-gray-100/50 dark:border-zinc-800/50 group">
+               <button @click="$router.push('/accounting/banking')" class="w-full p-2 px-3 flex items-center gap-3 rounded-xl bg-gray-50/60 dark:bg-zinc-800/40 hover:bg-gray-100 dark:hover:bg-zinc-800/60 transition-[background-color,border-color] duration-200 ease-out border border-gray-100/50 dark:border-zinc-800/50 group cursor-pointer">
                   <div class="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-500 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                      <UIcon name="i-heroicons-credit-card" class="w-4.5 h-4.5" />
                   </div>
@@ -208,7 +208,7 @@
                      <p class="text-[9px] text-gray-400 dark:text-zinc-500 font-bold uppercase mt-0.5 leading-none">Manage Treasury & Bank A/Cs</p>
                   </div>
                </button>
-               <button @click="$router.push('/accounting/trial-balance')" class="w-full p-2 px-3 flex items-center gap-3 rounded-xl bg-gray-50/60 dark:bg-zinc-800/40 hover:bg-gray-100 dark:hover:bg-zinc-850/60 transition-all border border-gray-100/50 dark:border-zinc-800/50 group">
+               <button @click="$router.push('/accounting/trial-balance')" class="w-full p-2 px-3 flex items-center gap-3 rounded-xl bg-gray-50/60 dark:bg-zinc-800/40 hover:bg-gray-100 dark:hover:bg-zinc-800/60 transition-[background-color,border-color] duration-200 ease-out border border-gray-100/50 dark:border-zinc-800/50 group cursor-pointer">
                   <div class="w-8 h-8 rounded-lg bg-indigo-500/10 text-indigo-500 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                      <UIcon name="i-heroicons-calculator" class="w-4.5 h-4.5" />
                   </div>
@@ -217,7 +217,7 @@
                      <p class="text-[9px] text-gray-400 dark:text-zinc-500 font-bold uppercase mt-0.5 leading-none">Verify debits & credits balance</p>
                   </div>
                </button>
-               <button @click="$router.push('/accounting/statements')" class="w-full p-2 px-3 flex items-center gap-3 rounded-xl bg-gray-50/60 dark:bg-zinc-800/40 hover:bg-gray-100 dark:hover:bg-zinc-850/60 transition-all border border-gray-100/50 dark:border-zinc-800/50 group">
+               <button @click="$router.push('/accounting/statements')" class="w-full p-2 px-3 flex items-center gap-3 rounded-xl bg-gray-50/60 dark:bg-zinc-800/40 hover:bg-gray-100 dark:hover:bg-zinc-800/60 transition-[background-color,border-color] duration-200 ease-out border border-gray-100/50 dark:border-zinc-800/50 group cursor-pointer">
                   <div class="w-8 h-8 rounded-lg bg-rose-500/10 text-rose-500 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                      <UIcon name="i-heroicons-document-text" class="w-4.5 h-4.5" />
                   </div>

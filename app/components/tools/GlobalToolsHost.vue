@@ -211,13 +211,13 @@ const handleKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'Escape') {
       e.preventDefault()
       closeLauncher()
-    } else if (e.key === 'ArrowDown') {
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
       e.preventDefault()
       if (filteredTools.value.length > 0) {
         activeIndex.value = (activeIndex.value + 1) % filteredTools.value.length
         scrollActiveIntoView()
       }
-    } else if (e.key === 'ArrowUp') {
+    } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
       e.preventDefault()
       if (filteredTools.value.length > 0) {
         activeIndex.value = (activeIndex.value - 1 + filteredTools.value.length) % filteredTools.value.length
@@ -389,11 +389,11 @@ onUnmounted(() => {
               v-for="(tool, index) in filteredTools"
               :key="tool.id"
               type="button"
-              class="group flex flex-col justify-between p-4 rounded-2xl border text-left transition-all duration-150 cursor-pointer relative"
+              class="group flex flex-col justify-between p-4 rounded-2xl border text-left transition-[transform,background-color,border-color,box-shadow] duration-200 ease-out cursor-pointer relative will-change-transform"
               :class="[
                 index === activeIndex
-                  ? 'bg-indigo-600 border-indigo-600 shadow-lg shadow-indigo-600/15 text-white scale-[1.01]'
-                  : 'bg-white dark:bg-zinc-800/90 border-slate-200/80 dark:border-zinc-800 hover:border-indigo-300 dark:hover:border-zinc-700 hover:shadow-md text-slate-700 dark:text-zinc-300'
+                  ? 'bg-indigo-50/75 dark:bg-indigo-950/35 border-indigo-400/80 dark:border-indigo-500/60 ring-2 ring-indigo-500/15 shadow-md shadow-indigo-500/10 -translate-y-0.5 text-slate-800 dark:text-zinc-100'
+                  : 'bg-white dark:bg-zinc-800/90 border-slate-200/80 dark:border-zinc-800 shadow-none translate-y-0 text-slate-700 dark:text-zinc-300'
               ]"
               :data-active="index === activeIndex"
               @mouseenter="activeIndex = index"
@@ -403,17 +403,17 @@ onUnmounted(() => {
               <div>
                 <div class="flex items-start justify-between gap-3 mb-3">
                   <div
-                    class="w-11 h-11 rounded-2xl flex items-center justify-center text-lg shrink-0 border transition-transform group-hover:scale-105"
-                    :class="index === activeIndex ? 'bg-white/20 text-white border-white/20' : getBadgeBg(tool.color)"
+                    class="w-11 h-11 rounded-2xl flex items-center justify-center text-lg shrink-0 border transition-transform duration-200 ease-out"
+                    :class="[getBadgeBg(tool.color), index === activeIndex ? 'scale-105' : 'scale-100']"
                   >
                     <span>{{ tool.badge }}</span>
                   </div>
 
                   <span
-                    class="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md"
+                    class="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md transition-colors duration-200 ease-out"
                     :class="[
-                      index === activeIndex 
-                        ? 'bg-white/20 text-white' 
+                      index === activeIndex
+                        ? 'bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-200'
                         : 'bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400 font-bold'
                     ]"
                   >
@@ -424,14 +424,14 @@ onUnmounted(() => {
                 <!-- Title & Subtitle -->
                 <div>
                   <h4
-                    class="text-sm font-black tracking-tight"
-                    :class="[index === activeIndex ? 'text-white' : 'text-slate-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-400']"
+                    class="text-sm font-black tracking-tight transition-colors duration-200 ease-out"
+                    :class="[index === activeIndex ? 'text-indigo-700 dark:text-indigo-300' : 'text-slate-900 dark:text-white']"
                   >
                     {{ tool.title }}
                   </h4>
                   <p
-                    class="text-[10px] font-bold uppercase tracking-wider mt-0.5"
-                    :class="[index === activeIndex ? 'text-indigo-200' : 'text-slate-400 dark:text-zinc-500']"
+                    class="text-[10px] font-bold uppercase tracking-wider mt-0.5 transition-colors duration-200 ease-out"
+                    :class="[index === activeIndex ? 'text-indigo-500 dark:text-indigo-300/80' : 'text-slate-400 dark:text-zinc-500']"
                   >
                     {{ tool.subtitle }}
                   </p>
@@ -439,26 +439,30 @@ onUnmounted(() => {
 
                 <!-- Description -->
                 <p
-                  class="text-xs mt-2 font-medium leading-relaxed line-clamp-2"
-                  :class="[index === activeIndex ? 'text-indigo-100' : 'text-slate-500 dark:text-zinc-400']"
+                  class="text-xs mt-2 font-medium leading-relaxed line-clamp-2 transition-colors duration-200 ease-out"
+                  :class="[index === activeIndex ? 'text-slate-600 dark:text-zinc-300' : 'text-slate-500 dark:text-zinc-400']"
                 >
                   {{ tool.description }}
                 </p>
               </div>
 
               <!-- Card Bottom Action Hint -->
-              <div 
-                class="mt-4 pt-2.5 border-t flex items-center justify-between text-[10px] font-bold"
+              <div
+                class="mt-4 pt-2.5 border-t flex items-center justify-between text-[10px] font-bold transition-colors duration-200 ease-out"
                 :class="[
-                  index === activeIndex 
-                    ? 'border-indigo-500/40 text-indigo-100' 
+                  index === activeIndex
+                    ? 'border-indigo-200/80 dark:border-indigo-800/60 text-indigo-600 dark:text-indigo-300'
                     : 'border-slate-100 dark:border-zinc-800/80 text-slate-400 dark:text-zinc-500'
                 ]"
               >
                 <span>Launch Tool</span>
                 <span class="flex items-center gap-1 font-mono font-bold">
                   <span>Open</span>
-                  <UIcon name="i-heroicons-arrow-right" class="w-3 h-3 transition-transform group-hover:translate-x-0.5" />
+                  <UIcon
+                    name="i-heroicons-arrow-right"
+                    class="w-3 h-3 transition-transform duration-200 ease-out"
+                    :class="index === activeIndex ? 'translate-x-0.5' : 'translate-x-0'"
+                  />
                 </span>
               </div>
             </button>

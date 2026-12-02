@@ -245,7 +245,7 @@ onMounted(() => {
             :href="item.link"
             target="_blank"
             rel="noopener noreferrer"
-            class="group block bg-slate-50 dark:bg-slate-950/40 border border-slate-200 dark:border-slate-800 hover:border-indigo-500/50 hover:shadow-lg dark:hover:shadow-indigo-950/20 rounded-2xl overflow-hidden transition-all duration-200"
+            class="group block bg-slate-50 dark:bg-slate-950/40 border border-slate-200 dark:border-slate-800 hover:border-indigo-400/70 hover:-translate-y-0.5 hover:shadow-lg dark:hover:shadow-indigo-950/20 rounded-2xl overflow-hidden transition-[transform,border-color,box-shadow] duration-200 ease-out"
           >
             <div class="flex flex-col h-full">
               <!-- Premium Card Media Header -->
@@ -257,7 +257,7 @@ onMounted(() => {
                   :src="item.imageUrl"
                   :alt="item.title"
                   referrerpolicy="no-referrer"
-                  class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                  class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300 ease-out"
                   loading="lazy"
                   @error="markImageBroken(item)"
                 />
@@ -297,7 +297,7 @@ onMounted(() => {
 
               <!-- Headline Body -->
               <div class="p-4 flex flex-col flex-1 gap-3">
-                <h3 class="text-xs sm:text-[13px] font-black text-slate-900 dark:text-white group-hover:text-indigo-600 leading-snug line-clamp-3">
+                <h3 class="text-xs sm:text-[13px] font-black text-slate-900 dark:text-white group-hover:text-indigo-600 transition-colors duration-200 ease-out leading-snug line-clamp-3">
                   {{ item.title }}
                 </h3>
                 <div class="mt-auto pt-2.5 flex items-center justify-between gap-2 border-t border-slate-200/70 dark:border-slate-800/70">

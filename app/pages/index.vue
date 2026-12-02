@@ -73,7 +73,7 @@
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
           
           <!-- Financial Management Card -->
-          <div class="bg-white rounded-xl shadow-lg overflow-hidden hover:shadow-xl transition-all duration-300 transform hover:scale-102 border border-gray-100 feature-card">
+          <div class="bg-white rounded-xl shadow-lg overflow-hidden hover:shadow-xl hover:-translate-y-1 transition-[transform,box-shadow,border-color] duration-300 ease-out border border-gray-100 feature-card">
             <div class="h-48 overflow-hidden">
               <img src="https://img.freepik.com/free-vector/finance-financial-performance-concept-illustration_53876-40450.jpg" alt="Financial Management" class="w-full h-full object-cover transition-transform duration-500 hover:scale-110" />
             </div>
@@ -90,7 +90,7 @@
           </div>
 
           <!-- Employee Wages Card -->
-          <div class="bg-white rounded-xl shadow-lg overflow-hidden hover:shadow-xl transition-all duration-300 transform hover:scale-102 border border-gray-100 feature-card">
+          <div class="bg-white rounded-xl shadow-lg overflow-hidden hover:shadow-xl hover:-translate-y-1 transition-[transform,box-shadow,border-color] duration-300 ease-out border border-gray-100 feature-card">
             <div class="h-48 overflow-hidden">
               <img src="https://img.freepik.com/free-vector/tiny-hr-manager-looking-candidate-job-interview_74855-19908.jpg" alt="Employee Wages" class="w-full h-full object-cover transition-transform duration-500 hover:scale-110" />
             </div>
@@ -107,7 +107,7 @@
           </div>
 
           <!-- Inventory Management Card -->
-          <div class="bg-white rounded-xl shadow-lg overflow-hidden hover:shadow-xl transition-all duration-300 transform hover:scale-102 border border-gray-100 feature-card">
+          <div class="bg-white rounded-xl shadow-lg overflow-hidden hover:shadow-xl hover:-translate-y-1 transition-[transform,box-shadow,border-color] duration-300 ease-out border border-gray-100 feature-card">
             <div class="h-48 overflow-hidden">
               <img src="https://img.freepik.com/free-vector/warehouse-workers-checking-inventory-illustration_23-2148798392.jpg" alt="Inventory Management" class="w-full h-full object-cover transition-transform duration-500 hover:scale-110" />
             </div>
@@ -124,7 +124,7 @@
           </div>
 
           <!-- Document Management Card -->
-          <div class="bg-white rounded-xl shadow-lg overflow-hidden hover:shadow-xl transition-all duration-300 transform hover:scale-102 border border-gray-100 feature-card">
+          <div class="bg-white rounded-xl shadow-lg overflow-hidden hover:shadow-xl hover:-translate-y-1 transition-[transform,box-shadow,border-color] duration-300 ease-out border border-gray-100 feature-card">
             <div class="h-48 overflow-hidden">
               <img src="https://img.freepik.com/free-vector/documents-concept-illustration_114360-138.jpg" alt="Document Management" class="w-full h-full object-cover transition-transform duration-500 hover:scale-110" />
             </div>
@@ -141,7 +141,7 @@
           </div>
 
           <!-- Labor Operations Card -->
-          <div class="bg-white rounded-xl shadow-lg overflow-hidden hover:shadow-xl transition-all duration-300 transform hover:scale-102 border border-gray-100 feature-card">
+          <div class="bg-white rounded-xl shadow-lg overflow-hidden hover:shadow-xl hover:-translate-y-1 transition-[transform,box-shadow,border-color] duration-300 ease-out border border-gray-100 feature-card">
             <div class="h-48 overflow-hidden">
               <img src="https://img.freepik.com/free-vector/woman-checking-giant-check-list_23-2148099800.jpg" alt="Labor Operations" class="w-full h-full object-cover transition-transform duration-500 hover:scale-110" />
             </div>
@@ -158,7 +158,7 @@
           </div>
 
           <!-- Productivity Tools Card -->
-          <div class="bg-white rounded-xl shadow-lg overflow-hidden hover:shadow-xl transition-all duration-300 transform hover:scale-102 border border-gray-100 feature-card">
+          <div class="bg-white rounded-xl shadow-lg overflow-hidden hover:shadow-xl hover:-translate-y-1 transition-[transform,box-shadow,border-color] duration-300 ease-out border border-gray-100 feature-card">
             <div class="h-48 overflow-hidden">
               <img src="https://img.freepik.com/free-vector/web-development-programmer-engineering-coding-website-augmented-reality-interface-screens-developer-project-engineer-programming-software-application-design-cartoon-illustration_107791-3863.jpg" alt="Productivity Tools" class="w-full h-full object-cover transition-transform duration-500 hover:scale-110" />
             </div>
