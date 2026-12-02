@@ -9,7 +9,7 @@ import {
   mapRawExcelRowToEmployee,
   normalizeMasterRollImportRow,
   validateNormalizedMasterRollRow,
-} from '../../../shared/utils/master-roll-schema'
+} from '~~/shared/utils/master-roll-schema'
 
 const emit = defineEmits(['success', 'close'])
 const { bulkImport, downloadTemplate } = useMasterRoll()

@@ -9,7 +9,7 @@ import {
   MASTER_ROLL_DEFAULT_CATEGORIES,
   MASTER_ROLL_STATUSES,
   type FieldRequirementTier,
-} from '../../../../shared/utils/master-roll-schema';
+} from '~~/shared/utils/master-roll-schema';
 
 function sanitizeDistinctStrings(items: unknown[]): string[] {
   const set = new Set<string>();

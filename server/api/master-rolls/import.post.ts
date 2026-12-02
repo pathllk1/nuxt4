@@ -5,7 +5,7 @@ import { pickMasterRollFields } from '../../utils/master-roll-fields';
 import {
   normalizeMasterRollImportRow,
   validateNormalizedMasterRollRow,
-} from '../../../shared/utils/master-roll-schema';
+} from '~~/shared/utils/master-roll-schema';
 
 export default defineEventHandler(async (event) => {
   try {

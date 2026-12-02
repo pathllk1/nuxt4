@@ -26,3 +26,6 @@ logs
 
 backups/
 scratch/
+
+.vercel/output/
+docs/JUNK/
