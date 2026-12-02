@@ -40,12 +40,23 @@ export default defineEventHandler(async (event) => {
   let rates: Record<string, number> | null = null;
   let source = 'frankfurter';
 
-  // Try Frankfurter first, then supplement missing currencies (e.g. AED) from open.er-api
-  const [frankfurterRes, erApiRes] = await Promise.allSettled([
+  const fetchHeaders = {
+    'User-Agent': 'Mozilla/5.0 (compatible; BusinessProSuite/1.0)',
+    'Accept': 'application/json'
+  };
+
+  // Try Frankfurter (primary + mirror) and supplement missing currencies (e.g. AED) from open.er-api
+  const [frankfurterDevRes, frankfurterAppRes, erApiRes] = await Promise.allSettled([
     fetch(`https://api.frankfurter.dev/v1/latest?base=${encodeURIComponent(base)}`, {
+      headers: fetchHeaders,
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
+    }),
+    fetch(`https://api.frankfurter.app/latest?from=${encodeURIComponent(base)}`, {
+      headers: fetchHeaders,
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
     }),
     fetch(`https://open.er-api.com/v6/latest/${encodeURIComponent(base)}`, {
+      headers: fetchHeaders,
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
     })
   ]);
@@ -64,23 +75,25 @@ export default defineEventHandler(async (event) => {
         source = 'open.er-api';
       }
     } catch {
-      // Ignore parse error; check Frankfurter result
+      // Ignore parse error; check Frankfurter results
     }
   }
 
-  if (frankfurterRes.status === 'fulfilled' && frankfurterRes.value.ok) {
-    try {
-      const ffJson = await frankfurterRes.value.json();
-      if (ffJson?.rates && typeof ffJson.rates === 'object') {
-        for (const code of SUPPORTED_CURRENCIES) {
-          if (typeof ffJson.rates[code] === 'number' && Number.isFinite(ffJson.rates[code])) {
-            merged[code] = ffJson.rates[code];
+  for (const ffRes of [frankfurterAppRes, frankfurterDevRes]) {
+    if (ffRes.status === 'fulfilled' && ffRes.value.ok) {
+      try {
+        const ffJson = await ffRes.value.json();
+        if (ffJson?.rates && typeof ffJson.rates === 'object') {
+          for (const code of SUPPORTED_CURRENCIES) {
+            if (typeof ffJson.rates[code] === 'number' && Number.isFinite(ffJson.rates[code])) {
+              merged[code] = ffJson.rates[code];
+            }
           }
+          source = 'frankfurter';
         }
-        source = 'frankfurter';
+      } catch {
+        // Ignore parse error
       }
-    } catch {
-      // Ignore parse error
     }
   }
 

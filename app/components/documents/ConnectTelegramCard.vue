@@ -10,6 +10,15 @@ interface TelegramStatusResponse {
   notificationsEnabled: boolean;
   linkedAt: string | null;
   firmNames: string[];
+  lastCronRun?: {
+    runDate: string;
+    status: string;
+    documentsScanned: number;
+    usersNotified: number;
+    usersFailed: number;
+    errorMessage: string | null;
+    ranAt: string;
+  } | null;
 }
 
 const { apiFetch } = useAuth();
@@ -135,7 +144,7 @@ onBeforeUnmount(stopPolling);
         <div>
           <h3 class="text-sm font-bold text-gray-900 dark:text-gray-100">Telegram Document Expiry Alerts</h3>
           <p class="text-xs text-gray-500 dark:text-gray-400">
-            Receive daily reminders (30d, 7d, 1d, today) strictly scoped to your authorized firms.
+            Receive daily alerts for all expired documents and documents expiring within 30 days, scoped to your authorized firms.
           </p>
         </div>
       </div>
@@ -316,5 +325,20 @@ onBeforeUnmount(stopPolling);
     <p v-if="errorMessage" class="text-xs text-red-600 dark:text-red-400 font-semibold">
       {{ errorMessage }}
     </p>
+
+    <div
+      v-if="status?.lastCronRun"
+      class="px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-900/40 text-[11px] text-gray-600 dark:text-gray-400 flex flex-wrap items-center justify-between gap-2"
+    >
+      <span>
+        Last Cron Run:
+        <span class="font-semibold text-gray-900 dark:text-gray-200">
+          {{ new Date(status.lastCronRun.ranAt).toLocaleString() }}
+        </span>
+      </span>
+      <span class="font-mono">
+        status={{ status.lastCronRun.status }} · scanned={{ status.lastCronRun.documentsScanned }} · notified={{ status.lastCronRun.usersNotified }}
+      </span>
+    </div>
   </div>
 </template>

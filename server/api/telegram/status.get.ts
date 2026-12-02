@@ -9,15 +9,38 @@ export default defineEventHandler(async (event) => {
   const currentUser = await requireTelegramEligibleUser(event);
   const sql = await requireTelegramSql();
 
-  const [conn] = await sql<Array<{
-    telegram_chat_id: string;
-    notifications_enabled: boolean;
-    linked_at: Date;
-  }>>`
-    SELECT telegram_chat_id, notifications_enabled, linked_at
-    FROM telegram_connections
-    WHERE user_id = ${currentUser.userId}
-  `;
+  const [[conn], [lastRun]] = await Promise.all([
+    sql<Array<{
+      telegram_chat_id: string;
+      notifications_enabled: boolean;
+      linked_at: Date;
+    }>>`
+      SELECT telegram_chat_id, notifications_enabled, linked_at
+      FROM telegram_connections
+      WHERE user_id = ${currentUser.userId}
+    `,
+    sql<Array<{
+      run_date: string;
+      status: string;
+      documents_scanned: number;
+      users_notified: number;
+      users_failed: number;
+      error_message: string | null;
+      ran_at: Date;
+    }>>`
+      SELECT
+        TO_CHAR(run_date, 'YYYY-MM-DD') AS run_date,
+        status,
+        documents_scanned,
+        users_notified,
+        users_failed,
+        error_message,
+        ran_at
+      FROM telegram_cron_runs
+      ORDER BY ran_at DESC
+      LIMIT 1
+    `,
+  ]);
 
   const firmObjectIds = currentUser.eligibleFirmIds
     .filter((id) => mongoose.Types.ObjectId.isValid(id))
@@ -36,5 +59,16 @@ export default defineEventHandler(async (event) => {
     notificationsEnabled: Boolean(conn?.notifications_enabled),
     linkedAt: conn?.linked_at ? new Date(conn.linked_at).toISOString() : null,
     firmNames: firms.map((f: any) => String(f.name)),
+    lastCronRun: lastRun
+      ? {
+          runDate: lastRun.run_date,
+          status: lastRun.status,
+          documentsScanned: lastRun.documents_scanned,
+          usersNotified: lastRun.users_notified,
+          usersFailed: lastRun.users_failed,
+          errorMessage: lastRun.error_message,
+          ranAt: new Date(lastRun.ran_at).toISOString(),
+        }
+      : null,
   };
 });

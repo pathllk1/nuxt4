@@ -70,6 +70,26 @@ export const initTelegramPgTables = async (clientSql: postgres.Sql<any> | null):
       ON telegram_notification_logs(firm_id, sent_at DESC);
     `;
 
+    // 4. Daily cron execution audit log (visible in status API & Vercel logs)
+    await clientSql`
+      CREATE TABLE IF NOT EXISTS telegram_cron_runs (
+        id SERIAL PRIMARY KEY,
+        run_date DATE NOT NULL,
+        status VARCHAR(16) NOT NULL,
+        documents_scanned INT NOT NULL DEFAULT 0,
+        users_notified INT NOT NULL DEFAULT 0,
+        users_blocked INT NOT NULL DEFAULT 0,
+        users_failed INT NOT NULL DEFAULT 0,
+        error_message TEXT,
+        ran_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+    `;
+
+    await clientSql`
+      CREATE INDEX IF NOT EXISTS idx_telegram_cron_runs_ran_at
+      ON telegram_cron_runs(ran_at DESC);
+    `;
+
     telegramTablesVerified = true;
     console.log('✅ PostgreSQL Telegram notification tables verified/initialized');
   } catch (err: any) {

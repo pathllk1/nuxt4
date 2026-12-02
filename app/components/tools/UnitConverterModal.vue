@@ -11,7 +11,8 @@ const toUnit = ref('')
 
 const currencyRates = ref<Record<string, number>>({})
 const loadingRates = ref(false)
-const ratesSource = ref<'live' | 'fallback' | null>(null)
+const ratesError = ref<string | null>(null)
+const ratesUpdatedAt = ref<string | null>(null)
 const preferredCurrency = ref('INR')
 
 const UNIT_DEFS = {
@@ -121,9 +122,11 @@ const convertedValue = computed(() => {
   }
 
   if (activeCategory.value === 'currency') {
-    if (Object.keys(currencyRates.value).length === 0) return 'Loading rates...'
-    const fromRate = currencyRates.value[from] || 1
-    const toRate = currencyRates.value[to] || 1
+    if (loadingRates.value) return 'Loading rates...'
+    if (ratesError.value || Object.keys(currencyRates.value).length === 0) return 'Unavailable'
+    const fromRate = currencyRates.value[from]
+    const toRate = currencyRates.value[to]
+    if (!fromRate || !toRate) return 'Unavailable'
     const converted = (val / fromRate) * toRate
     return String(Number(converted.toFixed(4)))
   }
@@ -137,38 +140,24 @@ const convertedValue = computed(() => {
   return String(Number(converted.toFixed(6)))
 })
 
-const useFallbackRates = () => {
-  currencyRates.value = {
-    USD: 1,
-    INR: 83.15,
-    EUR: 0.92,
-    GBP: 0.79,
-    JPY: 154.2,
-    AED: 3.67,
-    SGD: 1.35,
-    AUD: 1.52,
-    CAD: 1.37,
-    CHF: 0.91,
-    CNY: 7.24
-  }
-  ratesSource.value = 'fallback'
-}
-
 const loadCurrencyRates = async () => {
   loadingRates.value = true
+  ratesError.value = null
   try {
-    const data = await $fetch<{ success: boolean; rates: Record<string, number> }>('/api/tools/currency-rates', {
+    const data = await $fetch<{ success: boolean; rates: Record<string, number>; timestamp?: string }>('/api/tools/currency-rates', {
       query: { base: 'USD' }
     })
-    if (data && data.success && data.rates) {
+    if (data && data.success && data.rates && Object.keys(data.rates).length > 1) {
       currencyRates.value = data.rates
-      ratesSource.value = 'live'
+      ratesUpdatedAt.value = data.timestamp || new Date().toISOString()
     } else {
-      useFallbackRates()
+      throw new Error('Live exchange rates are unavailable.')
     }
-  } catch (e) {
-    console.error('Failed to load currency rates, using fallbacks.', e)
-    useFallbackRates()
+  } catch (e: any) {
+    currencyRates.value = {}
+    ratesUpdatedAt.value = null
+    ratesError.value = e?.data?.statusMessage || e?.statusMessage || 'Unable to fetch live currency exchange rates.'
+    console.error('Failed to load live currency rates', e)
   } finally {
     loadingRates.value = false
   }
@@ -308,11 +297,10 @@ onMounted(() => {
             <label class="block text-[9px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-widest">Resulting Value</label>
             <div v-if="activeCategory === 'currency'" class="flex items-center gap-2">
               <span
-                v-if="ratesSource"
-                class="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded"
-                :class="ratesSource === 'live' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'"
+                v-if="!ratesError && Object.keys(currencyRates).length > 0"
+                class="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-100 text-emerald-700"
               >
-                {{ ratesSource === 'live' ? 'Live Forex' : 'Offline Fallback' }}
+                Live Forex
               </span>
               <button
                 type="button"
@@ -325,9 +313,25 @@ onMounted(() => {
             </div>
           </div>
           <div
-            class="w-full bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-900/30 rounded-2xl px-4 py-4 text-emerald-600 dark:text-emerald-400 text-2xl font-black text-center font-mono shadow-inner truncate"
+            class="w-full rounded-2xl px-4 py-4 text-2xl font-black text-center font-mono shadow-inner truncate border"
+            :class="activeCategory === 'currency' && ratesError
+              ? 'bg-rose-50 dark:bg-rose-950/20 border-rose-200 dark:border-rose-900/30 text-rose-600 dark:text-rose-400'
+              : 'bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-900/30 text-emerald-600 dark:text-emerald-400'"
           >
             {{ convertedValue }}
+          </div>
+          <div
+            v-if="activeCategory === 'currency' && ratesError"
+            class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-semibold"
+          >
+            <span>{{ ratesError }}</span>
+            <button
+              type="button"
+              class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[10px] font-black uppercase tracking-wider cursor-pointer shrink-0"
+              @click="loadCurrencyRates"
+            >
+              Retry
+            </button>
           </div>
         </div>
       </div>

@@ -6,10 +6,10 @@ import {
   diffDaysYmd,
   escapeTelegramHtml,
   formatDaysLeftLabel,
+  getDailyAlertKey,
   getEligibleUserFirmIds,
-  getIsoWeekKey,
   getTodayYmdInTimezone,
-  pickReminderTier,
+  isWithinExpiryAlertWindow,
   safeEqual,
   splitTelegramBlocks,
 } from '../../server/utils/telegram-pure.ts';
@@ -26,7 +26,7 @@ describe('Telegram HTML escaping & safe digest splitting', () => {
     });
 
     const chunks = splitTelegramBlocks(blocks, {
-      header: '🔔 <b>Document Expiry Alert</b>',
+      header: '🔔 <b>Daily Document Expiry Alert</b>',
       footer: 'End of digest.',
       limit: 1200,
     });
@@ -41,7 +41,7 @@ describe('Telegram HTML escaping & safe digest splitting', () => {
   });
 });
 
-describe('IST timezone date math & catch-up reminder tiers', () => {
+describe('IST timezone date math & daily 30-day/expired window', () => {
   it('computes Asia/Kolkata calendar date accurately even when UTC is on the previous day', () => {
     // 2026-03-04T20:30:00Z is 2026-03-05 02:00 AM IST
     const utcEvening = new Date('2026-03-04T20:30:00.000Z');
@@ -55,19 +55,17 @@ describe('IST timezone date math & catch-up reminder tiers', () => {
     assert.equal(diffDaysYmd('2026-11-29', '2026-11-29'), 0);
   });
 
-  it('picks the most urgent catch-up tier >= daysLeft and weekly overdue tier when expired', () => {
-    assert.equal(pickReminderTier(31, '2026-11-29'), undefined);
-    assert.equal(pickReminderTier(30, '2026-11-29')?.tier, '30d');
-    assert.equal(pickReminderTier(29, '2026-11-29')?.tier, '30d');
-    assert.equal(pickReminderTier(8, '2026-11-29')?.tier, '30d');
-    assert.equal(pickReminderTier(7, '2026-11-29')?.tier, '7d');
-    assert.equal(pickReminderTier(6, '2026-11-29')?.tier, '7d');
-    assert.equal(pickReminderTier(2, '2026-11-29')?.tier, '7d');
-    assert.equal(pickReminderTier(1, '2026-11-29')?.tier, '1d');
-    assert.equal(pickReminderTier(0, '2026-11-29')?.tier, '0d');
-    assert.equal(getIsoWeekKey('2026-11-29'), 'ovd-2026-W48');
-    assert.equal(pickReminderTier(-23, '2026-11-29')?.tier, 'ovd-2026-W48');
-    assert.equal(pickReminderTier(-1), undefined);
+  it('includes all already-expired and next-30-day documents every calendar day', () => {
+    assert.equal(isWithinExpiryAlertWindow(-120), true);
+    assert.equal(isWithinExpiryAlertWindow(-1), true);
+    assert.equal(isWithinExpiryAlertWindow(0), true);
+    assert.equal(isWithinExpiryAlertWindow(1), true);
+    assert.equal(isWithinExpiryAlertWindow(15), true);
+    assert.equal(isWithinExpiryAlertWindow(30), true);
+    assert.equal(isWithinExpiryAlertWindow(31), false);
+
+    assert.equal(getDailyAlertKey('2026-12-02'), 'daily-2026-12-02');
+    assert.notEqual(getDailyAlertKey('2026-12-02'), getDailyAlertKey('2026-12-03'));
   });
 
   it('formats human-readable expiry countdown and overdue labels', () => {

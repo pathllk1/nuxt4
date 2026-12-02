@@ -2,6 +2,8 @@ import { timingSafeEqual } from 'node:crypto';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+export const EXPIRY_ALERT_WINDOW_DAYS = 30;
+
 /**
  * Only Back-Office grades are eligible to receive firm-level document expiry alerts.
  * Site Supervisors and Subcontractors are intentionally excluded for least-privilege isolation.
@@ -12,18 +14,6 @@ export const ALLOWED_DOCUMENT_NOTIFICATION_GRADES = new Set([
   'Manager',
   'Staff',
 ]);
-
-/**
- * Ordered from smallest (most urgent) to largest daysBefore so catch-up picks the right tier.
- */
-export const REMINDER_TIERS = [
-  { daysBefore: 0, tier: '0d' },
-  { daysBefore: 1, tier: '1d' },
-  { daysBefore: 7, tier: '7d' },
-  { daysBefore: 30, tier: '30d' },
-] as const;
-
-export type ReminderTierCode = (typeof REMINDER_TIERS)[number]['tier'] | `ovd-${string}`;
 
 /**
  * Constant-time string comparison. Returns false if either input is missing/empty.
@@ -145,29 +135,17 @@ export function diffDaysYmd(targetYmd: string, baseYmd: string): number {
 }
 
 /**
- * Returns ISO-8601 week key for weekly overdue reminders, e.g. "ovd-2026-W48".
+ * Returns true if a document is already expired (daysLeft < 0) or expires within the next `windowDays` (default 30).
  */
-export function getIsoWeekKey(ymd: string): `ovd-${string}` {
-  const date = new Date(`${ymd}T00:00:00.000Z`);
-  const dayNum = date.getUTCDay() || 7; // Mon=1 .. Sun=7
-  date.setUTCDate(date.getUTCDate() + 4 - dayNum); // Nearest Thursday
-  const isoYear = date.getUTCFullYear();
-  const yearStart = new Date(Date.UTC(isoYear, 0, 1));
-  const weekNo = Math.ceil(((date.getTime() - yearStart.getTime()) / DAY_MS + 1) / 7);
-  return `ovd-${isoYear}-W${String(weekNo).padStart(2, '0')}`;
+export function isWithinExpiryAlertWindow(daysLeft: number, windowDays = EXPIRY_ALERT_WINDOW_DAYS): boolean {
+  return Number.isFinite(daysLeft) && daysLeft <= windowDays;
 }
 
 /**
- * Catch-up tier selection:
- * - For upcoming/today docs (daysLeft >= 0): smallest reminder tier >= daysLeft.
- * - For already-expired open docs (daysLeft < 0): weekly overdue tier ("ovd-YYYY-Www").
+ * Per-day deduplication key so every calendar day sends fresh alerts while preventing duplicate same-day sends.
  */
-export function pickReminderTier(daysLeft: number, todayYmd?: string): { tier: ReminderTierCode } | undefined {
-  if (daysLeft < 0) {
-    if (!todayYmd) return undefined;
-    return { tier: getIsoWeekKey(todayYmd) };
-  }
-  return REMINDER_TIERS.find((t) => t.daysBefore >= daysLeft);
+export function getDailyAlertKey(todayYmd: string): string {
+  return `daily-${todayYmd}`;
 }
 
 export function formatDaysLeftLabel(daysLeft: number): string {

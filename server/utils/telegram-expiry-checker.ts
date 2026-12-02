@@ -6,14 +6,14 @@ import { acquireRedisLock, releaseRedisLock } from './redis';
 import { sendTelegramDigest } from './telegram';
 import {
   ALLOWED_DOCUMENT_NOTIFICATION_GRADES,
-  REMINDER_TIERS,
+  EXPIRY_ALERT_WINDOW_DAYS,
   addDaysToYmd,
   diffDaysYmd,
   escapeTelegramHtml,
   formatDaysLeftLabel,
+  getDailyAlertKey,
   getTodayYmdInTimezone,
-  pickReminderTier,
-  type ReminderTierCode,
+  isWithinExpiryAlertWindow,
 } from './telegram-pure';
 import { requireTelegramSql } from './telegram-security';
 
@@ -34,7 +34,6 @@ interface PendingAlert {
   documentName: string;
   referenceNumber: string;
   targetExpiryDate: string;
-  tier: ReminderTierCode;
   daysLeft: number;
   label: string;
 }
@@ -48,15 +47,52 @@ interface QueuedUserDigest {
 
 export interface ExpiryCheckOptions {
   dryRun?: boolean;
+  force?: boolean;
   firmId?: string;
 }
 
+async function recordCronRun(
+  sql: Awaited<ReturnType<typeof requireTelegramSql>> | null,
+  entry: {
+    runDate: string;
+    status: 'success' | 'partial_failure' | 'failed';
+    documentsScanned: number;
+    usersNotified: number;
+    usersBlocked: number;
+    usersFailed: number;
+    errorMessage?: string;
+  }
+) {
+  if (!sql) return;
+  try {
+    await sql`
+      INSERT INTO telegram_cron_runs (
+        run_date,
+        status,
+        documents_scanned,
+        users_notified,
+        users_blocked,
+        users_failed,
+        error_message
+      ) VALUES (
+        ${entry.runDate}::DATE,
+        ${entry.status},
+        ${entry.documentsScanned},
+        ${entry.usersNotified},
+        ${entry.usersBlocked},
+        ${entry.usersFailed},
+        ${entry.errorMessage || null}
+      )
+    `;
+  } catch (err) {
+    console.warn('[Cron:TelegramExpiries] Failed to write cron run audit row:', err);
+  }
+}
+
 /**
- * Executes the multi-firm Telegram document expiry check.
- * Isolation guarantees:
- * 1. Documents come from PostgreSQL `documents` filtered by effective expiry date & status != 'Closed'.
- * 2. Recipients are resolved ONLY from MongoDB approved `Firm` + active/unlocked `User` with back-office grades for that exact `firm_id`.
- * 3. Deduplication logs `(document_id, user_id, reminder_tier, target_expiry_date)` only after Telegram confirms delivery.
+ * Daily Telegram document expiry check:
+ * Strictly sends one daily digest per connected back-office user containing all
+ * open documents that are already expired or expire within the next 30 days.
  */
 export async function runTelegramExpiryCheck(options: ExpiryCheckOptions = {}) {
   let timeZone = process.env.APP_TIMEZONE || 'Asia/Kolkata';
@@ -68,8 +104,8 @@ export async function runTelegramExpiryCheck(options: ExpiryCheckOptions = {}) {
   }
 
   const todayYmd = getTodayYmdInTimezone(timeZone);
-  const largestTierDays = REMINDER_TIERS[REMINDER_TIERS.length - 1]?.daysBefore ?? 30;
-  const windowEndYmd = addDaysToYmd(todayYmd, largestTierDays);
+  const windowEndYmd = addDaysToYmd(todayYmd, EXPIRY_ALERT_WINDOW_DAYS);
+  const dailyKey = getDailyAlertKey(todayYmd);
 
   const lockKey = options.firmId
     ? `cron:telegram-expiries:${options.firmId}`
@@ -78,9 +114,6 @@ export async function runTelegramExpiryCheck(options: ExpiryCheckOptions = {}) {
 
   if (!options.dryRun) {
     lockId = await acquireRedisLock(lockKey, 120_000);
-    // If Redis is available and lock is already held, skip concurrent run cleanly.
-    // acquireRedisLock returns null both when lock is held and when Redis is unconfigured;
-    // check `useRedis()` indirectly by only skipping if Redis client exists.
     const { useRedis } = await import('./redis');
     if (useRedis() && !lockId) {
       return {
@@ -91,14 +124,16 @@ export async function runTelegramExpiryCheck(options: ExpiryCheckOptions = {}) {
     }
   }
 
+  let sql: Awaited<ReturnType<typeof requireTelegramSql>> | null = null;
+
   try {
-    const sql = await requireTelegramSql();
+    sql = await requireTelegramSql();
     await connectDB();
 
     // Housekeeping: delete expired one-time link tokens
     await sql`DELETE FROM telegram_link_tokens WHERE expires_at < NOW()`;
 
-    // 1. Query expiring AND already-expired open PostgreSQL documents (excluding Closed)
+    // 1. Query all open documents already expired or expiring within next 30 days
     const expiringDocs = options.firmId
       ? await sql<ExpiringDocRow[]>`
           SELECT
@@ -109,7 +144,7 @@ export async function runTelegramExpiryCheck(options: ExpiryCheckOptions = {}) {
             TO_CHAR(COALESCE(extended_expiry_date, original_expiry_date), 'YYYY-MM-DD') AS effective_expiry_date
           FROM documents
           WHERE firm_id = ${options.firmId}
-            AND status != 'Closed'
+            AND status IS DISTINCT FROM 'Closed'
             AND COALESCE(extended_expiry_date, original_expiry_date) <= ${windowEndYmd}::DATE
           ORDER BY COALESCE(extended_expiry_date, original_expiry_date) ASC
         `
@@ -121,13 +156,13 @@ export async function runTelegramExpiryCheck(options: ExpiryCheckOptions = {}) {
             reference_number,
             TO_CHAR(COALESCE(extended_expiry_date, original_expiry_date), 'YYYY-MM-DD') AS effective_expiry_date
           FROM documents
-          WHERE status != 'Closed'
+          WHERE status IS DISTINCT FROM 'Closed'
             AND COALESCE(extended_expiry_date, original_expiry_date) <= ${windowEndYmd}::DATE
           ORDER BY COALESCE(extended_expiry_date, original_expiry_date) ASC
         `;
 
     if (expiringDocs.length === 0) {
-      return {
+      const summary = {
         ok: true,
         dryRun: Boolean(options.dryRun),
         today: todayYmd,
@@ -137,6 +172,18 @@ export async function runTelegramExpiryCheck(options: ExpiryCheckOptions = {}) {
         usersFailed: 0,
         checkedAt: new Date().toISOString(),
       };
+      if (!options.dryRun) {
+        await recordCronRun(sql, {
+          runDate: todayYmd,
+          status: 'success',
+          documentsScanned: 0,
+          usersNotified: 0,
+          usersBlocked: 0,
+          usersFailed: 0,
+        });
+      }
+      console.log(`[Cron:TelegramExpiries] today=${todayYmd} scanned=0 notified=0`);
+      return summary;
     }
 
     // 2. Resolve approved Firms and active Back-Office Users from MongoDB strictly by firm_id
@@ -149,6 +196,17 @@ export async function runTelegramExpiryCheck(options: ExpiryCheckOptions = {}) {
     );
 
     if (distinctFirmIds.length === 0) {
+      if (!options.dryRun) {
+        await recordCronRun(sql, {
+          runDate: todayYmd,
+          status: 'success',
+          documentsScanned: expiringDocs.length,
+          usersNotified: 0,
+          usersBlocked: 0,
+          usersFailed: 0,
+        });
+      }
+      console.log(`[Cron:TelegramExpiries] today=${todayYmd} scanned=${expiringDocs.length} eligibleFirms=0 notified=0`);
       return {
         ok: true,
         dryRun: Boolean(options.dryRun),
@@ -184,7 +242,6 @@ export async function runTelegramExpiryCheck(options: ExpiryCheckOptions = {}) {
       firmNameMap.set(String(firm._id), String(firm.name || 'Firm'));
     }
 
-    // Map firmId -> eligible users belonging to THAT firm with back-office grades
     const firmUsersMap = new Map<string, Array<{ userId: string; userName: string }>>();
     const allEligibleUserIds = new Set<string>();
 
@@ -208,6 +265,17 @@ export async function runTelegramExpiryCheck(options: ExpiryCheckOptions = {}) {
     }
 
     if (allEligibleUserIds.size === 0) {
+      if (!options.dryRun) {
+        await recordCronRun(sql, {
+          runDate: todayYmd,
+          status: 'success',
+          documentsScanned: expiringDocs.length,
+          usersNotified: 0,
+          usersBlocked: 0,
+          usersFailed: 0,
+        });
+      }
+      console.log(`[Cron:TelegramExpiries] today=${todayYmd} scanned=${expiringDocs.length} eligibleUsers=0 notified=0`);
       return {
         ok: true,
         dryRun: Boolean(options.dryRun),
@@ -220,26 +288,26 @@ export async function runTelegramExpiryCheck(options: ExpiryCheckOptions = {}) {
       };
     }
 
-    // 3. Fetch active Telegram connections & existing notification logs from PostgreSQL
+    // 3. Fetch active Telegram connections & today's already-sent logs
     const userIdList = Array.from(allEligibleUserIds);
-    const docIdList = expiringDocs.map((d) => d.id);
 
-    const [connections, existingLogs] = await Promise.all([
+    const [connections, todayLogs] = await Promise.all([
       sql<Array<{ user_id: string; telegram_chat_id: string }>>`
         SELECT user_id, telegram_chat_id
         FROM telegram_connections
         WHERE user_id = ANY(${userIdList}::varchar[])
           AND notifications_enabled = TRUE
       `,
-      sql<Array<{ document_id: string; user_id: string; reminder_tier: string; target_expiry_date: string }>>`
-        SELECT
-          document_id,
-          user_id,
-          reminder_tier,
-          TO_CHAR(target_expiry_date, 'YYYY-MM-DD') AS target_expiry_date
-        FROM telegram_notification_logs
-        WHERE document_id = ANY(${docIdList}::uuid[])
-      `,
+      options.force
+        ? Promise.resolve([] as Array<{ document_id: string; user_id: string; target_expiry_date: string }>)
+        : sql<Array<{ document_id: string; user_id: string; target_expiry_date: string }>>`
+            SELECT
+              document_id,
+              user_id,
+              TO_CHAR(target_expiry_date, 'YYYY-MM-DD') AS target_expiry_date
+            FROM telegram_notification_logs
+            WHERE reminder_tier = ${dailyKey}
+          `,
     ]);
 
     const connectionMap = new Map<string, string>();
@@ -247,14 +315,12 @@ export async function runTelegramExpiryCheck(options: ExpiryCheckOptions = {}) {
       connectionMap.set(String(c.user_id), String(c.telegram_chat_id));
     }
 
-    const sentLogKeys = new Set<string>();
-    for (const log of existingLogs) {
-      sentLogKeys.add(
-        `${log.document_id}:${log.user_id}:${log.reminder_tier}:${log.target_expiry_date}`
-      );
+    const sentTodayKeys = new Set<string>();
+    for (const log of todayLogs) {
+      sentTodayKeys.add(`${log.document_id}:${log.user_id}:${log.target_expiry_date}`);
     }
 
-    // 4. Build per-user alert queues (strictly firm-isolated)
+    // 4. Build per-user daily digest queue (all expired + expiring within 30 days)
     const userQueue = new Map<string, QueuedUserDigest>();
 
     for (const doc of expiringDocs) {
@@ -262,16 +328,15 @@ export async function runTelegramExpiryCheck(options: ExpiryCheckOptions = {}) {
       if (!firmName) continue;
 
       const daysLeft = diffDaysYmd(doc.effective_expiry_date, todayYmd);
-      const tierObj = pickReminderTier(daysLeft, todayYmd);
-      if (!tierObj) continue;
+      if (!isWithinExpiryAlertWindow(daysLeft)) continue;
 
       const firmRecipients = firmUsersMap.get(doc.firm_id) || [];
       for (const recipient of firmRecipients) {
         const chatId = connectionMap.get(recipient.userId);
         if (!chatId) continue;
 
-        const dedupeKey = `${doc.id}:${recipient.userId}:${tierObj.tier}:${doc.effective_expiry_date}`;
-        if (sentLogKeys.has(dedupeKey)) continue;
+        const sameDayKey = `${doc.id}:${recipient.userId}:${doc.effective_expiry_date}`;
+        if (!options.force && sentTodayKeys.has(sameDayKey)) continue;
 
         if (!userQueue.has(recipient.userId)) {
           userQueue.set(recipient.userId, {
@@ -289,7 +354,6 @@ export async function runTelegramExpiryCheck(options: ExpiryCheckOptions = {}) {
           documentName: doc.name,
           referenceNumber: doc.reference_number,
           targetExpiryDate: doc.effective_expiry_date,
-          tier: tierObj.tier,
           daysLeft,
           label: formatDaysLeftLabel(daysLeft),
         });
@@ -306,6 +370,7 @@ export async function runTelegramExpiryCheck(options: ExpiryCheckOptions = {}) {
         dryRun: true,
         today: todayYmd,
         documentsScanned: expiringDocs.length,
+        connectedUsers: connectionMap.size,
         wouldNotify: Array.from(userQueue.values()).map((entry) => ({
           userId: entry.userId,
           userName: entry.userName,
@@ -315,13 +380,12 @@ export async function runTelegramExpiryCheck(options: ExpiryCheckOptions = {}) {
             reference: a.referenceNumber,
             expiryDate: a.targetExpiryDate,
             label: a.label,
-            tier: a.tier,
           })),
         })),
       };
     }
 
-    // 5. Dispatch one grouped digest per user (grouped cleanly by firm)
+    // 5. Dispatch one grouped daily digest per user
     let usersNotified = 0;
     let usersBlocked = 0;
     let usersFailed = 0;
@@ -348,7 +412,7 @@ export async function runTelegramExpiryCheck(options: ExpiryCheckOptions = {}) {
       }
 
       const result = await sendTelegramDigest(entry.chatId, blocks, {
-        header: `🔔 <b>Document Expiry Alert</b> (${todayYmd})`,
+        header: `🔔 <b>Daily Document Expiry Alert</b> (${todayYmd})`,
         footer: `Log in to BusinessPro Suite → Documents to renew or close these records.\nSend /stop to pause alerts.`,
       });
 
@@ -359,7 +423,7 @@ export async function runTelegramExpiryCheck(options: ExpiryCheckOptions = {}) {
           document_id: alert.documentId,
           firm_id: alert.firmId,
           user_id: entry.userId,
-          reminder_tier: alert.tier,
+          reminder_tier: dailyKey,
           target_expiry_date: alert.targetExpiryDate,
         }));
 
@@ -390,6 +454,19 @@ export async function runTelegramExpiryCheck(options: ExpiryCheckOptions = {}) {
       await sleep(60);
     }
 
+    await recordCronRun(sql, {
+      runDate: todayYmd,
+      status: usersFailed > 0 ? 'partial_failure' : 'success',
+      documentsScanned: expiringDocs.length,
+      usersNotified,
+      usersBlocked,
+      usersFailed,
+    });
+
+    console.log(
+      `[Cron:TelegramExpiries] today=${todayYmd} scanned=${expiringDocs.length} connected=${connectionMap.size} queued=${userQueue.size} notified=${usersNotified} blocked=${usersBlocked} failed=${usersFailed}`
+    );
+
     return {
       ok: true,
       dryRun: false,
@@ -400,6 +477,21 @@ export async function runTelegramExpiryCheck(options: ExpiryCheckOptions = {}) {
       usersFailed,
       checkedAt: new Date().toISOString(),
     };
+  } catch (err: any) {
+    const message = err?.message || String(err);
+    console.error(`[Cron:TelegramExpiries] Failed for today=${todayYmd}:`, message);
+    if (!options.dryRun) {
+      await recordCronRun(sql, {
+        runDate: todayYmd,
+        status: 'failed',
+        documentsScanned: 0,
+        usersNotified: 0,
+        usersBlocked: 0,
+        usersFailed: 0,
+        errorMessage: message.slice(0, 500),
+      });
+    }
+    throw err;
   } finally {
     if (lockId) {
       await releaseRedisLock(lockKey, lockId).catch(() => {});
