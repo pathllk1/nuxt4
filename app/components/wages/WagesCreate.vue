@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, watch, nextTick } from 'vue'
 import { useWages } from '~/composables/useWages'
 import { wagePersistence } from '~/utils/wagePersistence'
-import { calculateWBProfessionalTax } from '~/utils/taxCalculations'
+import { calculateWBProfessionalTax, evaluatePtLiability, type PtLiabilityIssue } from '~/utils/taxCalculations'
 import { computeEpfDeduction, computeEsicDeduction } from '~~/shared/utils/statutory-rates'
 
 const { loading, fetchEligibleEmployees, createWagesBulk, fetchBankAccounts, downloadBankReport, downloadEPFESICReport, exportWages } = useWages()
@@ -36,6 +36,9 @@ const commonPaymentData = ref({
 
 const searchTerm = ref('')
 const calculatePT = ref(false)
+const showPtAlertModal = ref(false)
+const ptBypassConfirmed = ref(false)
+const pendingPtIssues = ref<PtLiabilityIssue[]>([])
 const filters = ref({
   project: 'all',
   site: 'all',
@@ -295,9 +298,53 @@ const finalizeSave = async () => {
   setTimeout(() => { skipPersist = false }, 100)
 }
 
-const saveWages = async () => {
+const getRowPtCheck = (empId: string) => {
+  const w = wageData.value[empId]
+  if (!w) return { expectedPt: 0, enteredPt: 0, shortfall: 0, status: 'OK' as const }
+  return evaluatePtLiability(w.gross_salary || 0, w.professional_tax, month.value)
+}
+
+const selectedPtIssues = computed<PtLiabilityIssue[]>(() => {
+  const issues: PtLiabilityIssue[] = []
+  selectedEmployeeIds.value.forEach(id => {
+    const w = wageData.value[id]
+    if (!w) return
+    const check = evaluatePtLiability(w.gross_salary || 0, w.professional_tax, month.value)
+    if (check.status !== 'OK') {
+      const emp = employees.value.find(e => String(e.master_roll_id) === String(id))
+      issues.push({
+        id: String(id),
+        employeeName: emp?.employee_name || 'Employee',
+        project: emp?.project || '',
+        site: emp?.site || '',
+        grossSalary: w.gross_salary || 0,
+        enteredPt: check.enteredPt,
+        expectedPt: check.expectedPt,
+        shortfall: check.shortfall,
+        status: check.status,
+      })
+    }
+  })
+  return issues
+})
+
+const totalPendingPtShortfall = computed(() => {
+  return pendingPtIssues.value.reduce((sum: number, item: PtLiabilityIssue) => sum + item.shortfall, 0)
+})
+
+const totalPendingEnteredPt = computed(() => {
+  return pendingPtIssues.value.reduce((sum: number, item: PtLiabilityIssue) => sum + item.enteredPt, 0)
+})
+
+const ptEraThresholdLabel = computed(() => {
+  return month.value >= '2026-10'
+    ? 'Oct 2026+ WB PT Slab (Liable when Gross > ₹20,000)'
+    : 'Pre-Oct 2026 WB PT Slab (Liable when Gross > ₹10,000)'
+})
+
+const executeSaveWages = async () => {
   if (selectedEmployeeIds.value.size === 0) return
-  
+
   const wagesToSave = Array.from(selectedEmployeeIds.value).map(id => {
     const w = { ...wageData.value[id] }
     return {
@@ -320,6 +367,57 @@ const saveWages = async () => {
   } catch (err: any) {
     toast.add({ title: 'Error saving wages', description: err.message, color: 'error' })
   }
+}
+
+const saveWages = async () => {
+  if (selectedEmployeeIds.value.size === 0) return
+
+  if (selectedPtIssues.value.length > 0) {
+    pendingPtIssues.value = selectedPtIssues.value
+    ptBypassConfirmed.value = false
+    showPtAlertModal.value = true
+    return
+  }
+
+  await executeSaveWages()
+}
+
+const applyPtAndReview = async () => {
+  calculatePT.value = true
+  await nextTick()
+
+  let clampedAdvances = 0
+  pendingPtIssues.value.forEach(issue => {
+    const w = wageData.value[issue.id]
+    if (!w) return
+    w.professional_tax = issue.expectedPt
+    updateNetSalary(issue.id)
+
+    if ((w.net_salary || 0) < 0 && (w.advance_deduction || 0) > 0) {
+      const otherDeds = (w.epf_deduction || 0) + (w.esic_deduction || 0) + (w.professional_tax || 0) + (w.other_deduction || 0)
+      const maxAdv = Math.max(0, parseFloat(((w.gross_salary || 0) - otherDeds + (w.other_benefit || 0)).toFixed(2)))
+      w.advance_deduction = Math.min(w.advance_deduction, maxAdv)
+      updateNetSalary(issue.id)
+      clampedAdvances++
+    }
+  })
+
+  showPtAlertModal.value = false
+  ptBypassConfirmed.value = false
+
+  toast.add({
+    title: 'WB Professional Tax Applied',
+    description: clampedAdvances > 0
+      ? `Applied PT to ${pendingPtIssues.value.length} employee(s) and re-clamped ${clampedAdvances} advance deduction(s). Please review Net Salary before saving.`
+      : `Applied PT to ${pendingPtIssues.value.length} employee(s). Please review Net Salary before clicking Save.`,
+    color: 'success'
+  })
+}
+
+const confirmBypassPtAndSave = async () => {
+  if (!ptBypassConfirmed.value) return
+  showPtAlertModal.value = false
+  await executeSaveWages()
 }
 
 const resetSession = async () => {
@@ -578,7 +676,7 @@ onMounted(() => {
           @click="calculatePT = !calculatePT" 
           class="flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-bold transition-all cursor-pointer"
           :class="calculatePT ? 'bg-amber-500 text-white border-amber-600 shadow-sm' : 'bg-gray-50 dark:bg-gray-800 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-700'"
-          title="Toggle West Bengal Professional Tax auto-calculation on Other Deduction"
+          title="Toggle West Bengal Professional Tax auto-calculation on P.Tax"
         >
           <UIcon :name="calculatePT ? 'i-heroicons-check-circle' : 'i-heroicons-minus-circle'" class="w-3.5 h-3.5" />
           <span>Calculate PT</span>
@@ -616,6 +714,15 @@ onMounted(() => {
           <UIcon name="i-heroicons-magnifying-glass" class="absolute left-2 top-1/2 -translate-y-1/2 text-gray-400 w-3 h-3" />
           <input type="text" v-model="searchTerm" placeholder="Search..." class="pl-7 pr-2 py-1 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded text-xs w-full focus:ring-1 focus:ring-primary-500 outline-none" />
         </div>
+
+        <span
+          v-if="selectedPtIssues.length > 0"
+          class="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-800 text-[10px] font-black uppercase tracking-wider"
+          :title="`${selectedPtIssues.length} selected employee(s) missing or short on WB Professional Tax`"
+        >
+          <UIcon name="i-heroicons-exclamation-triangle" class="w-3.5 h-3.5 text-rose-600" />
+          <span>{{ selectedPtIssues.length }} PT Due</span>
+        </span>
 
         <UButton size="xs" color="success" icon="i-heroicons-check-circle" :disabled="selectedEmployeeIds.size === 0" @click="saveWages" class="flex-1 sm:flex-none">
           Save ({{ selectedEmployeeIds.size }})
@@ -680,10 +787,10 @@ onMounted(() => {
           ✓ ₹{{ totalDeductedAdvances.toLocaleString() }} applied
         </span>
         <div class="flex items-center gap-1 shrink-0 ml-1">
-          <UButton size="2xs" color="rose" variant="soft" icon="i-heroicons-arrow-down-circle" @click="applyAllAdvances()">
+          <UButton size="xs" color="error" variant="soft" icon="i-heroicons-arrow-down-circle" @click="applyAllAdvances()">
             Auto-apply
           </UButton>
-          <UButton v-if="totalDeductedAdvances > 0" size="2xs" color="gray" variant="ghost" icon="i-heroicons-x-mark" @click="clearAllAdvances()" title="Clear advance deductions" />
+          <UButton v-if="totalDeductedAdvances > 0" size="xs" color="neutral" variant="ghost" icon="i-heroicons-x-mark" @click="clearAllAdvances()" title="Clear advance deductions" />
         </div>
       </div>
 
@@ -703,10 +810,10 @@ onMounted(() => {
           ✓ ₹{{ totalAppliedArrears.toLocaleString() }} added
         </span>
         <div class="flex items-center gap-1 shrink-0 ml-1">
-          <UButton size="2xs" color="primary" variant="soft" icon="i-heroicons-plus-circle" @click="applyAllArrears()">
+          <UButton size="xs" color="primary" variant="soft" icon="i-heroicons-plus-circle" @click="applyAllArrears()">
             Auto-add
           </UButton>
-          <UButton v-if="totalAppliedArrears > 0" size="2xs" color="gray" variant="ghost" icon="i-heroicons-x-mark" @click="clearAllArrears()" title="Clear arrears" />
+          <UButton v-if="totalAppliedArrears > 0" size="xs" color="neutral" variant="ghost" icon="i-heroicons-x-mark" @click="clearAllArrears()" title="Clear arrears" />
         </div>
       </div>
     </div>
@@ -782,9 +889,17 @@ onMounted(() => {
                   <span class="text-[8px] text-amber-500 uppercase font-bold">ESIC</span>
                   <input type="number" v-model.number="wageData[emp.master_roll_id].esic_deduction" @input="updateNetSalary(emp.master_roll_id)" class="w-11 bg-transparent border-none text-[10px] font-black text-amber-600 p-0 focus:ring-0" />
                 </div>
-                <div class="flex flex-col gap-0.5" :class="{'bg-amber-500/10 dark:bg-amber-500/20 px-1 rounded': calculatePT}">
-                  <span class="text-[8px] text-amber-600 dark:text-amber-400 uppercase font-bold">P.Tax</span>
-                  <input type="number" v-model.number="wageData[emp.master_roll_id].professional_tax" @input="updateNetSalary(emp.master_roll_id)" class="w-10 bg-transparent border-none text-[10px] font-black text-amber-600 dark:text-amber-400 p-0 focus:ring-0" placeholder="0" />
+                <div
+                  class="flex flex-col gap-0.5 px-1 rounded border"
+                  :class="getRowPtCheck(emp.master_roll_id).status !== 'OK'
+                    ? 'bg-rose-50 dark:bg-rose-950/30 border-rose-400 dark:border-rose-700'
+                    : (calculatePT ? 'bg-amber-500/10 dark:bg-amber-500/20 border-transparent' : 'border-transparent')"
+                  :title="getRowPtCheck(emp.master_roll_id).status !== 'OK' ? `WB PT Due: ₹${getRowPtCheck(emp.master_roll_id).expectedPt}` : ''"
+                >
+                  <span class="text-[8px] uppercase font-bold" :class="getRowPtCheck(emp.master_roll_id).status !== 'OK' ? 'text-rose-600 dark:text-rose-400' : 'text-amber-600 dark:text-amber-400'">
+                    P.Tax<template v-if="getRowPtCheck(emp.master_roll_id).status !== 'OK'"> (₹{{ getRowPtCheck(emp.master_roll_id).expectedPt }})</template>
+                  </span>
+                  <input type="number" v-model.number="wageData[emp.master_roll_id].professional_tax" @input="updateNetSalary(emp.master_roll_id)" class="w-10 bg-transparent border-none text-[10px] font-black p-0 focus:ring-0" :class="getRowPtCheck(emp.master_roll_id).status !== 'OK' ? 'text-rose-700 dark:text-rose-300' : 'text-amber-600 dark:text-amber-400'" placeholder="0" />
                 </div>
                 <div class="flex flex-col gap-0.5">
                   <span class="text-[8px] text-orange-500 uppercase font-bold">Other</span>
@@ -866,8 +981,17 @@ onMounted(() => {
               <td class="p-1 border-r border-gray-50 dark:border-gray-800">
                 <input type="number" v-model.number="wageData[emp.master_roll_id].esic_deduction" @input="updateNetSalary(emp.master_roll_id)" class="w-full bg-transparent border-none text-center text-[10px] font-black text-amber-600 focus:ring-0" />
               </td>
-              <td class="p-1 border-r border-gray-50 dark:border-gray-800" :class="{'bg-amber-500/10 dark:bg-amber-500/20': calculatePT}">
-                <input type="number" v-model.number="wageData[emp.master_roll_id].professional_tax" @input="updateNetSalary(emp.master_roll_id)" class="w-full bg-transparent border-none text-center text-[10px] font-black focus:ring-0" :class="calculatePT ? 'text-amber-600 dark:text-amber-400 font-bold' : 'text-gray-700 dark:text-gray-300'" placeholder="0" />
+              <td
+                class="p-1 border-r border-gray-50 dark:border-gray-800"
+                :class="getRowPtCheck(emp.master_roll_id).status !== 'OK'
+                  ? 'bg-rose-50/90 dark:bg-rose-950/30 ring-1 ring-inset ring-rose-400'
+                  : (calculatePT ? 'bg-amber-500/10 dark:bg-amber-500/20' : '')"
+                :title="getRowPtCheck(emp.master_roll_id).status !== 'OK' ? `WB PT Due: Expected ₹${getRowPtCheck(emp.master_roll_id).expectedPt}` : ''"
+              >
+                <input type="number" v-model.number="wageData[emp.master_roll_id].professional_tax" @input="updateNetSalary(emp.master_roll_id)" class="w-full bg-transparent border-none text-center text-[10px] font-black focus:ring-0" :class="getRowPtCheck(emp.master_roll_id).status !== 'OK' ? 'text-rose-600 dark:text-rose-400' : (calculatePT ? 'text-amber-600 dark:text-amber-400 font-bold' : 'text-gray-700 dark:text-gray-300')" placeholder="0" />
+                <div v-if="getRowPtCheck(emp.master_roll_id).status !== 'OK'" class="text-[8px] text-center font-black text-rose-600 dark:text-rose-400 leading-none pb-0.5">
+                  Due ₹{{ getRowPtCheck(emp.master_roll_id).expectedPt }}
+                </div>
               </td>
               <td class="p-1 border-r border-gray-50 dark:border-gray-800">
                 <input type="number" v-model.number="wageData[emp.master_roll_id].other_deduction" @input="updateNetSalary(emp.master_roll_id)" class="w-full bg-transparent border-none text-center text-[10px] font-black text-orange-600 focus:ring-0" placeholder="0" />
@@ -890,6 +1014,88 @@ onMounted(() => {
         </div>
       </div>
     </div>
+
+    <!-- Strict Red-Alert Professional Tax Confirmation Modal -->
+    <UModal v-model:open="showPtAlertModal" :ui="{ content: 'w-full sm:max-w-2xl' }">
+      <template #header>
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+            <UIcon name="i-heroicons-exclamation-triangle" class="w-6 h-6" />
+          </div>
+          <div>
+            <h3 class="text-sm sm:text-base font-black uppercase tracking-tight text-rose-700 dark:text-rose-400">
+              Statutory Alert: Professional Tax Missing
+            </h3>
+            <p class="text-[11px] font-bold text-slate-500 dark:text-zinc-400">
+              {{ ptEraThresholdLabel }}
+            </p>
+          </div>
+        </div>
+      </template>
+
+      <template #body>
+        <div class="space-y-4 text-xs">
+          <div class="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-900 dark:text-rose-200 space-y-1">
+            <p class="font-bold">
+              {{ pendingPtIssues.length }} selected employee(s) qualify for West Bengal Professional Tax for <span class="font-mono">{{ month }}</span>, but have missing or short P.Tax deductions totaling <span class="font-mono font-black">₹{{ totalPendingPtShortfall.toLocaleString() }}</span>.
+            </p>
+            <p class="text-[11px] text-rose-700 dark:text-rose-300">
+              Posting without statutory PT will under-deduct liability and alter Net Payable &amp; General Ledger entries.
+            </p>
+          </div>
+
+          <div class="max-h-60 overflow-y-auto rounded-xl border border-slate-200 dark:border-zinc-700">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead class="sticky top-0 bg-slate-100 dark:bg-zinc-800 text-[10px] font-black uppercase tracking-wider text-slate-500 dark:text-zinc-400 border-b border-slate-200 dark:border-zinc-700">
+                <tr>
+                  <th class="px-3 py-2">Employee</th>
+                  <th class="px-3 py-2 text-right">Gross</th>
+                  <th class="px-3 py-2 text-right">Entered PT</th>
+                  <th class="px-3 py-2 text-right text-rose-600">Expected PT</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100 dark:divide-zinc-700">
+                <tr v-for="issue in pendingPtIssues" :key="issue.id" class="hover:bg-slate-50 dark:hover:bg-zinc-800/40">
+                  <td class="px-3 py-2">
+                    <div class="font-bold text-slate-900 dark:text-white">{{ issue.employeeName }}</div>
+                    <div class="text-[10px] text-slate-400 uppercase">{{ issue.project }} <span v-if="issue.site">• {{ issue.site }}</span></div>
+                  </td>
+                  <td class="px-3 py-2 text-right font-mono font-semibold">₹{{ Math.round(issue.grossSalary).toLocaleString() }}</td>
+                  <td class="px-3 py-2 text-right font-mono text-slate-500">₹{{ issue.enteredPt.toLocaleString() }}</td>
+                  <td class="px-3 py-2 text-right font-mono font-black text-rose-600 dark:text-rose-400">₹{{ issue.expectedPt.toLocaleString() }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <label class="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-200 dark:border-zinc-700 cursor-pointer select-none">
+            <input type="checkbox" v-model="ptBypassConfirmed" class="mt-0.5 rounded accent-rose-600 w-4 h-4" />
+            <span class="text-[11px] font-bold text-slate-700 dark:text-zinc-200 leading-snug">
+              I confirm the listed employee(s) are exempt from West Bengal Professional Tax (e.g., non-West Bengal site or statutory exemption) and accept responsibility for posting with ₹{{ totalPendingEnteredPt.toLocaleString() }} PT.
+            </span>
+          </label>
+
+          <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-zinc-700">
+            <UButton color="neutral" variant="outline" label="Cancel" @click="showPtAlertModal = false" />
+            <UButton
+              color="error"
+              variant="soft"
+              icon="i-heroicons-shield-exclamation"
+              :disabled="!ptBypassConfirmed || loading"
+              :loading="loading"
+              label="Post Anyway Without PT"
+              @click="confirmBypassPtAndSave"
+            />
+            <UButton
+              color="success"
+              icon="i-heroicons-check-circle"
+              label="Apply WB PT & Review"
+              @click="applyPtAndReview"
+            />
+          </div>
+        </div>
+      </template>
+    </UModal>
   </div>
 </template>
 

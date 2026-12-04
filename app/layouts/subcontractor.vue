@@ -69,7 +69,18 @@
         </nav>
 
         <!-- Right: Actions -->
-        <div class="flex items-center gap-2.5">
+        <div class="flex items-center gap-2">
+          <button
+            type="button"
+            @click="openGuidelines"
+            title="System Guidelines (Ctrl + ,)"
+            aria-label="System Guidelines (Ctrl + ,)"
+            class="px-2.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 active:bg-white/30 text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer border border-white/20 shadow-xs"
+          >
+            <span>📖</span>
+            <span class="hidden sm:inline">Guide</span>
+          </button>
+
           <button
             @click="handleLogout"
             class="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 active:bg-white/30 text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer border border-white/20 shadow-xs"
@@ -147,6 +158,12 @@ const handleLogout = () => {
   if (confirm('Log out from Subcontractor Portal?')) {
     logout({ redirect: true });
     router.push('/login');
+  }
+};
+
+const openGuidelines = () => {
+  if (import.meta.client) {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: ',', ctrlKey: true, bubbles: true }));
   }
 };
 </script>

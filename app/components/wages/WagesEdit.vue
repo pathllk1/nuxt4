@@ -2,7 +2,7 @@
 import { ref, computed, onMounted, watch } from 'vue'
 import { useWages } from '~/composables/useWages'
 import { wagePersistence } from '~/utils/wagePersistence'
-import { calculateWBProfessionalTax } from '~/utils/taxCalculations'
+import { calculateWBProfessionalTax, evaluatePtLiability, type PtLiabilityIssue } from '~/utils/taxCalculations'
 import { computeEpfDeduction, computeEsicDeduction } from '~~/shared/utils/statutory-rates'
 
 const { loading, fetchWagesByMonth, updateWage, deleteWage, downloadWageSlip, fetchBankAccounts, fetchAvailableMonths, disburseWages } = useWages()
@@ -24,6 +24,9 @@ const selectedWageIds = ref<Set<string>>(new Set())
 const editedWages = ref<Record<string, any>>({})
 const searchTerm = ref('')
 const calculatePT = ref(false)
+const showPtAlertModal = ref(false)
+const ptBypassConfirmed = ref(false)
+const pendingEditPtIssue = ref<PtLiabilityIssue | null>(null)
 const filters = ref({
   project: 'all',
   site: 'all',
@@ -147,7 +150,19 @@ watch(calculatePT, () => {
   })
 })
 
-const handleSaveSingle = async (wageId: string) => {
+const getWagePtCheck = (wageId: string) => {
+  const item = editedWages.value[wageId]
+  if (!item) return { expectedPt: 0, enteredPt: 0, shortfall: 0, status: 'OK' as const }
+  return evaluatePtLiability(item.gross_salary || 0, item.professional_tax, month.value)
+}
+
+const ptEraThresholdLabel = computed(() => {
+  return month.value >= '2026-10'
+    ? 'Oct 2026+ WB PT Slab (Liable when Gross > ₹20,000)'
+    : 'Pre-Oct 2026 WB PT Slab (Liable when Gross > ₹10,000)'
+})
+
+const executeSaveSingle = async (wageId: string) => {
   const item = editedWages.value[wageId]
   if (!item) return
 
@@ -160,6 +175,58 @@ const handleSaveSingle = async (wageId: string) => {
   } catch (err: any) {
     toast.add({ title: 'Update Error', description: err.message, color: 'error' })
   }
+}
+
+const handleSaveSingle = async (wageId: string) => {
+  const item = editedWages.value[wageId]
+  if (!item) return
+
+  const check = evaluatePtLiability(item.gross_salary || 0, item.professional_tax, month.value)
+  if (check.status !== 'OK') {
+    const rawEmp = item._master_roll_raw || existingWages.value.find(w => w._id === wageId)?.master_roll_id
+    pendingEditPtIssue.value = {
+      id: wageId,
+      employeeName: rawEmp?.employee_name || 'Employee',
+      project: item.project || rawEmp?.project || '',
+      site: item.site || rawEmp?.site || '',
+      grossSalary: item.gross_salary || 0,
+      enteredPt: check.enteredPt,
+      expectedPt: check.expectedPt,
+      shortfall: check.shortfall,
+      status: check.status,
+    }
+    ptBypassConfirmed.value = false
+    showPtAlertModal.value = true
+    return
+  }
+
+  await executeSaveSingle(wageId)
+}
+
+const applyPtToEditRowAndReview = () => {
+  const issue = pendingEditPtIssue.value
+  if (!issue) return
+  const item = editedWages.value[issue.id]
+  if (!item) return
+
+  item.professional_tax = issue.expectedPt
+  calculateWageNet(issue.id)
+
+  showPtAlertModal.value = false
+  ptBypassConfirmed.value = false
+
+  toast.add({
+    title: 'WB Professional Tax Applied',
+    description: `Applied ₹${issue.expectedPt.toLocaleString()} PT for ${issue.employeeName}. Review Net Salary and click Save to persist.`,
+    color: 'success'
+  })
+}
+
+const confirmBypassPtAndUpdate = async () => {
+  const issue = pendingEditPtIssue.value
+  if (!issue || !ptBypassConfirmed.value) return
+  showPtAlertModal.value = false
+  await executeSaveSingle(issue.id)
 }
 
 const handleDeleteSingle = async (wageId: string) => {
@@ -249,7 +316,7 @@ onMounted(() => {
           @click="calculatePT = !calculatePT" 
           class="flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-bold transition-all cursor-pointer"
           :class="calculatePT ? 'bg-amber-500 text-white border-amber-600 shadow-sm' : 'bg-gray-50 dark:bg-gray-800 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-700'"
-          title="Toggle West Bengal Professional Tax auto-calculation on Other Deduction"
+          title="Toggle West Bengal Professional Tax auto-calculation on P.Tax"
         >
           <UIcon :name="calculatePT ? 'i-heroicons-check-circle' : 'i-heroicons-minus-circle'" class="w-3.5 h-3.5" />
           <span>Calculate PT</span>
@@ -282,7 +349,7 @@ onMounted(() => {
         </div>
       </div>
       <div class="flex items-center gap-2">
-        <UButton size="xs" color="amber" variant="solid" icon="i-heroicons-banknotes" @click="handleDisburseAll">
+        <UButton size="xs" color="warning" variant="solid" icon="i-heroicons-banknotes" @click="handleDisburseAll">
           Disburse All Dues (₹{{ totalBalanceDue.toLocaleString() }})
         </UButton>
       </div>
@@ -385,15 +452,26 @@ onMounted(() => {
                   class="w-16 px-1 py-0.5 text-center bg-gray-50 dark:bg-gray-800 border rounded text-xs" 
                 />
               </td>
-              <td class="p-1.5 border-r border-gray-50 dark:border-gray-800 text-center" :class="{'bg-amber-500/10 dark:bg-amber-500/20': calculatePT}">
+              <td
+                class="p-1.5 border-r border-gray-50 dark:border-gray-800 text-center"
+                :class="getWagePtCheck(wage._id).status !== 'OK'
+                  ? 'bg-rose-50/90 dark:bg-rose-950/30 ring-1 ring-inset ring-rose-400'
+                  : (calculatePT ? 'bg-amber-500/10 dark:bg-amber-500/20' : '')"
+                :title="getWagePtCheck(wage._id).status !== 'OK' ? `WB PT Due: Expected ₹${getWagePtCheck(wage._id).expectedPt}` : ''"
+              >
                 <input 
                   type="number" 
                   v-model.number="editedWages[wage._id].professional_tax" 
                   @input="calculateWageNet(wage._id)" 
                   class="w-14 px-1 py-0.5 text-center bg-gray-50 dark:bg-gray-800 border rounded text-xs" 
-                  :class="calculatePT ? 'text-amber-600 dark:text-amber-400 font-bold border-amber-300' : 'text-gray-700 dark:text-gray-300'" 
+                  :class="getWagePtCheck(wage._id).status !== 'OK'
+                    ? 'text-rose-600 dark:text-rose-400 font-black border-rose-400'
+                    : (calculatePT ? 'text-amber-600 dark:text-amber-400 font-bold border-amber-300' : 'text-gray-700 dark:text-gray-300')" 
                   placeholder="0" 
                 />
+                <div v-if="getWagePtCheck(wage._id).status !== 'OK'" class="text-[8px] font-black text-rose-600 dark:text-rose-400 leading-none mt-0.5">
+                  Due ₹{{ getWagePtCheck(wage._id).expectedPt }}
+                </div>
               </td>
               <td class="p-1.5 border-r border-gray-50 dark:border-gray-800 text-center">
                 <input 
@@ -427,7 +505,7 @@ onMounted(() => {
                 <UButton 
                   v-if="wage.payment_status === 'PARTIALLY_PAID' || (wage.balance_due && wage.balance_due > 0)" 
                   size="xs" 
-                  color="amber" 
+                  color="warning" 
                   variant="solid" 
                   icon="i-heroicons-banknotes" 
                   :title="'Disburse balance ₹' + (wage.balance_due || 0).toLocaleString()" 
@@ -448,5 +526,63 @@ onMounted(() => {
         </div>
       </div>
     </div>
+
+    <!-- Strict Red-Alert Professional Tax Confirmation Modal (Edit) -->
+    <UModal v-model:open="showPtAlertModal" :ui="{ content: 'w-full sm:max-w-lg' }">
+      <template #header>
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+            <UIcon name="i-heroicons-exclamation-triangle" class="w-6 h-6" />
+          </div>
+          <div>
+            <h3 class="text-sm sm:text-base font-black uppercase tracking-tight text-rose-700 dark:text-rose-400">
+              Statutory Alert: Professional Tax Missing
+            </h3>
+            <p class="text-[11px] font-bold text-slate-500 dark:text-zinc-400">
+              {{ ptEraThresholdLabel }}
+            </p>
+          </div>
+        </div>
+      </template>
+
+      <template #body>
+        <div v-if="pendingEditPtIssue" class="space-y-4 text-xs">
+          <div class="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-900 dark:text-rose-200 space-y-1.5">
+            <p class="font-bold">
+              <strong>{{ pendingEditPtIssue.employeeName }}</strong> has Gross Salary <span class="font-mono">₹{{ Math.round(pendingEditPtIssue.grossSalary).toLocaleString() }}</span> for <span class="font-mono">{{ month }}</span>, requiring <span class="font-mono font-black">₹{{ pendingEditPtIssue.expectedPt.toLocaleString() }}</span> WB PT (currently <span class="font-mono">₹{{ pendingEditPtIssue.enteredPt.toLocaleString() }}</span>).
+            </p>
+            <p class="text-[11px] text-rose-700 dark:text-rose-300">
+              Saving without statutory PT will under-deduct liability and recalculate General Ledger entries without PT.
+            </p>
+          </div>
+
+          <label class="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-200 dark:border-zinc-700 cursor-pointer select-none">
+            <input type="checkbox" v-model="ptBypassConfirmed" class="mt-0.5 rounded accent-rose-600 w-4 h-4" />
+            <span class="text-[11px] font-bold text-slate-700 dark:text-zinc-200 leading-snug">
+              I confirm this employee is exempt from West Bengal Professional Tax (e.g., non-West Bengal site or statutory exemption).
+            </span>
+          </label>
+
+          <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-zinc-700">
+            <UButton color="neutral" variant="outline" label="Cancel" @click="showPtAlertModal = false" />
+            <UButton
+              color="error"
+              variant="soft"
+              icon="i-heroicons-shield-exclamation"
+              :disabled="!ptBypassConfirmed || loading"
+              :loading="loading"
+              label="Update Anyway Without PT"
+              @click="confirmBypassPtAndUpdate"
+            />
+            <UButton
+              color="success"
+              icon="i-heroicons-check-circle"
+              :label="`Apply ₹${pendingEditPtIssue.expectedPt} PT & Review`"
+              @click="applyPtToEditRowAndReview"
+            />
+          </div>
+        </div>
+      </template>
+    </UModal>
   </div>
 </template>

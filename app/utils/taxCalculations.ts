@@ -112,3 +112,36 @@ export const calculateWBProfessionalTax = (
   // Fallback — return last slab's tax (should be reached via Infinity ceiling).
   return era.slabs[era.slabs.length - 1]!.tax
 }
+
+export interface PtLiabilityIssue {
+  id: string
+  employeeName: string
+  project: string
+  site: string
+  grossSalary: number
+  enteredPt: number
+  expectedPt: number
+  shortfall: number
+  status: 'MISSING' | 'UNDERDEDUCTED'
+}
+
+/**
+ * Evaluate whether a wage row has missing or under-deducted WB Professional Tax.
+ */
+export const evaluatePtLiability = (
+  grossSalary: number,
+  enteredPt: number | undefined | null,
+  salaryMonth?: string,
+): { expectedPt: number; enteredPt: number; shortfall: number; status: 'OK' | 'MISSING' | 'UNDERDEDUCTED' } => {
+  const expectedPt = calculateWBProfessionalTax(grossSalary, salaryMonth)
+  const actualPt = Math.max(0, Number(enteredPt) || 0)
+  if (expectedPt <= 0 || actualPt >= expectedPt) {
+    return { expectedPt, enteredPt: actualPt, shortfall: 0, status: 'OK' }
+  }
+  return {
+    expectedPt,
+    enteredPt: actualPt,
+    shortfall: parseFloat((expectedPt - actualPt).toFixed(2)),
+    status: actualPt <= 0 ? 'MISSING' : 'UNDERDEDUCTED',
+  }
+}
