@@ -1,6 +1,6 @@
 import { defineEventHandler, getQuery } from 'h3';
-import { runTelegramExpiryCheck } from '../../utils/telegram-expiry-checker';
-import { assertCronAuth } from '../../utils/telegram-security';
+import { runTelegramExpiryCheck } from '../../cron/check-expiries';
+import { assertCronAuth } from '../../cron/_shared';
 
 export default defineEventHandler(async (event) => {
   assertCronAuth(event);
