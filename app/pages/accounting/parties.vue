@@ -259,15 +259,17 @@ interface PartyTheme {
   hoverBorder: string;
 }
 
+const DEFAULT_PARTY_THEME: PartyTheme = {
+  name: 'primary',
+  color: 'primary',
+  avatarBg: 'bg-emerald-600 text-white',
+  headerBg: 'bg-gradient-to-br from-emerald-500/15 via-emerald-500/5 to-transparent',
+  hoverBorder: 'hover:border-emerald-400'
+};
+
 // 6 Balanced Nuxt UI Themes with dynamic avatars, headers, and buttons
 const NUXT_UI_THEMES: PartyTheme[] = [
-  {
-    name: 'primary',
-    color: 'primary',
-    avatarBg: 'bg-emerald-600 text-white',
-    headerBg: 'bg-gradient-to-br from-emerald-500/15 via-emerald-500/5 to-transparent',
-    hoverBorder: 'hover:border-emerald-400'
-  },
+  DEFAULT_PARTY_THEME,
   {
     name: 'info',
     color: 'info',
@@ -313,7 +315,7 @@ function getPartyTheme(party: any): PartyTheme {
     hash = (hash * 31 + seed.charCodeAt(i)) & 0xffffffff;
   }
   const index = Math.abs(hash) % NUXT_UI_THEMES.length;
-  return NUXT_UI_THEMES[index];
+  return NUXT_UI_THEMES[index] ?? DEFAULT_PARTY_THEME;
 }
 
 // Distinct semantic badge color by party type

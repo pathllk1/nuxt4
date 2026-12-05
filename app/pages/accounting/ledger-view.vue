@@ -142,7 +142,7 @@
                 <div class="flex items-center justify-center gap-1">
                   <UButton
                     v-if="entry.voucherGroupId || entry.voucherNo"
-                    size="2xs"
+                    size="xs"
                     color="neutral"
                     variant="ghost"
                     icon="i-heroicons-eye"
@@ -152,7 +152,7 @@
                   />
                   <UButton
                     v-if="isEditableVoucher(entry)"
-                    size="2xs"
+                    size="xs"
                     color="primary"
                     variant="ghost"
                     icon="i-heroicons-pencil-square"

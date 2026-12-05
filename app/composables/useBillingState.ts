@@ -73,7 +73,7 @@ export function extractGstStateCode(
   if (gstin && gstin !== 'UNREGISTERED') {
     const clean = String(gstin).trim().toUpperCase();
     const match = clean.match(/^(\d{2})/);
-    if (match) return match[1];
+    if (match?.[1]) return match[1];
   }
   // 2. Explicit 2-digit state code
   if (stateCode) {

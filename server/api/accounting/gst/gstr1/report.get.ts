@@ -196,8 +196,8 @@ export default defineEventHandler(async (event) => {
     const documentSummary = [
       {
         nature_of_document: 'Invoices for outward supply',
-        from_sr_no: bills.length > 0 ? bills[0].bno : (cancelledBills.length > 0 ? cancelledBills[0].bno : 'N/A'),
-        to_sr_no: bills.length > 0 ? bills[bills.length - 1].bno : (cancelledBills.length > 0 ? cancelledBills[cancelledBills.length - 1].bno : 'N/A'),
+        from_sr_no: bills[0]?.bno ?? cancelledBills[0]?.bno ?? 'N/A',
+        to_sr_no: bills.at(-1)?.bno ?? cancelledBills.at(-1)?.bno ?? 'N/A',
         total_number: totalBillsCount,
         cancelled_number: cancelledBills.length,
         net_issued_number: bills.length

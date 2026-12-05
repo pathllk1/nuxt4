@@ -602,6 +602,7 @@ import AccountSelectMenu from './AccountSelectMenu.vue';
 
 interface LocalVoucherEntry {
   accountHead: string;
+  accountType?: string;
   amount: number;
   isDeduction?: boolean;
   debitAmount?: number;

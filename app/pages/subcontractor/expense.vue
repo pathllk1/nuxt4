@@ -228,7 +228,7 @@ const form = reactive<{
 }>({
   amount: 0,
   category: 'LABOR',
-  expenseDate: new Date().toISOString().split('T')[0],
+  expenseDate: new Date().toISOString().slice(0, 10),
   paymentMode: 'CASH',
   vendorOrPayee: '',
   notes: '',

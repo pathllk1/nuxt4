@@ -484,7 +484,7 @@
                   ₹{{ formatINR(unalloc.amount) }}
                 </span>
                 <UButton
-                  size="2xs"
+                  size="xs"
                   color="primary"
                   variant="solid"
                   icon="i-lucide-link"

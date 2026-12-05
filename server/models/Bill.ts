@@ -73,6 +73,8 @@ export interface IBill extends Document {
   dispatchThrough?: string;
   narration?: string;
   reverseCharge: boolean;
+  supplyType?: string;
+  ineligibleItc?: boolean;
 
   irn?: string;
   irnDate?: string;
@@ -165,6 +167,8 @@ const BillSchema: Schema = new Schema(
     dispatchThrough: { type: String },
     narration: { type: String },
     reverseCharge: { type: Boolean, default: false },
+    supplyType: { type: String },
+    ineligibleItc: { type: Boolean, default: false },
 
     irn: { type: String },
     irnDate: { type: String },

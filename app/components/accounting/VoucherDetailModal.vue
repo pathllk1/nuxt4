@@ -339,11 +339,20 @@ const voucherTitle = computed(() => {
   return 'Journal Entry';
 });
 
-const displayLegs = computed(() => {
+interface VoucherDisplayLeg {
+  accountHead: string;
+  accountType: string;
+  debitAmount: number;
+  creditAmount: number;
+  narration: string;
+  isDeduction: boolean;
+}
+
+const displayLegs = computed<VoucherDisplayLeg[]>(() => {
   if (!voucherData.value) return [];
   // If rawEntries from Ledger exist, display all legs directly
   if (Array.isArray(voucherData.value.rawEntries) && voucherData.value.rawEntries.length > 0) {
-    return voucherData.value.rawEntries.map((leg: any) => ({
+    return voucherData.value.rawEntries.map((leg: any): VoucherDisplayLeg => ({
       accountHead: leg.accountHead,
       accountType: leg.accountType,
       debitAmount: Number(leg.debitAmount || 0),
@@ -354,7 +363,7 @@ const displayLegs = computed(() => {
   }
 
   // Fallback to reconstructed entries
-  const legs: any[] = [];
+  const legs: VoucherDisplayLeg[] = [];
   const vtype = voucherData.value.vtype || 'PAYMENT';
 
   if (vtype === 'PAYMENT' && voucherData.value.mainAccount) {

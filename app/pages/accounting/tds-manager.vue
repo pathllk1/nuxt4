@@ -395,9 +395,10 @@
     </UCard>
 
     <!-- DB Double-Entry Audit Modal -->
-    <UModal v-model="showAuditModal">
-      <UCard :ui="{ ring: '', divide: 'divide-y divide-gray-100 dark:divide-zinc-800' }">
-        <template #header>
+    <UModal v-model:open="showAuditModal">
+      <template #content>
+        <UCard :ui="{ root: 'divide-y divide-gray-100 dark:divide-zinc-800 ring-0' }">
+          <template #header>
           <div class="flex items-center justify-between">
             <div class="flex items-center gap-2">
               <UIcon name="i-heroicons-shield-check" class="w-5 h-5 text-emerald-500" />
@@ -471,7 +472,8 @@
             </div>
           </div>
         </div>
-      </UCard>
+        </UCard>
+      </template>
     </UModal>
   </div>
 </template>

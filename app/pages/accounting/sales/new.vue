@@ -335,6 +335,7 @@ const { saveFocus, restoreFocus, trackPageFocus, handleEnterKey, handleBackspace
 
 const docTypeSelectRef = ref<HTMLSelectElement | null>(null);
 const billDateInputRef = ref<HTMLInputElement | null>(null);
+const firstInputRef = computed<HTMLElement | null>(() => docTypeSelectRef.value || billDateInputRef.value);
 const firmGstinSelectRef = ref<HTMLSelectElement | null>(null);
 const txTypeSelectRef = ref<HTMLSelectElement | null>(null);
 const reverseChargeInputRef = ref<HTMLInputElement | null>(null);
@@ -653,7 +654,7 @@ function resetFormState() {
   state.meta.dispatchThrough = '';
   state.meta.narration = '';
   state.meta.reverseCharge = false;
-  state.meta.billDate = new Date().toISOString().split('T')[0];
+  state.meta.billDate = new Date().toISOString().slice(0, 10);
   state.meta.billNo = '';
   state.otherCharges = [];
   state.currentBill = null;

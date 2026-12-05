@@ -9,19 +9,20 @@
  */
 
 export interface IBillItemCalculationInput {
-  qty?: number | string;
-  rate?: number | string;
-  amount?: number | string;
-  disc?: number | string;
-  grate?: number | string;
-  gstRate?: number | string;
+  qty?: number | string | null;
+  rate?: number | string | null;
+  amount?: number | string | null;
+  disc?: number | string | null;
+  grate?: number | string | null;
+  gstRate?: number | string | null;
   [key: string]: any;
 }
 
 export interface IOtherChargeCalculationInput {
-  amount?: number | string;
-  grate?: number | string;
-  gstRate?: number | string;
+  name?: string | null;
+  amount?: number | string | null;
+  grate?: number | string | null;
+  gstRate?: number | string | null;
   [key: string]: any;
 }
 

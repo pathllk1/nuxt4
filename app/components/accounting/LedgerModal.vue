@@ -115,10 +115,8 @@ const filteredGroups = computed(() => {
       groupKey = 'LIABILITIES'; groupTitle = 'Liabilities & Provisions'; groupIcon = '🛡️'; order = 9;
     }
 
-    if (!groups[groupKey]) {
-      groups[groupKey] = { title: groupTitle, icon: groupIcon, order, items: [] };
-    }
-    groups[groupKey].items.push(acc);
+    const group = groups[groupKey] || (groups[groupKey] = { title: groupTitle, icon: groupIcon, order, items: [] });
+    group.items.push(acc);
   });
 
   return Object.values(groups).sort((a, b) => a.order - b.order);

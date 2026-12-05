@@ -50,15 +50,15 @@ export default defineEventHandler(async (event) => {
       });
     }
 
-    const partyInfo = await resolvePartyLocation(partyDoc, meta?.partyGstin);
-    const { firmLoc, firmStateCode } = await resolveFirmLocation(firmIdObj, meta?.firmGstin);
+    const partyInfo = await resolvePartyLocation(partyDoc, meta?.partyGstin ?? undefined);
+    const { firmLoc, firmStateCode } = await resolveFirmLocation(firmIdObj, meta?.firmGstin ?? undefined);
 
     const billType = (meta?.billType || 'intra-state').toLowerCase();
-    const billNo = await getNextBillNumber(firmIdObj, 'PURCHASE', meta?.billDate);
+    const billNo = await getNextBillNumber(firmIdObj, 'PURCHASE', meta?.billDate ?? undefined);
     const voucherId = await getNextVoucherNumber(firmIdObj);
 
     const gstEnabled = await isGstEnabled(firmIdObj);
-    const totals = calcBillTotals(cart, otherCharges, gstEnabled, billType, !!meta?.reverseCharge, getEffectiveItemQty);
+    const totals = calcBillTotals(cart, otherCharges || [], gstEnabled, billType, !!meta?.reverseCharge, getEffectiveItemQty);
 
     const processedItems = cart.map((item: any) => {
       const qty = getEffectiveItemQty(item);

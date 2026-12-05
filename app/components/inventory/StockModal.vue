@@ -308,6 +308,7 @@ function handleSearchKeydown(e: KeyboardEvent) {
     e.preventDefault();
     if (flatNavigableList.value.length > 0 && selectedIndex.value < flatNavigableList.value.length) {
       const item = flatNavigableList.value[selectedIndex.value];
+      if (!item) return;
       if (item.type === 'batch') {
         selectRow(item.stock, item.batch);
       } else {
@@ -331,6 +332,7 @@ function handleSearchKeydown(e: KeyboardEvent) {
     e.preventDefault();
     if (flatNavigableList.value.length > 0 && selectedIndex.value < flatNavigableList.value.length) {
       const item = flatNavigableList.value[selectedIndex.value];
+      if (!item) return;
       emit('edit-stock', item.stock);
     }
   } else if (e.key === 'Escape') {

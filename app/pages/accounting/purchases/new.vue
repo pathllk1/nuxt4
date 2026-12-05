@@ -713,7 +713,7 @@ function resetFormState() {
   state.meta.narration = '';
   state.meta.reverseCharge = false;
   state.meta.supplierBillNo = '';
-  state.meta.billDate = new Date().toISOString().split('T')[0];
+  state.meta.billDate = new Date().toISOString().slice(0, 10);
   state.meta.billNo = '';
   state.otherCharges = [];
   state.currentBill = null;

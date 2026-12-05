@@ -41,11 +41,11 @@ export default defineEventHandler(async (event) => {
       throw createError({ statusCode: 404, statusMessage: 'Party not found' });
     }
 
-    const partyInfo = await resolvePartyLocation(partyDoc, meta?.partyGstin);
-    const { firmLoc, firmStateCode } = await resolveFirmLocation(firmIdObj, meta?.firmGstin);
+    const partyInfo = await resolvePartyLocation(partyDoc, meta?.partyGstin ?? undefined);
+    const { firmLoc, firmStateCode } = await resolveFirmLocation(firmIdObj, meta?.firmGstin ?? undefined);
 
     const billType = (meta?.billType || 'intra-state').toLowerCase();
-    const billNo = await getNextBillNumber(firmIdObj, 'ACCOUNTING_SALES', meta?.billDate);
+    const billNo = await getNextBillNumber(firmIdObj, 'ACCOUNTING_SALES', meta?.billDate ?? undefined);
     const voucherId = await getNextVoucherNumber(firmIdObj);
 
     // Build virtual cart items for calcBillTotals compatibility
@@ -57,7 +57,7 @@ export default defineEventHandler(async (event) => {
     }));
 
     const gstEnabled = await isGstEnabled(firmIdObj);
-    const totals = calcBillTotals(virtualCart, otherCharges, gstEnabled, billType, !!meta?.reverseCharge);
+    const totals = calcBillTotals(virtualCart, otherCharges || [], gstEnabled, billType, !!meta?.reverseCharge);
 
     // Process items for Bill storage
     const processedItems = cart.map((item: any) => {
@@ -178,7 +178,7 @@ export default defineEventHandler(async (event) => {
       if (item.ledgerAccountId) {
         const updateFields: any = {};
         if (item.sacCode) updateFields.hsn_sac = item.sacCode;
-        if (item.gstRate !== undefined && item.gstRate !== null) updateFields.gst_rate = parseFloat(item.gstRate) || 0;
+        if (item.gstRate !== undefined && item.gstRate !== null) updateFields.gst_rate = parseFloat(String(item.gstRate)) || 0;
         if (item.description) updateFields.description = item.description;
 
         if (Object.keys(updateFields).length > 0) {

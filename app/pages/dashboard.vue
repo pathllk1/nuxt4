@@ -722,7 +722,7 @@ const confirmDeleteMember = async (userId: string) => {
                 <UIcon name="i-heroicons-chevron-right" class="h-4 w-4 text-white/75 transition-transform group-hover:translate-x-0.5 group-hover:text-white" />
               </NuxtLink>
 
-              <NuxtLink to="/subcontractor" class="group flex items-center justify-between rounded-2xl border border-white/20 bg-transparent p-2.5 no-underline transition-all hover:border-white/50 hover:bg-white/[0.06]">
+              <NuxtLink to="/accounting/subcontractor-monitoring" class="group flex items-center justify-between rounded-2xl border border-white/20 bg-transparent p-2.5 no-underline transition-all hover:border-white/50 hover:bg-white/[0.06]">
                 <div class="flex items-center gap-2.5">
                   <span class="flex h-8 w-8 items-center justify-center rounded-xl border border-white/30 bg-transparent text-amber-200 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
                     <UIcon name="i-heroicons-wrench-screwdriver" class="h-4 w-4" />

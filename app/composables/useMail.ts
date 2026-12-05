@@ -29,17 +29,21 @@ function getTodayDateString(): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 }
 
-// Composer state
-const isComposerOpen = ref<boolean>(false);
-const composerState = ref<'docked' | 'maximized' | 'minimized'>('docked');
-const composerData = ref<{
+export interface MailComposerData {
   to?: string[];
   cc?: string[];
   subject?: string;
   bodyHtml?: string;
+  bodyText?: string;
   inReplyTo?: string;
   references?: string;
-}>({});
+  threadId?: string;
+}
+
+// Composer state
+const isComposerOpen = ref<boolean>(false);
+const composerState = ref<'docked' | 'maximized' | 'minimized'>('docked');
+const composerData = ref<MailComposerData>({});
 
 export function useMail() {
   const { apiFetch } = useAuth();
@@ -458,16 +462,7 @@ export function useMail() {
   }
 
   // 8. Composer Controls
-  function openComposer(initialData: {
-    to?: string[];
-    cc?: string[];
-    subject?: string;
-    bodyHtml?: string;
-    bodyText?: string;
-    inReplyTo?: string;
-    references?: string;
-    threadId?: string;
-  } = {}) {
+  function openComposer(initialData: MailComposerData = {}) {
     composerData.value = initialData;
     isComposerOpen.value = true;
     composerState.value = 'docked';
