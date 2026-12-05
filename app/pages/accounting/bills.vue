@@ -502,10 +502,13 @@
 import { ref, reactive, onMounted, onBeforeUnmount, computed, watch, nextTick } from 'vue';
 import { useRouter } from 'vue-router';
 import { useBilling } from '@/composables/useBilling';
+import { useConfirm } from '@/composables/useConfirm';
 import { api } from '@/utils/api';
 import BillDetailsModal from '@/components/accounting/BillDetailsModal.vue';
 
 const router = useRouter();
+const toast = useToast();
+const { confirm } = useConfirm();
 const { bills, fetchBills, loading } = useBilling();
 
 const selectedBillId = ref<string | null>(null);
@@ -865,12 +868,19 @@ function handleReturn(bill: any) {
 }
 
 async function handleCancel(id: string) {
-  if (!confirm('Are you sure you want to cancel this bill? This will reverse all stock and ledger effects.')) return;
+  const confirmed = await confirm({
+    title: 'Cancel Bill',
+    message: 'Are you sure you want to cancel this bill?',
+    warningText: 'This will reverse all associated stock and ledger effects.',
+    variant: 'danger',
+    confirmLabel: 'Cancel Bill',
+  });
+  if (!confirmed) return;
   try {
     await api.post(`/accounting/bills/${id}/cancel`, { reason: 'User requested cancellation' });
     handleFilterChange();
   } catch (err) {
-    alert('Cancellation failed');
+    toast.add({ title: 'Cancellation Failed', description: 'Unable to cancel bill.', color: 'error' });
   }
 }
 
@@ -884,7 +894,7 @@ async function downloadPDF(bill: any) {
     link.click();
     window.URL.revokeObjectURL(url);
   } catch (err) {
-    alert('PDF download failed.');
+    toast.add({ title: 'Download Failed', description: 'PDF download failed.', color: 'error' });
   }
 }
 
@@ -899,7 +909,7 @@ async function exportPDF() {
     const url = `/accounting/bills/export/pdf${queryStr ? '?' + queryStr : ''}`;
     await (api as any).download(url, `Bills_Register_Report.pdf`);
   } catch (err) {
-    alert('PDF export failed.');
+    toast.add({ title: 'Export Failed', description: 'PDF export failed.', color: 'error' });
   }
 }
 
@@ -914,7 +924,7 @@ async function exportExcel() {
     const url = `/accounting/bills/export${queryStr ? '?' + queryStr : ''}`;
     await (api as any).download(url, `Bills_Register.xlsx`);
   } catch (err) {
-    alert('Excel export failed.');
+    toast.add({ title: 'Export Failed', description: 'Excel export failed.', color: 'error' });
   }
 }
 </script>

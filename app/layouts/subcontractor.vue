@@ -149,13 +149,21 @@
 <script setup lang="ts">
 import { useRoute, useRouter } from 'vue-router';
 import { useAuth } from '../composables/useAuth';
+import { useConfirm } from '../composables/useConfirm';
 
 const route = useRoute();
 const router = useRouter();
 const { user, logout } = useAuth();
+const { confirm } = useConfirm();
 
-const handleLogout = () => {
-  if (confirm('Log out from Subcontractor Portal?')) {
+const handleLogout = async () => {
+  const confirmed = await confirm({
+    title: 'Log Out',
+    message: 'Log out from Subcontractor Portal?',
+    variant: 'warning',
+    confirmLabel: 'Log Out',
+  });
+  if (confirmed) {
     logout({ redirect: true });
     router.push('/login');
   }

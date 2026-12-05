@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
 import { useAuth } from '@/composables/useAuth'
+import { useConfirm } from '@/composables/useConfirm'
 
 const props = defineProps<{
   isOpen: boolean
@@ -9,6 +10,8 @@ const props = defineProps<{
 const emit = defineEmits(['close', 'saved'])
 
 const { apiFetch } = useAuth()
+const toast = useToast()
+const { confirm } = useConfirm()
 const total = ref(0)
 const employees = ref<any[]>([])
 const loading = ref(false)
@@ -98,7 +101,7 @@ const handleSave = async () => {
   }))
 
   if (updateArray.length === 0) {
-    alert('No changes to save')
+    toast.add({ title: 'No Changes', description: 'No changes to save', color: 'warning' })
     return
   }
 
@@ -106,20 +109,26 @@ const handleSave = async () => {
   try {
     const result = await apiFetch('/api/master-rolls/bulk-update', { method: 'PUT', body: { updates: updateArray } })
     if (result.success) {
-      alert(`Successfully updated ${result.updated} employees`)
+      toast.add({ title: 'Updated', description: `Successfully updated ${result.updated} employees`, color: 'success' })
       emit('saved')
       emit('close')
     }
   } catch (error: any) {
-    alert('Error: ' + (error.message || 'Failed to update'))
+    toast.add({ title: 'Update Failed', description: error.message || 'Failed to update', color: 'error' })
   } finally {
     saving.value = false
   }
 }
 
-const close = () => {
+const close = async () => {
   if (Object.keys(updates.value).length > 0) {
-    if (confirm('Discard all unsaved changes?')) {
+    const confirmed = await confirm({
+      title: 'Discard Unsaved Changes',
+      message: 'Discard all unsaved changes?',
+      variant: 'warning',
+      confirmLabel: 'Discard Changes',
+    })
+    if (confirmed) {
       emit('close')
     }
   } else {

@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue';
 import { useWorkTracker } from '~/composables/useWorkTracker';
+import { useConfirm } from '~/composables/useConfirm';
 import type { ExpenseCategory } from '~/types/work-tracker';
 
 const state = useWorkTracker();
+const { confirm } = useConfirm();
 
 onMounted(async () => {
   await state.firebaseAuth.fetchAuthStatus();
@@ -22,7 +24,13 @@ const handleConnectGoogle = async () => {
 };
 
 const handleDisconnectGoogle = async () => {
-  if (!confirm('Are you sure you want to disconnect your Google Account from Work Tracker?')) return;
+  const confirmed = await confirm({
+    title: 'Disconnect Google Account',
+    message: 'Are you sure you want to disconnect your Google Account from Work Tracker?',
+    variant: 'warning',
+    confirmLabel: 'Disconnect',
+  });
+  if (!confirmed) return;
   const ok = await state.firebaseAuth.unlinkGoogle();
   if (ok) {
     state.showToast('Google Account disconnected', 'info');

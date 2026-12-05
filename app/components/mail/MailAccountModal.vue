@@ -3,6 +3,7 @@ import { reactive, ref, watch } from 'vue';
 import { useAuth } from '@/composables/useAuth';
 import { useMailVault } from '@/composables/useMailVault';
 import { useMail } from '@/composables/useMail';
+import { useConfirm } from '@/composables/useConfirm';
 import { useToast } from '#imports';
 
 const props = defineProps<{
@@ -27,6 +28,7 @@ const {
   syncMailbox
 } = useMail();
 const toast = useToast();
+const { confirm } = useConfirm();
 
 const activeTab = ref<'connected' | 'add'>('connected');
 
@@ -59,7 +61,14 @@ const onSwitchAccount = async (account: any) => {
 
 const deletingId = ref<string | null>(null);
 const onDeleteAccount = async (account: any) => {
-  if (!confirm(`Are you sure you want to disconnect ${account.emailAddress}? Local credentials and synced cache will be removed.`)) {
+  const confirmed = await confirm({
+    title: 'Disconnect Mailbox',
+    message: `Are you sure you want to disconnect ${account.emailAddress}?`,
+    warningText: 'Local credentials and synced cache will be removed.',
+    variant: 'danger',
+    confirmLabel: 'Disconnect',
+  });
+  if (!confirmed) {
     return;
   }
   deletingId.value = account.id;

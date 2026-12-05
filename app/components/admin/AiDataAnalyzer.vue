@@ -45,9 +45,16 @@ async function checkAiConfig() {
     if (isAiSetupComplete.value && provider && model) {
       await fetchAiModels(provider)
       if (!aiModels.value.some(m => m.id === model)) {
-        activeModel.value = ''
-        isAiSetupComplete.value = false
-        await saveSetting('selectedModel', '')
+        const freeFallback = aiModels.value.find(m => m.isFree)?.id || ''
+        if (freeFallback) {
+          activeModel.value = freeFallback
+          await saveSetting('selectedModel', freeFallback)
+          await saveSetting(`lastModel_${provider}`, freeFallback)
+        } else {
+          activeModel.value = ''
+          isAiSetupComplete.value = false
+          await saveSetting('selectedModel', '')
+        }
       }
     }
   } catch (err: any) {
@@ -158,14 +165,19 @@ onMounted(() => {
   <div class="space-y-4">
     <!-- Config Banner -->
     <div class="flex items-center justify-between p-3 bg-indigo-50/60 dark:bg-indigo-950/30 rounded-xl border border-indigo-100 dark:border-indigo-900/60">
-      <div class="flex items-center gap-3">
-        <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
-        <div>
-          <h4 class="text-xs font-bold text-slate-800 dark:text-slate-200">AI Diagnostics Engine</h4>
-          <p class="text-[10px] text-slate-500">
-            Provider: <span class="font-bold text-slate-700 dark:text-slate-300 uppercase">{{ activeProvider || 'None' }}</span> | 
-            Model: <span class="font-bold text-slate-700 dark:text-slate-300">{{ activeModel || 'None' }}</span>
-          </p>
+      <div>
+        <div class="flex items-center gap-3">
+          <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
+          <div>
+            <h4 class="text-xs font-bold text-slate-800 dark:text-slate-200">AI Diagnostics Engine</h4>
+            <p class="text-[10px] text-slate-500">
+              Provider: <span class="font-bold text-slate-700 dark:text-slate-300 uppercase">{{ activeProvider || 'None' }}</span> | 
+              Model: <span class="font-bold text-slate-700 dark:text-slate-300">{{ activeModel || 'None' }}</span>
+            </p>
+            <p class="text-[10px] text-amber-600 dark:text-amber-400 mt-0.5">
+              Note: Free-tier providers (e.g., Gemini Free / OpenRouter :free) may log or train on prompts and enforce tight TPM/RPD caps. Avoid sending sensitive PII.
+            </p>
+          </div>
         </div>
       </div>
       <UButton size="xs" variant="soft" color="primary" label="Configure AI Keys" icon="i-heroicons-cog-6-tooth" @click="emit('open-settings')" />

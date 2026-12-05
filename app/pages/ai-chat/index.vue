@@ -277,18 +277,13 @@ const handleSelectConversation = async (id: string) => {
 };
 
 const handleSelectProvider = async (provider: string) => {
-  aiChat.selectProvider(provider);
-  if (hasKeys[provider]) {
-    await aiChat.fetchModels(provider);
-  }
+  await aiChat.selectProvider(provider);
 };
 
 const handleKeysChanged = async () => {
   await refreshKeyStatus();
-  if (hasKeys[aiChat.selectedProvider.value]) {
+  if (hasKeys[aiChat.selectedProvider.value] || !autoSelectProviderWithKey()) {
     await aiChat.fetchModels();
-  } else {
-    autoSelectProviderWithKey();
   }
 };
 
@@ -311,10 +306,8 @@ onMounted(async () => {
     aiChat.selectedProvider.value = savedProvider;
   }
 
-  if (hasKeys[aiChat.selectedProvider.value]) {
+  if (hasKeys[aiChat.selectedProvider.value] || !autoSelectProviderWithKey()) {
     await aiChat.fetchModels();
-  } else {
-    autoSelectProviderWithKey();
   }
 
   setTimeout(() => chatInput.value?.focus(), 100);

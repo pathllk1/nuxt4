@@ -473,6 +473,7 @@ const selectedVouchers = ref<Set<string>>(new Set());
 const showBatchPostModal = ref(false);
 
 const { lookupGstin } = useGstinLookup();
+const toast = useToast();
 const verifyingGstins = ref<Set<string>>(new Set());
 
 async function verifySingleDaybookGstin(gstin: string) {
@@ -497,7 +498,7 @@ async function verifySingleDaybookGstin(gstin: string) {
       };
     }
   } catch (err: any) {
-    alert(`Failed to verify ${norm}: ${err?.message || err}`);
+    toast.add({ title: 'Verification Failed', description: `Failed to verify ${norm}: ${err?.message || err}`, color: 'error' });
   } finally {
     verifyingGstins.value.delete(norm);
   }
@@ -702,7 +703,7 @@ async function triggerServerSync() {
     }
   } catch (err: any) {
     console.error('Server sync error:', err);
-    alert('Failed to sync with DB & GST Portal: ' + (err.data?.statusMessage || err.message));
+    toast.add({ title: 'Sync Failed', description: err.data?.statusMessage || err.message || 'Failed to sync with DB & GST Portal', color: 'error' });
   } finally {
     isSyncing.value = false;
   }

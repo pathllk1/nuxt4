@@ -227,6 +227,8 @@ const emit = defineEmits<{
   'posted': [results: any];
 }>();
 
+const toast = useToast();
+
 const voucherNumbering = ref<'EXCEL' | 'AUTO_ERP'>('EXCEL');
 const skipDuplicates = ref(true);
 const isPosting = ref(false);
@@ -276,7 +278,7 @@ async function submitBatchPost() {
       postResults.value = res.results;
     }
   } catch (err: any) {
-    alert('Failed to post vouchers: ' + (err.data?.statusMessage || err.message));
+    toast.add({ title: 'Posting Failed', description: err.data?.statusMessage || err.message || 'Failed to post vouchers', color: 'error' });
   } finally {
     isPosting.value = false;
   }

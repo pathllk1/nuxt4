@@ -1,4 +1,23 @@
-import { parseRateLimitError, type AIProvider, type ChatParams, type ChatChunk, type ModelInfo } from './base';
+import {
+  parseOpenAIStream,
+  parseRateLimitError,
+  sortModelsByPreference,
+  type AIProvider,
+  type ChatParams,
+  type ChatChunk,
+  type ModelInfo,
+} from './base';
+
+const PREFERRED_OPENROUTER_MODELS = [
+  'openrouter/free',
+  'google/gemma-4-31b-it:free',
+  'google/gemma-4-26b-a4b-it:free',
+  'nvidia/nemotron-3-ultra-550b-a55b:free',
+  'nvidia/nemotron-3-ultra:free',
+  'nvidia/nemotron-3.5-super-vl:free',
+  'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free',
+  'baidu/ernie-5.5-flash-preview:free',
+];
 
 export class OpenRouterProvider implements AIProvider {
   readonly name = 'openrouter';
@@ -7,6 +26,7 @@ export class OpenRouterProvider implements AIProvider {
   private readonly baseUrl = 'https://openrouter.ai/api/v1';
 
   async validateKey(apiKey: string): Promise<boolean> {
+    if (!apiKey?.trim()) return false;
     try {
       const res = await fetch(`${this.baseUrl}/auth/key`, {
         method: 'GET',
@@ -23,9 +43,14 @@ export class OpenRouterProvider implements AIProvider {
 
   async listModels(apiKey: string): Promise<ModelInfo[]> {
     try {
+      const headers: Record<string, string> = {};
+      if (apiKey?.trim()) {
+        headers.Authorization = `Bearer ${apiKey}`;
+      }
+
       const res = await fetch(`${this.baseUrl}/models`, {
         method: 'GET',
-        headers: { Authorization: `Bearer ${apiKey}` },
+        headers,
         signal: AbortSignal.timeout(15000),
       });
 
@@ -35,25 +60,33 @@ export class OpenRouterProvider implements AIProvider {
       const models: ModelInfo[] = [];
 
       for (const m of data.data || []) {
-        const isFree = m.id?.includes(':free') ||
-          (m.pricing?.prompt === '0' && m.pricing?.completion === '0');
+        const id: string = m.id || '';
+        if (!id) continue;
 
         models.push({
-          id: m.id,
-          name: m.name || m.id,
+          id,
+          name: m.name || id,
           provider: this.name,
-          isFree,
+          isFree: this.isFreeModel(m),
           contextWindow: m.context_length,
           description: m.description?.substring(0, 200),
         });
       }
 
-      models.sort((a, b) => {
-        if (a.isFree !== b.isFree) return a.isFree ? -1 : 1;
-        return a.name.localeCompare(b.name);
-      });
+      if (!models.some(m => m.id === 'openrouter/free')) {
+        models.unshift({
+          id: 'openrouter/free',
+          name: 'OpenRouter Free Auto-Router',
+          provider: this.name,
+          isFree: true,
+          contextWindow: 131072,
+          description: 'Automatically selects an active free model matching your request.',
+        });
+      }
 
-      return models.length > 0 ? models : this.getDefaultModels();
+      return models.length > 0
+        ? sortModelsByPreference(models, PREFERRED_OPENROUTER_MODELS)
+        : this.getDefaultModels();
     } catch {
       return this.getDefaultModels();
     }
@@ -110,83 +143,43 @@ export class OpenRouterProvider implements AIProvider {
       throw new Error(errorBody?.error?.message || `OpenRouter API error: ${response.status}`);
     }
 
-    yield* this.parseOpenAIStream(response);
+    yield* parseOpenAIStream(response, this.displayName);
   }
 
-  private async *parseOpenAIStream(response: Response): AsyncGenerator<ChatChunk, void, unknown> {
-    const reader = response.body?.getReader();
-    if (!reader) throw new Error('No response body from OpenRouter');
+  private isFreeModel(m: any): boolean {
+    const id: string = m?.id || '';
+    if (id === 'openrouter/free' || id.endsWith(':free')) return true;
 
-    const decoder = new TextDecoder();
-    let buffer = '';
+    const prompt = Number(m?.pricing?.prompt);
+    const completion = Number(m?.pricing?.completion);
+    const request = Number(m?.pricing?.request ?? 0);
+    const image = Number(m?.pricing?.image ?? 0);
 
-    try {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n');
-        buffer = lines.pop() || '';
-
-        for (const line of lines) {
-          const trimmed = line.trim();
-          if (!trimmed || !trimmed.startsWith('data: ')) continue;
-
-          const jsonStr = trimmed.slice(6);
-          if (jsonStr === '[DONE]') {
-            yield { content: '', done: true };
-            return;
-          }
-
-          try {
-            const parsed = JSON.parse(jsonStr);
-
-            if (parsed.error) {
-              yield {
-                content: '',
-                done: true,
-                error: JSON.stringify({
-                  type: 'PROVIDER_ERROR',
-                  provider: this.name,
-                  message: parsed.error.message || 'Unknown error from OpenRouter',
-                }),
-              };
-              return;
-            }
-
-            const content = parsed.choices?.[0]?.delta?.content || '';
-            if (content) {
-              yield { content, done: false };
-            }
-
-            if (parsed.choices?.[0]?.finish_reason) {
-              yield {
-                content: '',
-                done: true,
-                tokensUsed: parsed.usage?.total_tokens,
-              };
-              return;
-            }
-          } catch {
-            // Skip malformed chunks
-          }
-        }
-      }
-    } finally {
-      reader.releaseLock();
-    }
-
-    yield { content: '', done: true };
+    return (
+      !Number.isNaN(prompt) &&
+      !Number.isNaN(completion) &&
+      prompt === 0 &&
+      completion === 0 &&
+      request === 0 &&
+      image === 0
+    );
   }
 
   private getDefaultModels(): ModelInfo[] {
     return [
-      { id: 'google/gemma-3-4b-it:free', name: 'Gemma 3 4B (Free)', provider: this.name, isFree: true, contextWindow: 131072 },
-      { id: 'meta-llama/llama-4-scout:free', name: 'Llama 4 Scout (Free)', provider: this.name, isFree: true, contextWindow: 131072 },
-      { id: 'qwen/qwen3-32b:free', name: 'Qwen 3 32B (Free)', provider: this.name, isFree: true, contextWindow: 40960 },
-      { id: 'mistralai/mistral-small-3.1-24b-instruct:free', name: 'Mistral Small 3.1 24B (Free)', provider: this.name, isFree: true, contextWindow: 131072 },
-      { id: 'deepseek/deepseek-r1-0528:free', name: 'DeepSeek R1 (Free)', provider: this.name, isFree: true, contextWindow: 65536 },
+      {
+        id: 'openrouter/free',
+        name: 'OpenRouter Free Auto-Router',
+        provider: this.name,
+        isFree: true,
+        contextWindow: 131072,
+        description: 'Automatically routes to an active free model',
+      },
+      { id: 'google/gemma-4-31b-it:free', name: 'Google Gemma 4 31B IT (Free)', provider: this.name, isFree: true, contextWindow: 262144 },
+      { id: 'google/gemma-4-26b-a4b-it:free', name: 'Google Gemma 4 26B A4B IT (Free)', provider: this.name, isFree: true, contextWindow: 262144 },
+      { id: 'nvidia/nemotron-3-ultra-550b-a55b:free', name: 'NVIDIA Nemotron 3 Ultra 550B (Free)', provider: this.name, isFree: true, contextWindow: 1048576 },
+      { id: 'nvidia/nemotron-3.5-super-vl:free', name: 'NVIDIA Nemotron 3.5 Super VL (Free)', provider: this.name, isFree: true, contextWindow: 262144 },
+      { id: 'baidu/ernie-5.5-flash-preview:free', name: 'Baidu ERNIE 5.5 Flash Preview (Free)', provider: this.name, isFree: true, contextWindow: 1048576 },
     ];
   }
 }

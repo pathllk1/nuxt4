@@ -232,11 +232,14 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue';
 import { useSubcontractorWallet } from '../../composables/useSubcontractorWallet';
+import { useConfirm } from '../../composables/useConfirm';
 
 definePageMeta({
   layout: 'subcontractor'
 });
 
+const toast = useToast();
+const { confirm } = useConfirm();
 const { walletData, isLoading, error, fetchWallet, deleteSlip } = useSubcontractorWallet();
 
 const wallet = computed(() => walletData.value?.wallet);
@@ -306,11 +309,17 @@ const loadData = async () => {
 };
 
 const handleDelete = async (id: string) => {
-  if (confirm('Delete this site expense slip from your wallet?')) {
+  const confirmed = await confirm({
+    title: 'Delete Site Expense Slip',
+    message: 'Delete this site expense slip from your wallet?',
+    variant: 'danger',
+    confirmLabel: 'Delete Slip',
+  });
+  if (confirmed) {
     try {
       await deleteSlip(id);
     } catch (e) {
-      alert('Failed to delete slip');
+      toast.add({ title: 'Delete Failed', description: 'Failed to delete slip', color: 'error' });
     }
   }
 };

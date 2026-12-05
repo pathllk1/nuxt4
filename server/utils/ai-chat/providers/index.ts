@@ -2,11 +2,13 @@ import type { AIProvider } from './base';
 import { GeminiProvider } from './gemini';
 import { GroqProvider } from './groq';
 import { OpenRouterProvider } from './openrouter';
+import { CloudflareProvider } from './cloudflare';
 
 const providers: Record<string, AIProvider> = {
   gemini: new GeminiProvider(),
   groq: new GroqProvider(),
   openrouter: new OpenRouterProvider(),
+  cloudflare: new CloudflareProvider(),
 };
 
 export function getProvider(name: string): AIProvider {

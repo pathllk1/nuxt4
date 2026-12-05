@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
 import { useWages } from '~/composables/useWages'
+import { useConfirm } from '~/composables/useConfirm'
 import { wagePersistence } from '~/utils/wagePersistence'
 import { calculateWBProfessionalTax, evaluatePtLiability, type PtLiabilityIssue } from '~/utils/taxCalculations'
 import { computeEpfDeduction, computeEsicDeduction } from '~~/shared/utils/statutory-rates'
 
 const { loading, fetchWagesByMonth, updateWage, deleteWage, downloadWageSlip, fetchBankAccounts, fetchAvailableMonths, disburseWages } = useWages()
 const toast = useToast()
+const { confirm } = useConfirm()
 
 const getInitialMonth = () => {
   const d = new Date()
@@ -230,7 +232,14 @@ const confirmBypassPtAndUpdate = async () => {
 }
 
 const handleDeleteSingle = async (wageId: string) => {
-  if (!confirm('Are you sure you want to delete this wage record? Associated ledger entries will be removed.')) return
+  const confirmed = await confirm({
+    title: 'Delete Wage Record',
+    message: 'Are you sure you want to delete this wage record?',
+    warningText: 'Associated ledger entries will be removed.',
+    variant: 'danger',
+    confirmLabel: 'Delete Record',
+  })
+  if (!confirmed) return
   try {
     const res = await deleteWage(wageId)
     if (res) {
@@ -266,7 +275,14 @@ const totalBalanceDue = computed(() => {
 const handleDisburseSingle = async (wage: any) => {
   const name = wage.master_roll_id?.employee_name || 'this employee'
   const due = wage.balance_due || (wage.net_salary - (wage.paid_amount || 0)) || 0
-  if (!confirm(`Disburse remaining balance of ₹${due.toLocaleString()} for ${name}?\n\nThis will post a Payment Voucher and record the payment in Unified Accounting and Banking.`)) return
+  const confirmed = await confirm({
+    title: 'Disburse Wage Balance',
+    message: `Disburse remaining balance of ₹${due.toLocaleString()} for ${name}?`,
+    warningText: 'This will post a Payment Voucher and record the payment in Unified Accounting and Banking.',
+    variant: 'primary',
+    confirmLabel: 'Disburse Payment',
+  })
+  if (!confirmed) return
   try {
     const res = await disburseWages({ wageId: wage._id })
     if (res && res.success) {
@@ -281,7 +297,14 @@ const handleDisburseSingle = async (wage: any) => {
 const handleDisburseAll = async () => {
   const count = partiallyPaidWages.value.length
   const total = totalBalanceDue.value
-  if (!confirm(`Disburse remaining balance for all ${count} partially paid employee(s) totalling ₹${total.toLocaleString()}?\n\nThis will generate Payment Vouchers and settle their balances.`)) return
+  const confirmed = await confirm({
+    title: 'Disburse All Partial Balances',
+    message: `Disburse remaining balance for all ${count} partially paid employee(s) totalling ₹${total.toLocaleString()}?`,
+    warningText: 'This will generate Payment Vouchers and settle their balances.',
+    variant: 'primary',
+    confirmLabel: 'Disburse All',
+  })
+  if (!confirmed) return
   try {
     const ids = partiallyPaidWages.value.map(w => w._id)
     const res = await disburseWages({ wageIds: ids })

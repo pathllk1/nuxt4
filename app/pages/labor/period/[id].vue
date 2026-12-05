@@ -756,6 +756,7 @@ import { ref, computed, onMounted, reactive, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useLabor } from '~/composables/useLabor';
 import { useAccounting } from '~/composables/useAccounting';
+import { useConfirm } from '~/composables/useConfirm';
 import { useToast } from '#imports';
 
 definePageMeta({
@@ -764,6 +765,7 @@ definePageMeta({
 
 const route = useRoute();
 const toast = useToast();
+const { confirm } = useConfirm();
 const lastSavedTime = ref<string | null>(null);
 const { checkTdsThreshold } = useAccounting();
 const { 
@@ -876,19 +878,26 @@ const handleUpdateDates = async () => {
     isEditDatesModalOpen.value = false;
     await loadDetails();
   } catch (err: any) {
-    alert(err.message || 'Failed to update period dates');
+    toast.add({ title: 'Update Failed', description: err.message || 'Failed to update period dates', color: 'error' });
   } finally {
     updatingDates.value = false;
   }
 };
 
 const handleUnsettleCurrentPeriod = async () => {
-  if (confirm(`Are you sure you want to reopen and unsettle this work period? This will reverse the settlement voucher in General Accounting and restore the period to Open status.`)) {
+  const confirmed = await confirm({
+    title: 'Reopen & Unsettle Period',
+    message: 'Are you sure you want to reopen and unsettle this work period?',
+    warningText: 'This will reverse the settlement voucher in General Accounting and restore the period to Open status.',
+    variant: 'warning',
+    confirmLabel: 'Reopen Period',
+  });
+  if (confirmed) {
     try {
       await unsettlePeriod(String(route.params.id));
       await loadDetails();
     } catch (err: any) {
-      alert(err.message || 'Failed to reopen work period');
+      toast.add({ title: 'Reopen Failed', description: err.message || 'Failed to reopen work period', color: 'error' });
     }
   }
 };
@@ -1144,7 +1153,7 @@ const openAdvanceModal = () => {
 const submitAdvance = async () => {
   if (!advanceForm.amount || advanceForm.amount <= 0) return;
   if (!advanceRequestId.value) {
-    alert('The advance request has no idempotency key. Close and reopen the form before retrying.');
+    toast.add({ title: 'Missing Request Key', description: 'The advance request has no idempotency key. Close and reopen the form before retrying.', color: 'warning' });
     return;
   }
   const selectedTds = applyAdvanceTds.value
@@ -1156,7 +1165,7 @@ const submitAdvance = async () => {
     !Number.isFinite(Number(selectedTds.tdsAmount)) ||
     !Number.isFinite(Number(selectedTds.grossAmount))
   )) {
-    alert(advanceTdsData.value?.warning || 'An authoritative TDS calculation is required before posting this advance.');
+    toast.add({ title: 'TDS Required', description: advanceTdsData.value?.warning || 'An authoritative TDS calculation is required before posting this advance.', color: 'warning' });
     return;
   }
   postingAdvance.value = true;
@@ -1182,7 +1191,7 @@ const submitAdvance = async () => {
     isAdvanceModalOpen.value = false;
     await loadDetails();
   } catch (err: any) {
-    alert(err.message || 'Error recording advance payment');
+    toast.add({ title: 'Payment Failed', description: err.message || 'Error recording advance payment', color: 'error' });
   } finally {
     postingAdvance.value = false;
   }
@@ -1190,17 +1199,25 @@ const submitAdvance = async () => {
 
 const handleRevokeAdvance = async (adv: any) => {
   const isAllocated = adv.ledger_voucher_group_id === 'ALLOCATED_FROM_LEDGER';
-  const confirmMsg = isAllocated
-    ? `Revoke allocated advance of ₹${formatINR(adv.amount)}? This will remove the advance deduction from this work period.`
-    : `Revoke advance of ₹${formatINR(adv.amount)} paid on ${formatDate(adv.payment_date)}? This will delete the advance and reverse the ledger voucher.`;
+  const confirmed = await confirm({
+    title: isAllocated ? 'Revoke Allocated Advance' : 'Revoke Advance',
+    message: isAllocated
+      ? `Revoke allocated advance of ₹${formatINR(adv.amount)}?`
+      : `Revoke advance of ₹${formatINR(adv.amount)} paid on ${formatDate(adv.payment_date)}?`,
+    warningText: isAllocated
+      ? 'This will remove the advance deduction from this work period.'
+      : 'This will delete the advance and reverse the ledger voucher.',
+    variant: 'danger',
+    confirmLabel: 'Revoke Advance',
+  });
 
-  if (confirm(confirmMsg)) {
+  if (confirmed) {
     revokingAdvanceId.value = adv.id;
     try {
       await deleteAdvance(adv.id);
       await loadDetails();
     } catch (err: any) {
-      alert(err.message || 'Error revoking advance');
+      toast.add({ title: 'Revoke Failed', description: err.message || 'Error revoking advance', color: 'error' });
     } finally {
       revokingAdvanceId.value = null;
     }
@@ -1221,14 +1238,21 @@ const handleAllocateAdvance = async (advanceId: string) => {
       await loadDetails();
     }
   } catch (err: any) {
-    alert(err?.data?.statusMessage || err.message || 'Failed to allocate advance');
+    toast.add({ title: 'Allocation Failed', description: err?.data?.statusMessage || err.message || 'Failed to allocate advance', color: 'error' });
   } finally {
     allocatingAdvanceId.value = null;
   }
 };
 
 const handleDeallocateAdvance = async (advanceId: string) => {
-  if (!confirm('Unlink this advance from this work period? It will return to general unallocated advances.')) return;
+  const confirmed = await confirm({
+    title: 'Unlink Advance',
+    message: 'Unlink this advance from this work period?',
+    warningText: 'It will return to general unallocated advances.',
+    variant: 'warning',
+    confirmLabel: 'Unlink Advance',
+  });
+  if (!confirmed) return;
   allocatingAdvanceId.value = advanceId;
   try {
     const res: any = await allocateAdvance({
@@ -1239,7 +1263,7 @@ const handleDeallocateAdvance = async (advanceId: string) => {
       await loadDetails();
     }
   } catch (err: any) {
-    alert(err?.data?.statusMessage || err.message || 'Failed to unlink advance');
+    toast.add({ title: 'Unlink Failed', description: err?.data?.statusMessage || err.message || 'Failed to unlink advance', color: 'error' });
   } finally {
     allocatingAdvanceId.value = null;
   }
@@ -1257,7 +1281,7 @@ const openSettlementModal = () => {
 
 const submitSettlement = async () => {
   if (!settlementRequestId.value) {
-    alert('The settlement request has no idempotency key. Close and reopen the form before retrying.');
+    toast.add({ title: 'Missing Request Key', description: 'The settlement request has no idempotency key. Close and reopen the form before retrying.', color: 'warning' });
     return;
   }
   settlingPeriod.value = true;
@@ -1274,7 +1298,7 @@ const submitSettlement = async () => {
     isSettlementModalOpen.value = false;
     await loadDetails();
   } catch (err: any) {
-    alert(err.message || 'Error completing settlement');
+    toast.add({ title: 'Settlement Failed', description: err.message || 'Error completing settlement', color: 'error' });
   } finally {
     settlingPeriod.value = false;
   }
@@ -1285,7 +1309,7 @@ const handleExportExcel = async () => {
   try {
     await exportPeriodExcel(period.value.id, period.value.leader_name);
   } catch (err: any) {
-    alert(err.message || 'Error downloading Excel report');
+    toast.add({ title: 'Export Failed', description: err.message || 'Error downloading Excel report', color: 'error' });
   }
 };
 </script>

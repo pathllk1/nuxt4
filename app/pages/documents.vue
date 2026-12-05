@@ -431,6 +431,7 @@
 import { ref, onMounted, onUnmounted, watch, computed, nextTick } from 'vue'
 import { useAuth } from '../composables/useAuth'
 import { useDocuments, type DocumentItem } from '../composables/useDocuments'
+import { useConfirm } from '../composables/useConfirm'
 import { useToast } from '#imports'
 import * as ExcelJS from 'exceljs'
 import { Chart, BarController, BarElement, CategoryScale, LinearScale, Tooltip, Legend, ArcElement, DoughnutController } from 'chart.js'
@@ -449,6 +450,7 @@ definePageMeta({
 const { selectedFirmId } = useAuth()
 const { loading, documents: rawDocuments, fetchDocuments: loadDocs, createDocument, updateDocument, deleteDocument: removeDoc } = useDocuments()
 const toast = useToast()
+const { confirm } = useConfirm()
 
 const activeTab = ref('dashboard')
 
@@ -870,7 +872,13 @@ const submitForm = async () => {
 }
 
 const deleteDoc = async (id: string) => {
-  if (!confirm('Are you sure you want to permanently delete this document?')) return;
+  const confirmed = await confirm({
+    title: 'Delete Document',
+    message: 'Are you sure you want to permanently delete this document?',
+    variant: 'danger',
+    confirmLabel: 'Delete Document',
+  });
+  if (!confirmed) return;
   try {
     const res = await removeDoc(id);
     if (res.success) {

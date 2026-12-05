@@ -891,8 +891,15 @@ function removeStagedRow(index: number) {
   stagedRows.value.splice(index, 1);
 }
 
-function clearAllStaged() {
-  if (confirm('Are you sure you want to clear all staged payout rows?')) {
+async function clearAllStaged() {
+  const { confirm } = useConfirm();
+  const confirmed = await confirm({
+    title: 'Clear Staged Payouts',
+    message: 'Are you sure you want to clear all staged payout rows?',
+    variant: 'warning',
+    confirmLabel: 'Clear All',
+  });
+  if (confirmed) {
     stagedRows.value = [];
   }
 }
@@ -968,7 +975,15 @@ async function exportBatchExcel(batchId: string, batchNo: string) {
 }
 
 async function cancelBatch(batchId: string, batchNo: string) {
-  if (!confirm(`Are you sure you want to cancel Batch ${batchNo} and reverse all its double-entry vouchers?`)) {
+  const { confirm } = useConfirm();
+  const confirmed = await confirm({
+    title: 'Cancel Bulk Payment Batch',
+    message: `Are you sure you want to cancel Batch ${batchNo}?`,
+    warningText: 'All associated double-entry vouchers will be reversed atomically.',
+    variant: 'danger',
+    confirmLabel: 'Cancel & Reverse Batch',
+  });
+  if (!confirmed) {
     return;
   }
 

@@ -15,6 +15,7 @@ const emit = defineEmits<{
 }>();
 
 const api = useApi();
+const toast = useToast();
 const { chartOfAccounts, fetchCOA, loading } = useAccounting();
 
 const searchQuery = ref('');
@@ -204,7 +205,7 @@ async function submitQuickAccount() {
       selectAccount(res.data.data);
     }
   } catch (err: any) {
-    alert(err?.response?.data?.statusMessage || err.message || 'Failed to create account');
+    toast.add({ title: 'Create Failed', description: err?.response?.data?.statusMessage || err.message || 'Failed to create account', color: 'error' });
   } finally {
     savingQuickAccount.value = false;
   }

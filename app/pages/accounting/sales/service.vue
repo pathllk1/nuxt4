@@ -346,6 +346,7 @@ import { useKeyboardNavigation } from '@/composables/useKeyboardNavigation';
 
 const router = useRouter();
 const api = useApi();
+const toast = useToast();
 const { cart, addItem, removeItem, updateItem, clearCart, computeTotals, saving, saveInvoice, saveError } = useAccountingInvoiceState('SALES');
 const { saveFocus, restoreFocus, trackPageFocus } = useKeyboardNavigation();
 
@@ -880,7 +881,7 @@ async function handleSave() {
     createdBill.value = response.data;
     showSuccessModal.value = true;
   } catch (err: any) {
-    alert(saveError.value || 'Failed to save invoice');
+    toast.add({ title: 'Save Failed', description: saveError.value || 'Failed to save invoice', color: 'error' });
   }
 }
 
@@ -925,7 +926,7 @@ async function downloadCreatedPDF() {
   try {
     await api.download(`/accounting/bills/${createdBill.value._id}/pdf`, `Invoice_${createdBill.value.bno || 'ASI'}.pdf`);
   } catch (err) {
-    alert('Failed to download PDF');
+    toast.add({ title: 'Download Failed', description: 'Failed to download PDF', color: 'error' });
   }
 }
 
@@ -934,7 +935,7 @@ async function downloadCreatedExcel() {
   try {
     await api.download(`/accounting/bills/${createdBill.value._id}/excel`, `Invoice_${createdBill.value.bno || 'ASI'}.xlsx`);
   } catch (err) {
-    alert('Failed to export Excel');
+    toast.add({ title: 'Export Failed', description: 'Failed to export Excel', color: 'error' });
   }
 }
 

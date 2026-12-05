@@ -597,6 +597,7 @@ import { ref, reactive, computed, onMounted, watch } from 'vue';
 import { useAccounting } from '../../composables/useAccounting';
 import { useBanking } from '../../composables/useBanking';
 import { useLabor } from '../../composables/useLabor';
+import { useConfirm } from '../../composables/useConfirm';
 import AccountSelectMenu from './AccountSelectMenu.vue';
 
 interface LocalVoucherEntry {
@@ -623,6 +624,8 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits(['update:modelValue', 'saved']);
 
 const { createVoucher, updateVoucher, loading, fetchCOA, chartOfAccounts, checkTdsThreshold } = useAccounting();
+const { confirm } = useConfirm();
+const toast = useToast();
 const { fetchBankAccounts, bankAccounts } = useBanking();
 const { fetchPeriods, periods } = useLabor();
 
@@ -941,7 +944,7 @@ async function applyTdsOption(optionType: 'GROSS_UP' | 'STANDARD', index: number
   const baseline = rawAmt > 0 ? rawAmt : (originalAmounts[index] || 0);
 
   if (baseline <= 0) {
-    alert('Please enter a payment amount greater than ₹0 before applying TDS.');
+    toast.add({ title: 'Invalid Amount', description: 'Please enter a payment amount greater than ₹0 before applying TDS.', color: 'warning' });
     return;
   }
 
@@ -953,14 +956,19 @@ async function applyTdsOption(optionType: 'GROSS_UP' | 'STANDARD', index: number
   }
 
   if (!tdsResult.value) {
-    alert('TDS computation is unavailable. Please check the transaction amount.');
+    toast.add({ title: 'TDS Unavailable', description: 'TDS computation is unavailable. Please check the transaction amount.', color: 'error' });
     return;
   }
 
   if (tdsResult.value.isAuthoritative !== true) {
-    const confirmMsg = (tdsResult.value.warning || 'Historical payment history is incomplete.') +
-      '\n\nDo you want to proceed and apply this statutory TDS calculation?';
-    if (!confirm(confirmMsg)) {
+    const confirmed = await confirm({
+      title: 'Confirm Statutory TDS Calculation',
+      message: tdsResult.value.warning || 'Historical payment history is incomplete.',
+      warningText: 'Do you want to proceed and apply this statutory TDS calculation?',
+      variant: 'warning',
+      confirmLabel: 'Apply TDS',
+    });
+    if (!confirmed) {
       return;
     }
   }
@@ -976,7 +984,7 @@ async function applyTdsOption(optionType: 'GROSS_UP' | 'STANDARD', index: number
     !Number.isFinite(net) || net < 0 ||
     !Number.isFinite(rate) || rate <= 0
   ) {
-    alert('The authoritative TDS calculation is incomplete; no TDS entry was applied.');
+    toast.add({ title: 'Incomplete TDS Calculation', description: 'The authoritative TDS calculation is incomplete; no TDS entry was applied.', color: 'error' });
     return;
   }
   const sourcePaymentRef = crypto.randomUUID();
@@ -1185,32 +1193,32 @@ function removeLine(index: number) {
 async function submitVoucher() {
   if (form.vtype === 'JOURNAL') {
     if (form.entries.length < 2) {
-      alert('Journal voucher must contain at least 2 entries');
+      toast.add({ title: 'Validation Error', description: 'Journal voucher must contain at least 2 entries', color: 'warning' });
       return;
     }
     if (form.entries.some(e => !e.accountHead)) {
-      alert('All lines must have an account selected');
+      toast.add({ title: 'Validation Error', description: 'All lines must have an account selected', color: 'warning' });
       return;
     }
     if (!isJournalBalanced.value) {
-      alert('Total Debits must equal Total Credits');
+      toast.add({ title: 'Unbalanced Journal', description: 'Total Debits must equal Total Credits', color: 'warning' });
       return;
     }
   } else {
     if (!form.mainAccount) {
-      alert('Please select a bank/cash account');
+      toast.add({ title: 'Validation Error', description: 'Please select a bank/cash account', color: 'warning' });
       return;
     }
     if (grossAmount.value === 0) {
-      alert('Please enter a valid transaction amount');
+      toast.add({ title: 'Validation Error', description: 'Please enter a valid transaction amount', color: 'warning' });
       return;
     }
     if (netAmount.value < 0) {
-      alert('Deductions cannot exceed the gross transaction amount');
+      toast.add({ title: 'Validation Error', description: 'Deductions cannot exceed the gross transaction amount', color: 'warning' });
       return;
     }
     if (form.entries.some(e => !e.accountHead)) {
-      alert('All lines must have an account selected');
+      toast.add({ title: 'Validation Error', description: 'All lines must have an account selected', color: 'warning' });
       return;
     }
   }
@@ -1267,7 +1275,9 @@ async function submitVoucher() {
       resetForm();
     }
   } catch (err: any) {
-    alert(err.message || 'Failed to save voucher');
+    toast.add({ title: 'Save Failed', description: err.message || 'Failed to save voucher', color: 'error' });
+  } finally {
+    // noop
   }
 }
 

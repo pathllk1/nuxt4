@@ -81,7 +81,7 @@
               :items="[
                 [{ label: 'Rename', icon: 'i-heroicons-pencil', click: () => startRename(conv) }],
                 [{ label: 'Unpin', icon: 'i-heroicons-bookmark-slash', click: () => emit('pinEvent', { id: conv.id, pinned: false }) }],
-                [{ label: 'Delete', icon: 'i-heroicons-trash', color: 'error', click: () => deleteConfirmId = conv.id }]
+                [{ label: 'Delete', icon: 'i-heroicons-trash', color: 'error', click: () => confirmDelete(conv.id) }]
               ]"
             >
               <UButton
@@ -126,7 +126,7 @@
               :items="[
                 [{ label: 'Rename', icon: 'i-heroicons-pencil', click: () => startRename(conv) }],
                 [{ label: 'Pin', icon: 'i-heroicons-bookmark', click: () => emit('pinEvent', { id: conv.id, pinned: true }) }],
-                [{ label: 'Delete', icon: 'i-heroicons-trash', color: 'error', click: () => deleteConfirmId = conv.id }]
+                [{ label: 'Delete', icon: 'i-heroicons-trash', color: 'error', click: () => confirmDelete(conv.id) }]
               ]"
             >
               <UButton
@@ -171,41 +171,16 @@
         size="xs"
         label="Clear All Chats"
         class="justify-start text-xs text-red-400 hover:text-red-300"
-        @click="showClearConfirm = true"
+        @click="handleClearAll"
       />
     </div>
-
-    <!-- Clear confirmation modal -->
-    <UModal v-model:open="showClearConfirm" title="Clear all chats?">
-      <template #body>
-        <p class="text-sm text-gray-500">This will permanently delete all conversations and messages. This action cannot be undone.</p>
-      </template>
-      <template #footer>
-        <div class="flex justify-end gap-2">
-          <UButton color="neutral" variant="outline" label="Cancel" @click="showClearConfirm = false" />
-          <UButton color="error" label="Delete All" @click="handleClearAll" />
-        </div>
-      </template>
-    </UModal>
-
-    <!-- Delete confirmation modal -->
-    <UModal :open="!!deleteConfirmId" title="Delete conversation?" @update:open="(val) => { if (!val) deleteConfirmId = null; }">
-      <template #body>
-        <p class="text-sm text-gray-500">This will permanently delete this conversation and all its messages. This action cannot be undone.</p>
-      </template>
-      <template #footer>
-        <div class="flex justify-end gap-2">
-          <UButton color="neutral" variant="outline" label="Cancel" @click="deleteConfirmId = null" />
-          <UButton color="error" label="Delete" @click="confirmDelete" />
-        </div>
-      </template>
-    </UModal>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, computed } from 'vue';
 import type { Conversation } from '../../../composables/useAiChat';
+import { useConfirm } from '../../../composables/useConfirm';
 
 const props = withDefaults(defineProps<{
   conversations?: Conversation[];
@@ -231,10 +206,9 @@ const emit = defineEmits<{
   (e: 'openSettingsEvent'): void;
 }>();
 
+const { confirm } = useConfirm();
 const editingId = ref<string | null>(null);
 const editTitle = ref('');
-const showClearConfirm = ref(false);
-const deleteConfirmId = ref<string | null>(null);
 
 const pinnedConversations = computed(() => props.conversations.filter(c => c.is_pinned));
 const unpinnedConversations = computed(() => props.conversations.filter(c => !c.is_pinned));
@@ -263,15 +237,27 @@ const saveRename = (id: string) => {
   editingId.value = null;
 };
 
-const handleClearAll = () => {
-  emit('clearAllEvent');
-  showClearConfirm.value = false;
+const handleClearAll = async () => {
+  const confirmed = await confirm({
+    title: 'Clear all chats?',
+    message: 'This will permanently delete all conversations and messages. This action cannot be undone.',
+    variant: 'danger',
+    confirmLabel: 'Delete All',
+  });
+  if (confirmed) {
+    emit('clearAllEvent');
+  }
 };
 
-const confirmDelete = () => {
-  if (deleteConfirmId.value) {
-    emit('deleteEvent', deleteConfirmId.value);
-    deleteConfirmId.value = null;
+const confirmDelete = async (id: string) => {
+  const confirmed = await confirm({
+    title: 'Delete conversation?',
+    message: 'This will permanently delete this conversation and all its messages. This action cannot be undone.',
+    variant: 'danger',
+    confirmLabel: 'Delete',
+  });
+  if (confirmed) {
+    emit('deleteEvent', id);
   }
 };
 </script>

@@ -137,7 +137,7 @@ export const useTdsManager = () => {
       await download(url, filename);
     } catch (err: any) {
       console.error('Excel Export Error:', err);
-      alert('Failed to export Excel: ' + (err.message || 'Server error'));
+      useToast().add({ title: 'Export Failed', description: err.message || 'Failed to export Excel', color: 'error' });
     } finally {
       exportLoading.value = false;
     }

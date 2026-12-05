@@ -3,6 +3,7 @@ import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import { useApi } from '@/utils/api';
 
 const api = useApi();
+const toast = useToast();
 const reconcilingId = ref<string | null>(null);
 const reconcileSuccessMsg = ref<string | null>(null);
 const expandedEntityId = ref<string | null>(null);
@@ -121,7 +122,7 @@ const reconcileVariance = async (v: any) => {
     }
   } catch (err: any) {
     console.error('Reconciliation error:', err);
-    alert('Reconciliation failed: ' + (err.message || 'Server error'));
+    toast.add({ title: 'Reconciliation Failed', description: err.message || 'Server error', color: 'error' });
   } finally {
     reconcilingId.value = null;
   }

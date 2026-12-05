@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import { useAdvances } from '~/composables/useAdvances'
+import { useConfirm } from '~/composables/useConfirm'
 
 const props = defineProps<{
   employee: any
@@ -10,6 +11,7 @@ const emit = defineEmits(['close', 'updated'])
 
 const { loading, fetchEmployeeAdvanceHistory, deleteAdvance } = useAdvances()
 const toast = useToast()
+const { confirm } = useConfirm()
 
 const history = ref<any[]>([])
 
@@ -25,7 +27,13 @@ const loadHistory = async () => {
 }
 
 const removeTransaction = async (id: string) => {
-  if (!confirm('Delete this transaction?')) return
+  const confirmed = await confirm({
+    title: 'Delete Transaction',
+    message: 'Delete this advance transaction?',
+    variant: 'danger',
+    confirmLabel: 'Delete Transaction',
+  })
+  if (!confirmed) return
   try {
     const response = await deleteAdvance(id)
     if (response.success) {

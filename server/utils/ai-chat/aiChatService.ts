@@ -3,7 +3,7 @@ import type { IAiConversation } from '../../models/AiConversation';
 import AiMessage from '../../models/AiMessage';
 import type { IAiMessage } from '../../models/AiMessage';
 import { getProvider, listProviders } from './providers';
-import type { ChatParams, ChatChunk, ModelInfo } from './providers/base';
+import type { ChatMessage, ChatParams, ChatChunk, ModelInfo } from './providers/base';
 import { executeWebSearch, validateTavilyKey } from './webSearch';
 import type { SearchMode } from './webSearch';
 import { randomUUID } from 'crypto';
@@ -14,6 +14,45 @@ import {
   invalidateConversationCache,
   invalidateManyConversationsCache
 } from './chatCache';
+
+const PROVIDER_CHAR_BUDGETS: Record<string, number> = {
+  groq: 18000, // Free tier 8K TPM cap (~24K-28K chars combined input+output)
+  cloudflare: 32000,
+  openrouter: 64000,
+  gemini: 120000,
+};
+
+/**
+ * Keeps system messages and the most recent turns within a safe character budget
+ * so free-tier TPM caps (e.g., Groq 8K TPM) don't immediately reject long histories.
+ */
+export function trimMessagesForProvider(messages: ChatMessage[], providerName: string): ChatMessage[] {
+  const maxChars = PROVIDER_CHAR_BUDGETS[providerName.toLowerCase()] ?? 48000;
+  const totalChars = messages.reduce((sum, m) => sum + (m.content?.length || 0), 0);
+  if (totalChars <= maxChars || messages.length <= 2) {
+    return messages;
+  }
+
+  const systemMessages = messages.filter(m => m.role === 'system');
+  const nonSystem = messages.filter(m => m.role !== 'system');
+  const systemChars = systemMessages.reduce((sum, m) => sum + (m.content?.length || 0), 0);
+
+  let remainingBudget = Math.max(2000, maxChars - systemChars);
+  const keptNonSystem: ChatMessage[] = [];
+
+  for (let i = nonSystem.length - 1; i >= 0; i--) {
+    const msg = nonSystem[i]!;
+    const len = msg.content?.length || 0;
+    if (keptNonSystem.length === 0 || len <= remainingBudget) {
+      keptNonSystem.unshift(msg);
+      remainingBudget -= len;
+    } else {
+      break;
+    }
+  }
+
+  return [...systemMessages, ...keptNonSystem];
+}
 
 export interface ChatRequest {
   conversationId?: string;
@@ -363,7 +402,7 @@ export async function* streamChat(
   const chatParams: ChatParams = {
     apiKey: request.apiKey,
     model: request.model,
-    messages,
+    messages: trimMessagesForProvider(messages, request.provider),
   };
 
   let fullResponse = '';

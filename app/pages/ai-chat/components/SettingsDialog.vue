@@ -47,7 +47,7 @@
                 <UInput
                   :model-value="keys[p.id]?.value || ''"
                   type="password"
-                  :placeholder="`Enter your ${p.name} API key`"
+                  :placeholder="providerMeta[p.id]?.placeholder || `Enter your ${p.name} API key`"
                   class="w-full"
                   @update:model-value="(val) => { if (keys[p.id]) keys[p.id]!.value = val; }"
                   @input="onInput(p.id)"
@@ -134,10 +134,32 @@ const activeTab = ref('');
 const saveMessage = ref<string | null>(null);
 
 const providerMeta: Record<string, any> = {
-  gemini: { icon: '✨', url: 'https://aistudio.google.com/app/apikey', description: 'Get a free API key from Google AI Studio.' },
-  groq: { icon: '⚡', url: 'https://console.groq.com/keys', description: 'Get a free, ultra-fast API key from Groq.' },
-  openrouter: { icon: '🌐', url: 'https://openrouter.ai/keys', description: 'Generate an API key from the OpenRouter dashboard.' },
-  tavily: { icon: '🔍', url: 'https://app.tavily.com/home', description: 'Get a free API key for real-time web search.' }
+  gemini: {
+    icon: '✨',
+    url: 'https://aistudio.google.com/app/apikey',
+    description: 'Free tier (no card): Gemini 4 Hydrogen, Gemini 3.8/3.6 Flash, Flash-Lite & Gemma. Note: Google may review/train on free-tier prompts.',
+  },
+  groq: {
+    icon: '⚡',
+    url: 'https://console.groq.com/keys',
+    description: 'Free tier (no card): Fast inference on GPT-OSS 120B/20B & Qwen 3.8 27B. Capped at 30 RPM, 1,000 RPD, and 8,000 TPM.',
+  },
+  openrouter: {
+    icon: '🌐',
+    url: 'https://openrouter.ai/keys',
+    description: 'Free tier (:free models & openrouter/free router): 20 RPM and 50 RPD ($0 accounts) or 1,000 RPD ($10+ lifetime credits).',
+  },
+  cloudflare: {
+    icon: '☁️',
+    url: 'https://dash.cloudflare.com/profile/api-tokens',
+    placeholder: 'ACCOUNT_ID:API_TOKEN (32-char hex Account ID + Workers AI token)',
+    description: 'Free tier (no card): 10,000 Neurons/day, commercial use allowed. Enter credentials as ACCOUNT_ID:API_TOKEN.',
+  },
+  tavily: {
+    icon: '🔍',
+    url: 'https://app.tavily.com/home',
+    description: 'Get a free API key (1,000 searches/month) for real-time web search.',
+  },
 };
 
 const allProvidersList = computed(() => {

@@ -609,6 +609,7 @@ const props = defineProps<{
 }>();
 
 const api = useApi();
+const toast = useToast();
 const { lookupGstin } = useGstinLookup();
 
 const fileInputRef = ref<HTMLInputElement | null>(null);
@@ -752,7 +753,7 @@ const resolveSingleGstin = async (gstin: string) => {
       }
     }
   } catch (err: any) {
-    alert(`Failed to resolve ${gstin}: ${err.message}`);
+    toast.add({ title: 'GSTIN Lookup Failed', description: `Failed to resolve ${gstin}: ${err.message}`, color: 'error' });
   } finally {
     resolvingGstins.value.delete(gstin);
   }
@@ -787,7 +788,7 @@ const handleFileDrop = async (e: DragEvent) => {
 
 const processCsvFile = async (file: File) => {
   if (!file.name.toLowerCase().endsWith('.csv')) {
-    alert('Please upload a valid .csv file exported from the GST portal.');
+    toast.add({ title: 'Invalid File', description: 'Please upload a valid .csv file exported from the GST portal.', color: 'warning' });
     return;
   }
 
@@ -818,10 +819,10 @@ const processCsvFile = async (file: File) => {
       };
       expandedRows.value.clear();
     } else {
-      alert(res.error || 'Failed to analyze GSTR-2A CSV');
+      toast.add({ title: 'CSV Analysis Failed', description: res.error || 'Failed to analyze GSTR-2A CSV', color: 'error' });
     }
   } catch (err: any) {
-    alert(err.message || 'Error processing CSV file');
+    toast.add({ title: 'CSV Error', description: err.message || 'Error processing CSV file', color: 'error' });
   } finally {
     analyzing.value = false;
   }
@@ -991,10 +992,10 @@ const executeBatchPosting = async () => {
 
       showResultsModal.value = true;
     } else {
-      alert(res.error || 'Failed to post purchase bills');
+      toast.add({ title: 'Posting Failed', description: res.error || 'Failed to post purchase bills', color: 'error' });
     }
   } catch (err: any) {
-    alert(err.message || 'Error during batch posting');
+    toast.add({ title: 'Batch Posting Error', description: err.message || 'Error during batch posting', color: 'error' });
   } finally {
     posting.value = false;
   }

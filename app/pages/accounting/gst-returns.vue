@@ -8,6 +8,7 @@ import Gstr2aImport from '@/components/accounting/Gstr2aImport.vue';
 const router = useRouter();
 const route = useRoute();
 const api = useApi();
+const toast = useToast();
 const {
   loading,
   error,
@@ -86,7 +87,7 @@ const getDates = () => {
 
 const generateActiveReport = async () => {
   if (!reportMonth.value || !firmGstin.value) {
-    alert('Please select a Month/Year and Firm GSTIN');
+    toast.add({ title: 'Missing Selection', description: 'Please select a Month/Year and Firm GSTIN', color: 'warning' });
     return;
   }
   const dates = getDates();

@@ -146,6 +146,8 @@ const emit = defineEmits<{
   'data-loaded': [data: DaybookParsedData];
 }>();
 
+const toast = useToast();
+
 const excelInputRef = ref<HTMLInputElement | null>(null);
 const jsonInputRef = ref<HTMLInputElement | null>(null);
 const isDraggingExcel = ref(false);
@@ -223,7 +225,7 @@ function runAnalysis() {
     );
     emit('data-loaded', parsed);
   } catch (err: any) {
-    alert('Failed to parse data: ' + err.message);
+    toast.add({ title: 'Parse Failed', description: err.message || 'Failed to parse data', color: 'error' });
   }
 }
 
@@ -244,7 +246,7 @@ async function loadBothSamples() {
     const parsed = parseDaybookExcel(buffer, 'DayBook.xlsx', jsonText);
     emit('data-loaded', parsed);
   } catch (err: any) {
-    alert('Failed to load demo samples: ' + err.message);
+    toast.add({ title: 'Sample Load Failed', description: err.message || 'Failed to load demo samples', color: 'error' });
   } finally {
     loadingBoth.value = false;
   }
@@ -259,7 +261,7 @@ async function loadExcelOnlySample() {
     const parsed = parseDaybookExcel(buffer, 'DayBook.xlsx');
     emit('data-loaded', parsed);
   } catch (err: any) {
-    alert('Failed to load sample Excel: ' + err.message);
+    toast.add({ title: 'Sample Load Failed', description: err.message || 'Failed to load sample Excel', color: 'error' });
   } finally {
     loadingExcelSample.value = false;
   }

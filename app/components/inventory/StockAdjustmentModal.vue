@@ -10,6 +10,7 @@ const props = defineProps<{
 const emit = defineEmits(['update:modelValue', 'saved']);
 
 const { stocks, createMovement } = useInventory();
+const toast = useToast();
 
 const showStockBrowser = ref(false);
 const saving = ref(false);
@@ -42,11 +43,11 @@ function handleStockSelect(stock: any) {
 
 async function handleSave() {
   if (!form.value.stockId) {
-    alert('Please select a stock item first');
+    toast.add({ title: 'Validation Error', description: 'Please select a stock item first', color: 'warning' });
     return;
   }
   if (form.value.qty === 0) {
-    alert('Adjustment quantity cannot be zero');
+    toast.add({ title: 'Validation Error', description: 'Adjustment quantity cannot be zero', color: 'warning' });
     return;
   }
 
@@ -69,7 +70,7 @@ async function handleSave() {
       resetForm();
     }
   } catch (err: any) {
-    alert(err.message || 'Failed to save adjustment');
+    toast.add({ title: 'Save Failed', description: err.message || 'Failed to save adjustment', color: 'error' });
   } finally {
     saving.value = false;
   }

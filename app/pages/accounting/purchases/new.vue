@@ -323,9 +323,12 @@ import OtherChargesModal from '@/components/accounting/OtherChargesModal.vue';
 import PrintConfigModal from '@/components/accounting/PrintConfigModal.vue';
 import { api } from '@/utils/api';
 import { useKeyboardNavigation } from '@/composables/useKeyboardNavigation';
+import { useConfirm } from '@/composables/useConfirm';
 
 const router = useRouter();
 const route = useRoute();
+const toast = useToast();
+const { confirm } = useConfirm();
 const { state, totals, fetchData, fetchNextBillNo, determineGstBillType, populateConsigneeFromBillTo, normalizePartyGstInfo } = useBillingState();
 const { saveFocus, restoreFocus, trackPageFocus, handleEnterKey, handleBackspaceKey } = useKeyboardNavigation();
 
@@ -681,8 +684,14 @@ function closePrintModal() {
   }
 }
 
-function resetForm() {
-  if (confirm('Clear current bill details?')) {
+async function resetForm() {
+  const confirmed = await confirm({
+    title: 'Discard Bill Details',
+    message: 'Clear current bill details?',
+    variant: 'warning',
+    confirmLabel: 'Clear Details',
+  });
+  if (confirmed) {
     resetFormState();
     nextTick(() => {
       supplierBillNoInputRef.value?.focus();
@@ -1187,7 +1196,7 @@ async function saveInvoice() {
       showPrintModal.value = true;
     }
   } catch (err: any) {
-    alert(err.message || 'Failed to save bill');
+    toast.add({ title: 'Save Failed', description: err.message || 'Failed to save bill', color: 'error' });
   } finally {
     loading.value = false;
   }

@@ -1,6 +1,7 @@
 import { defineEventHandler, createError, readBody } from 'h3';
 import { requireSuperAdmin } from '~~/server/utils/admin-guard';
 import { getProvider } from '~~/server/utils/ai-chat/providers';
+import { sanitizeString } from '~~/server/utils/sanitizer';
 
 export default defineEventHandler(async (event) => {
   await requireSuperAdmin(event);
@@ -8,8 +9,8 @@ export default defineEventHandler(async (event) => {
   try {
     const { tableName, dbType, payload, provider, model, apiKey } = await readBody(event);
 
-    if (!payload || !provider || !apiKey) {
-      throw createError({ statusCode: 400, statusMessage: 'Payload, provider, and apiKey are required' });
+    if (!payload || !provider || !model || !apiKey) {
+      throw createError({ statusCode: 400, statusMessage: 'Payload, provider, model, and apiKey are required' });
     }
 
     const p = getProvider(provider);
@@ -28,9 +29,22 @@ Format output in clean HTML with bullet points and subheadings.`;
         { role: 'system', content: systemPrompt },
         { role: 'user', content: userPrompt }
       ],
-      model: model || 'default',
+      model,
       apiKey
     })) {
+      if (chunk.error) {
+        let parsedError: any = null;
+        try {
+          parsedError = JSON.parse(chunk.error);
+        } catch {
+          parsedError = null;
+        }
+        const statusCode = parsedError?.type === 'RATE_LIMITED' ? 429 : 502;
+        throw createError({
+          statusCode,
+          statusMessage: parsedError?.message || chunk.error,
+        });
+      }
       if (chunk.content) {
         assistantResponse += chunk.content;
       }
@@ -38,7 +52,7 @@ Format output in clean HTML with bullet points and subheadings.`;
 
     return {
       success: true,
-      analysis: assistantResponse || 'No response generated'
+      analysis: assistantResponse ? sanitizeString(assistantResponse) : 'No response generated'
     };
   } catch (error: any) {
     throw createError({

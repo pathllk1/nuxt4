@@ -240,9 +240,10 @@ definePageMeta({
 });
 
 const { isAuthenticated } = useAuth();
+const toast = useToast();
 
 const openTools = () => {
-  alert('Global Tools are not implemented in the Nuxt app yet.');
+  toast.add({ title: 'Notice', description: 'Global Tools are not implemented in the Nuxt app yet.', color: 'info' });
 };
 </script>
 

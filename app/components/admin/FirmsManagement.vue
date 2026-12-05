@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { useAuth } from '../../composables/useAuth'
+import { useConfirm } from '../../composables/useConfirm'
 
 const emit = defineEmits<{
   (e: 'open-firm-modal', firm?: any): void
@@ -9,6 +10,7 @@ const emit = defineEmits<{
 
 const { apiFetch, selectFirm } = useAuth()
 const toast = useToast()
+const { confirm } = useConfirm()
 
 const firms = ref<any[]>([])
 const firmsLoading = ref(false)
@@ -32,6 +34,15 @@ const fetchFirms = async () => {
 
 const toggleFirmStatus = async (firmId: string, currentStatus: string) => {
   const nextStatus = currentStatus === 'approved' ? 'suspended' : 'approved'
+  if (nextStatus === 'suspended') {
+    const confirmed = await confirm({
+      title: 'Suspend Firm',
+      message: 'Suspend this firm? All users belonging to this firm will lose active access until re-approved.',
+      variant: 'danger',
+      confirmLabel: 'Suspend Firm',
+    })
+    if (!confirmed) return
+  }
   try {
     const res: any = await apiFetch(`/api/admin/firms/${firmId}/status`, {
       method: 'PATCH',

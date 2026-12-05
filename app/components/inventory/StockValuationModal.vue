@@ -109,6 +109,7 @@ const props = defineProps<{
 const emit = defineEmits(['update:modelValue']);
 
 const { fetchStockValuation } = useInventory();
+const toast = useToast();
 const reportData = ref<any>(null);
 const loading = ref(true);
 
@@ -130,7 +131,7 @@ watch(() => props.modelValue, async (val) => {
 
 function exportToExcel() {
   if (!reportData.value) return;
-  alert('Report download initiated');
+  toast.add({ title: 'Export Started', description: 'Report download initiated', color: 'info' });
 }
 </script>
 

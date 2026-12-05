@@ -513,6 +513,7 @@ interface VoucherForm {
 
 const api = useApi();
 const toast = useToast();
+const { confirm } = useConfirm();
 
 const activeTab = ref<'accounts' | 'excel' | 'bulk'>('accounts');
 
@@ -614,14 +615,21 @@ async function viewHistory(id: string) {
 }
 
 async function confirmDelete(acc: BankAccount) {
-  if (confirm(`Delete bank account "${acc.account_name}"? This action cannot be undone.`)) {
+  const confirmed = await confirm({
+    title: 'Delete Bank Account',
+    message: `Delete bank account "${acc.account_name}"?`,
+    warningText: 'This action cannot be undone.',
+    variant: 'danger',
+    confirmLabel: 'Delete Account',
+  });
+  if (confirmed) {
     try {
       const res = await api.delete(`/banking/${acc._id}`);
       if (res.success) {
         fetchData();
       }
     } catch (err: any) {
-      alert(err.message || 'Failed to delete account');
+      toast.add({ title: 'Delete Failed', description: err.message || 'Failed to delete account', color: 'error' });
     }
   }
 }

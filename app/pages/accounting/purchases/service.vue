@@ -354,6 +354,7 @@ import PartyModal from '@/components/accounting/PartyModal.vue';
 import OtherChargesModal from '@/components/accounting/OtherChargesModal.vue';
 
 const api = useApi();
+const toast = useToast();
 const { cart, addItem, removeItem, updateItem, clearCart, computeTotals, saving, saveInvoice, saveError } = useAccountingInvoiceState('PURCHASE');
 const { saveFocus, restoreFocus, trackPageFocus } = useKeyboardNavigation();
 
@@ -946,7 +947,7 @@ async function handleSave() {
     createdBill.value = response.data;
     showSuccessModal.value = true;
   } catch (err: any) {
-    alert(saveError.value || 'Failed to save bill');
+    toast.add({ title: 'Save Failed', description: saveError.value || 'Failed to save bill', color: 'error' });
   }
 }
 
@@ -989,7 +990,7 @@ async function downloadCreatedPDF() {
   try {
     await api.download(`/accounting/bills/${createdBill.value._id}/pdf`, `Bill_${createdBill.value.bno || 'API'}.pdf`);
   } catch (err) {
-    alert('Failed to download PDF');
+    toast.add({ title: 'Download Failed', description: 'Failed to download PDF', color: 'error' });
   }
 }
 
@@ -998,7 +999,7 @@ async function downloadCreatedExcel() {
   try {
     await api.download(`/accounting/bills/${createdBill.value._id}/excel`, `Bill_${createdBill.value.bno || 'API'}.xlsx`);
   } catch (err) {
-    alert('Failed to export Excel');
+    toast.add({ title: 'Export Failed', description: 'Failed to export Excel', color: 'error' });
   }
 }
 

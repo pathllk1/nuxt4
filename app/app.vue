@@ -4,6 +4,7 @@ import { isGlobalLoading } from './utils/api';
 import GlobalToolsHost from './components/tools/GlobalToolsHost.vue';
 import GlobalGuidelineDrawer from './components/guidelines/GlobalGuidelineDrawer.vue';
 import GstinCaptchaModal from './components/common/GstinCaptchaModal.vue';
+import GlobalConfirmModal from './components/common/GlobalConfirmModal.vue';
 import { useTokenKeepAlive } from './composables/useTokenKeepAlive';
 
 useTokenKeepAlive();
@@ -61,6 +62,7 @@ onMounted(() => {
       <GlobalToolsHost />
       <GlobalGuidelineDrawer />
       <GstinCaptchaModal />
+      <GlobalConfirmModal />
     </ClientOnly>
 
     <NuxtLayout>

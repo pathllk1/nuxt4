@@ -1,4 +1,48 @@
-import { parseRateLimitError, type AIProvider, type ChatParams, type ChatChunk, type ModelInfo } from './base';
+import {
+  isValidModelId,
+  parseRateLimitError,
+  sortModelsByPreference,
+  type AIProvider,
+  type ChatParams,
+  type ChatChunk,
+  type ModelInfo,
+} from './base';
+
+const PREFERRED_GEMINI_MODELS = [
+  'gemini-4-hydrogen',
+  'gemini-3.8-flash',
+  'gemini-3.6-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-3.1-flash-lite',
+  'gemma-4-31b-it',
+  'gemma-4-26b-a4b-it',
+  'gemma-3-27b-it',
+];
+
+const NON_CHAT_OR_RETIRED_PATTERNS = [
+  'embedding',
+  'imagen',
+  'veo',
+  'lyria',
+  'tts',
+  'image',
+  'aqa',
+  'robotics',
+  'computer-use',
+  'deep-research',
+  'native-audio',
+  'gemini-1.0',
+  'gemini-1.5',
+  'gemini-2.0',
+  'gemini-2.5',
+];
+
+const PAID_ONLY_PATTERNS = [
+  'pro',
+  'ultra',
+  'argon',
+  'carbon',
+];
 
 export class GeminiProvider implements AIProvider {
   readonly name = 'gemini';
@@ -7,11 +51,13 @@ export class GeminiProvider implements AIProvider {
   private readonly baseUrl = 'https://generativelanguage.googleapis.com/v1beta';
 
   async validateKey(apiKey: string): Promise<boolean> {
+    if (!apiKey?.trim()) return false;
     try {
-      const res = await fetch(
-        `${this.baseUrl}/models?key=${apiKey}`,
-        { method: 'GET', signal: AbortSignal.timeout(10000) }
-      );
+      const res = await fetch(`${this.baseUrl}/models`, {
+        method: 'GET',
+        headers: { 'x-goog-api-key': apiKey },
+        signal: AbortSignal.timeout(10000),
+      });
       return res.ok;
     } catch {
       return false;
@@ -19,11 +65,14 @@ export class GeminiProvider implements AIProvider {
   }
 
   async listModels(apiKey: string): Promise<ModelInfo[]> {
+    if (!apiKey?.trim()) return this.getDefaultModels();
+
     try {
-      const res = await fetch(
-        `${this.baseUrl}/models?key=${apiKey}`,
-        { method: 'GET', signal: AbortSignal.timeout(15000) }
-      );
+      const res = await fetch(`${this.baseUrl}/models`, {
+        method: 'GET',
+        headers: { 'x-goog-api-key': apiKey },
+        signal: AbortSignal.timeout(15000),
+      });
       if (!res.ok) return this.getDefaultModels();
 
       const data = await res.json();
@@ -33,7 +82,7 @@ export class GeminiProvider implements AIProvider {
         if (!m.supportedGenerationMethods?.includes('generateContent')) continue;
 
         const id = m.name?.replace('models/', '') || '';
-        if (!id) continue;
+        if (!id || this.isNonChatOrRetired(id)) continue;
 
         models.push({
           id,
@@ -45,12 +94,8 @@ export class GeminiProvider implements AIProvider {
         });
       }
 
-      models.sort((a, b) => {
-        if (a.isFree !== b.isFree) return a.isFree ? -1 : 1;
-        return a.name.localeCompare(b.name);
-      });
-
-      return models.length > 0 ? models : this.getDefaultModels();
+      if (models.length === 0) return this.getDefaultModels();
+      return sortModelsByPreference(models, PREFERRED_GEMINI_MODELS);
     } catch {
       return this.getDefaultModels();
     }
@@ -59,23 +104,33 @@ export class GeminiProvider implements AIProvider {
   async *chat(params: ChatParams): AsyncGenerator<ChatChunk, void, unknown> {
     const { apiKey, model, messages, signal } = params;
 
-    const geminiContents = this.convertMessages(messages);
-    const url = `${this.baseUrl}/models/${model}:streamGenerateContent?alt=sse&key=${apiKey}`;
+    if (!isValidModelId(model)) {
+      throw new Error(`Invalid Gemini model ID: "${model}"`);
+    }
 
-    const body = JSON.stringify({
-      contents: geminiContents,
+    const { contents, systemInstruction } = this.convertMessages(messages);
+    const url = `${this.baseUrl}/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`;
+
+    const payload: Record<string, any> = {
+      contents,
       generationConfig: {
         temperature: params.temperature ?? 0.7,
         maxOutputTokens: params.maxTokens ?? 8192,
       },
-    });
+    };
+    if (systemInstruction) {
+      payload.systemInstruction = systemInstruction;
+    }
 
     let response: Response;
     try {
       response = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body,
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey,
+        },
+        body: JSON.stringify(payload),
         signal,
       });
     } catch (err: any) {
@@ -110,6 +165,7 @@ export class GeminiProvider implements AIProvider {
 
     const decoder = new TextDecoder();
     let buffer = '';
+    let tokensUsed: number | undefined;
 
     try {
       while (true) {
@@ -128,16 +184,19 @@ export class GeminiProvider implements AIProvider {
 
           try {
             const parsed = JSON.parse(jsonStr);
-            const text = parsed?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-            if (text) {
-              yield { content: text, done: false };
+            if (typeof parsed?.usageMetadata?.totalTokenCount === 'number') {
+              tokensUsed = parsed.usageMetadata.totalTokenCount;
+            }
+            const parts = parsed?.candidates?.[0]?.content?.parts || [];
+            for (const part of parts) {
+              if (part?.text && !part?.thought) {
+                yield { content: part.text, done: false };
+              }
             }
 
             const finishReason = parsed?.candidates?.[0]?.finishReason;
-            if (finishReason && finishReason !== 'STOP' && finishReason !== 'MAX_TOKENS') {
-              if (finishReason === 'SAFETY') {
-                yield { content: '\n\n⚠️ Response blocked by safety filters.', done: false };
-              }
+            if (finishReason === 'SAFETY') {
+              yield { content: '\n\n⚠️ Response blocked by safety filters.', done: false };
             }
           } catch {
             // Skip malformed JSON chunks
@@ -148,22 +207,16 @@ export class GeminiProvider implements AIProvider {
       reader.releaseLock();
     }
 
-    yield { content: '', done: true };
+    yield { content: '', done: true, tokensUsed };
   }
 
   private convertMessages(messages: { role: string; content: string }[]) {
-    const contents: any[] = [];
+    const systemParts: string[] = [];
+    const contents: Array<{ role: string; parts: Array<{ text: string }> }> = [];
 
     for (const msg of messages) {
       if (msg.role === 'system') {
-        contents.push({
-          role: 'user',
-          parts: [{ text: `[System Instruction]: ${msg.content}` }],
-        });
-        contents.push({
-          role: 'model',
-          parts: [{ text: 'Understood. I will follow these instructions.' }],
-        });
+        if (msg.content?.trim()) systemParts.push(msg.content);
       } else {
         contents.push({
           role: msg.role === 'assistant' ? 'model' : 'user',
@@ -172,20 +225,38 @@ export class GeminiProvider implements AIProvider {
       }
     }
 
-    return contents;
+    if (contents.length === 0) {
+      contents.push({ role: 'user', parts: [{ text: 'Hello' }] });
+    }
+
+    const systemInstruction =
+      systemParts.length > 0
+        ? { parts: [{ text: systemParts.join('\n\n') }] }
+        : undefined;
+
+    return { contents, systemInstruction };
+  }
+
+  private isNonChatOrRetired(id: string): boolean {
+    const lower = id.toLowerCase();
+    return NON_CHAT_OR_RETIRED_PATTERNS.some(p => lower.includes(p));
   }
 
   private isFreeModel(id: string): boolean {
-    const freePatterns = ['flash', 'flash-lite'];
-    return freePatterns.some(p => id.toLowerCase().includes(p));
+    const lower = id.toLowerCase();
+    if (this.isNonChatOrRetired(lower)) return false;
+    if (PAID_ONLY_PATTERNS.some(p => lower.includes(p))) return false;
+    const freePatterns = ['hydrogen', 'flash', 'flash-lite', 'gemma-'];
+    return freePatterns.some(p => lower.includes(p));
   }
 
   private getDefaultModels(): ModelInfo[] {
     return [
-      { id: 'gemini-2.0-flash', name: 'Gemini 2.0 Flash', provider: this.name, isFree: true, contextWindow: 1048576 },
-      { id: 'gemini-2.0-flash-lite', name: 'Gemini 2.0 Flash Lite', provider: this.name, isFree: true, contextWindow: 1048576 },
-      { id: 'gemini-1.5-flash', name: 'Gemini 1.5 Flash', provider: this.name, isFree: true, contextWindow: 1048576 },
-      { id: 'gemini-1.5-pro', name: 'Gemini 1.5 Pro', provider: this.name, isFree: false, contextWindow: 2097152 },
+      { id: 'gemini-4-hydrogen', name: 'Gemini 4 Hydrogen', provider: this.name, isFree: true, contextWindow: 1048576 },
+      { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash', provider: this.name, isFree: true, contextWindow: 1048576 },
+      { id: 'gemini-3.6-flash', name: 'Gemini 3.6 Flash', provider: this.name, isFree: true, contextWindow: 1048576 },
+      { id: 'gemini-3.5-flash-lite', name: 'Gemini 3.5 Flash-Lite', provider: this.name, isFree: true, contextWindow: 1048576 },
+      { id: 'gemini-3.1-flash-lite', name: 'Gemini 3.1 Flash-Lite', provider: this.name, isFree: true, contextWindow: 1048576 },
     ];
   }
 }

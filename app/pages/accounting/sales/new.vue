@@ -324,9 +324,12 @@ import OtherChargesModal from '@/components/accounting/OtherChargesModal.vue';
 import PrintConfigModal from '@/components/accounting/PrintConfigModal.vue';
 import { api } from '@/utils/api';
 import { useKeyboardNavigation } from '@/composables/useKeyboardNavigation';
+import { useConfirm } from '@/composables/useConfirm';
 
 const router = useRouter();
 const route = useRoute();
+const toast = useToast();
+const { confirm } = useConfirm();
 const { state, totals, fetchData, fetchNextBillNo, determineGstBillType, populateConsigneeFromBillTo, normalizePartyGstInfo } = useBillingState();
 const { saveFocus, restoreFocus, trackPageFocus, handleEnterKey, handleBackspaceKey } = useKeyboardNavigation();
 
@@ -1112,8 +1115,14 @@ function removeCartItem(index: number) {
 
 function handleServiceInput() {}
 
-function resetForm() {
-  if (confirm('Clear current invoice details?')) {
+async function resetForm() {
+  const confirmed = await confirm({
+    title: 'Discard Invoice Details',
+    message: 'Clear current invoice details?',
+    variant: 'warning',
+    confirmLabel: 'Clear Details',
+  });
+  if (confirmed) {
     resetFormState();
     nextTick(() => firstInputRef.value?.focus());
   }
@@ -1166,7 +1175,7 @@ async function saveInvoice() {
       showPrintModal.value = true;
     }
   } catch (err: any) {
-    alert(err.message || 'Failed to save invoice');
+    toast.add({ title: 'Save Failed', description: err.message || 'Failed to save invoice', color: 'error' });
   } finally {
     loading.value = false;
   }

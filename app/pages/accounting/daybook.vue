@@ -588,46 +588,7 @@
       @refresh="loadDayBook"
     />
 
-    <!-- 8. Delete Confirmation Modal -->
-    <UModal v-model:open="showDeleteConfirmModal">
-      <template #content>
-        <div class="p-5 space-y-4">
-          <div class="flex items-start gap-3">
-            <div class="p-2.5 bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 rounded-2xl border border-rose-200 dark:border-rose-900/50">
-              <UIcon name="i-heroicons-exclamation-triangle" class="w-6 h-6" />
-            </div>
-            <div class="flex-1">
-              <h4 class="text-base font-bold text-gray-900 dark:text-white">Delete Voucher</h4>
-              <p class="text-xs text-gray-600 dark:text-zinc-400 mt-1">
-                Are you sure you want to permanently delete voucher <strong class="text-gray-900 dark:text-white font-mono">{{ voucherToDelete?.voucherNo }}</strong>?
-              </p>
-              <div class="mt-2.5 p-3 bg-gray-50 dark:bg-zinc-800/60 rounded-xl border border-gray-100 dark:border-zinc-750 text-xs space-y-1.5">
-                <div class="flex justify-between text-gray-500">
-                  <span>Type:</span>
-                  <span class="font-bold text-gray-800 dark:text-zinc-200">{{ voucherToDelete?.voucherType }}</span>
-                </div>
-                <div class="flex justify-between text-gray-500">
-                  <span>Date:</span>
-                  <span class="font-mono text-gray-800 dark:text-zinc-200">{{ voucherToDelete?.transactionDate }}</span>
-                </div>
-                <div class="flex justify-between text-gray-500">
-                  <span>Total Amount:</span>
-                  <span class="font-mono font-bold text-gray-900 dark:text-white">{{ formatCurrency(voucherToDelete?.totalDebit || 0) }}</span>
-                </div>
-              </div>
-              <p class="text-[11px] text-rose-600 dark:text-rose-400 font-semibold mt-2.5">
-                ⚠️ All corresponding General Ledger entries will be removed atomically.
-              </p>
-            </div>
-          </div>
-
-          <div class="flex justify-end gap-2 pt-3 border-t border-gray-100 dark:border-zinc-800">
-            <UButton color="neutral" variant="ghost" label="Cancel" :disabled="deletingVoucher" @click="showDeleteConfirmModal = false" />
-            <UButton color="error" :loading="deletingVoucher" label="Confirm Delete" @click="executeDeleteVoucher" />
-          </div>
-        </div>
-      </template>
-    </UModal>
+    <!-- 8. Delete Confirmation handled globally via useConfirm() -->
   </div>
 </template>
 
@@ -635,12 +596,15 @@
 import { ref, reactive, computed, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { useAccounting } from '@/composables/useAccounting';
+import { useConfirm } from '@/composables/useConfirm';
 import { formatCurrency } from '@/utils/formatters';
 import AccountSelectMenu from '~/components/accounting/AccountSelectMenu.vue';
 import VoucherModal from '~/components/accounting/VoucherModal.vue';
 import VoucherDetailModal from '~/components/accounting/VoucherDetailModal.vue';
 
 const router = useRouter();
+const toast = useToast();
+const { confirm } = useConfirm();
 const {
   dayBookVouchers,
   dayBookSummary,
@@ -662,10 +626,6 @@ const selectedVoucherId = ref('');
 const editingVoucherGroupId = ref('');
 const editingVoucherData = ref<any>(null);
 const editLoading = ref(false);
-
-const showDeleteConfirmModal = ref(false);
-const voucherToDelete = ref<any>(null);
-const deletingVoucher = ref(false);
 
 const isDetailedView = ref(true);
 const searchQuery = ref('');
@@ -874,7 +834,7 @@ async function openEditVoucher(v: any) {
       showEditVoucherModal.value = true;
     }
   } catch (err: any) {
-    alert(err.message || 'Failed to load voucher details');
+    toast.add({ title: 'Load Failed', description: err.message || 'Failed to load voucher details', color: 'error' });
   } finally {
     editLoading.value = false;
   }
@@ -886,26 +846,27 @@ function handleEditFromDetail(voucherData: any) {
   showEditVoucherModal.value = true;
 }
 
-function confirmDeleteVoucher(v: any) {
-  voucherToDelete.value = v;
-  showDeleteConfirmModal.value = true;
-}
-
-async function executeDeleteVoucher() {
-  if (!voucherToDelete.value?.voucherGroupId) return;
-  deletingVoucher.value = true;
-  try {
-    const res = await deleteVoucher(voucherToDelete.value.voucherGroupId);
-    if (res.success) {
-      showDeleteConfirmModal.value = false;
-      voucherToDelete.value = null;
-      await loadDayBook();
-    }
-  } catch (err: any) {
-    alert(err.message || 'Failed to delete voucher');
-  } finally {
-    deletingVoucher.value = false;
-  }
+async function confirmDeleteVoucher(v: any) {
+  if (!v?.voucherGroupId) return;
+  await confirm({
+    title: 'Delete Voucher',
+    message: `Are you sure you want to permanently delete voucher "${v.voucherNo || v.voucherGroupId}"?`,
+    details: [
+      { label: 'Type', value: String(v.voucherType || '-') },
+      { label: 'Date', value: String(v.transactionDate || '-') },
+      { label: 'Total Amount', value: formatCurrency(v.totalDebit || 0), highlight: true },
+    ],
+    warningText: '⚠️ All corresponding General Ledger entries will be removed atomically.',
+    variant: 'danger',
+    confirmLabel: 'Confirm Delete',
+    onConfirm: async () => {
+      const res = await deleteVoucher(v.voucherGroupId);
+      if (res.success) {
+        toast.add({ title: 'Voucher Deleted', description: `Voucher ${v.voucherNo || ''} deleted`, color: 'success' });
+        await loadDayBook();
+      }
+    },
+  });
 }
 
 const onExportPDF = async () => {
@@ -919,7 +880,7 @@ const onExportPDF = async () => {
       search: searchQuery.value || undefined
     });
   } catch (err: any) {
-    alert(`Failed to export Day Book PDF: ${err.message}`);
+    toast.add({ title: 'Export Failed', description: `Failed to export Day Book PDF: ${err.message}`, color: 'error' });
   } finally {
     exportLoading.value = false;
   }
@@ -936,7 +897,7 @@ const onExportExcel = async () => {
       search: searchQuery.value || undefined
     });
   } catch (err: any) {
-    alert(`Failed to export Day Book Excel: ${err.message}`);
+    toast.add({ title: 'Export Failed', description: `Failed to export Day Book Excel: ${err.message}`, color: 'error' });
   } finally {
     exportLoading.value = false;
   }

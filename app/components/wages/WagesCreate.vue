@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch, nextTick } from 'vue'
 import { useWages } from '~/composables/useWages'
+import { useConfirm } from '~/composables/useConfirm'
 import { wagePersistence } from '~/utils/wagePersistence'
 import { calculateWBProfessionalTax, evaluatePtLiability, type PtLiabilityIssue } from '~/utils/taxCalculations'
 import { computeEpfDeduction, computeEsicDeduction } from '~~/shared/utils/statutory-rates'
 
 const { loading, fetchEligibleEmployees, createWagesBulk, fetchBankAccounts, downloadBankReport, downloadEPFESICReport, exportWages } = useWages()
 const toast = useToast()
+const { confirm } = useConfirm()
 
 const getInitialMonth = () => {
   const d = new Date()
@@ -421,7 +423,13 @@ const confirmBypassPtAndSave = async () => {
 }
 
 const resetSession = async () => {
-  if (confirm('Are you sure you want to clear all unsaved work and reset?')) {
+  const confirmed = await confirm({
+    title: 'Reset Wage Session',
+    message: 'Are you sure you want to clear all unsaved work and reset?',
+    variant: 'warning',
+    confirmLabel: 'Clear & Reset',
+  })
+  if (confirmed) {
     skipPersist = true
     wagePersistence.clear('CREATE')
     sessionMetadata.value = null

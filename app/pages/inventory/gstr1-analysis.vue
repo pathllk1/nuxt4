@@ -215,6 +215,7 @@ import Gstr1B2bTable from '~/components/inventory/gstr1/Gstr1B2bTable.vue';
 import Gstr1B2csTable from '~/components/inventory/gstr1/Gstr1B2csTable.vue';
 import Gstr1DocsTable from '~/components/inventory/gstr1/Gstr1DocsTable.vue';
 
+const toast = useToast();
 const parsedData = ref<Gstr1ParsedData | null>(null);
 const currentFileName = ref('');
 const activeTab = ref<'hsn' | 'b2b' | 'b2cs' | 'docs' | 'tax'>('hsn');
@@ -248,7 +249,7 @@ function onFileLoaded(jsonText: string, filename: string) {
     currentFileName.value = filename;
     activeTab.value = 'hsn';
   } catch (err: any) {
-    alert(`Failed to parse GSTR-1 JSON: ${err.message}`);
+    toast.add({ title: 'Parse Failed', description: `Failed to parse GSTR-1 JSON: ${err.message}`, color: 'error' });
   }
 }
 
@@ -359,7 +360,7 @@ function exportExcelClientSide() {
     const fileName = `GSTR1_${parsedData.value.gstin}_${parsedData.value.fp || 'Analysis'}.xlsx`;
     XLSX.writeFile(wb, fileName);
   } catch (err: any) {
-    alert(`Failed to export Excel: ${err.message}`);
+    toast.add({ title: 'Export Failed', description: `Failed to export Excel: ${err.message}`, color: 'error' });
   } finally {
     exportingExcel.value = false;
   }

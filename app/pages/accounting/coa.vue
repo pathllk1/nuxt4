@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue';
 import { useApi } from '@/utils/api';
+import { useConfirm } from '@/composables/useConfirm';
 import { formatCurrency } from '@/utils/formatters';
 import PartyAccountMasterModal from '@/components/accounting/PartyAccountMasterModal.vue';
 
 const api = useApi();
+const toast = useToast();
+const { confirm } = useConfirm();
 
 interface COAEntry {
   _id: string;
@@ -100,12 +103,18 @@ const openModal = (entry?: any) => {
 };
 
 const deleteAccount = async (id: string) => {
-  if (!confirm('Are you sure you want to delete this account head?')) return;
+  const confirmed = await confirm({
+    title: 'Delete Account Head',
+    message: 'Are you sure you want to delete this account head?',
+    variant: 'danger',
+    confirmLabel: 'Delete Account',
+  });
+  if (!confirmed) return;
   try {
     await api.delete(`/accounting/coa/${id}`);
     fetchCOA();
   } catch (error: any) {
-    alert(error.message || 'Failed to delete account');
+    toast.add({ title: 'Delete Failed', description: error.message || 'Failed to delete account', color: 'error' });
   }
 };
 

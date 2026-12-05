@@ -99,17 +99,29 @@ export const useAiChat = () => {
     }
   };
 
+  const PREFERRED_FREE_MODEL_PATTERNS = [
+    'gemini-4-hydrogen',
+    'gemini-3.8-flash',
+    'gemini-3.6-flash',
+    'gemini-3.5-flash-lite',
+    'openai/gpt-oss-120b',
+    'openai/gpt-oss-20b',
+    'qwen/qwen3.8-27b',
+    'openrouter/free',
+    'google/gemma-4-31b-it:free',
+    'nvidia/nemotron-3-ultra',
+    '@cf/openai/gpt-oss-20b',
+    '@cf/google/gemma-3-12b-it',
+  ];
+
   const fetchModels = async (provider?: string) => {
     const p = provider || selectedProvider.value;
     const apiKey = await aiKeys.getKey(p);
 
-    if (!apiKey) {
-      models.value = [];
-      return;
-    }
-
     try {
-      const result = await api.get(`/ai-chat/models/${p}`, { params: { apiKey } });
+      const result = await api.get(`/ai-chat/models/${p}`, {
+        headers: apiKey ? { 'x-ai-api-key': apiKey } : undefined,
+      });
       const fetchedModels = result?.data || [];
       models.value = fetchedModels;
 
@@ -117,14 +129,13 @@ export const useAiChat = () => {
       if (savedModel && fetchedModels.some((m: any) => m.id === savedModel)) {
         selectedModel.value = savedModel;
       } else {
-        const preferred = fetchedModels.find((m: any) =>
-          m.id.toLowerCase().includes('llama-3.1-8b') ||
-          m.id.toLowerCase().includes('llama-3') ||
-          m.id.toLowerCase().includes('mixtral') ||
-          m.id.toLowerCase().includes('gemini-1.5-flash')
-        );
-        const free = fetchedModels.find((m: any) => m.isFree);
-        const fallback = preferred?.id || free?.id || fetchedModels[0]?.id || '';
+        const free = fetchedModels.filter((m: any) => m.isFree);
+        let preferred: any = null;
+        for (const pattern of PREFERRED_FREE_MODEL_PATTERNS) {
+          preferred = free.find((m: any) => m.id.toLowerCase().includes(pattern));
+          if (preferred) break;
+        }
+        const fallback = preferred?.id || free[0]?.id || fetchedModels[0]?.id || '';
         selectedModel.value = fallback;
 
         if (fallback) {

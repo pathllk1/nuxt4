@@ -474,63 +474,20 @@
       </div>
     </div>
 
-    <!-- Rejection Modal -->
-    <div
-      v-if="showRejectModal"
-      class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
-    >
-      <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
-        <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
-          <span>❌</span>
-          <span>Reject Expense Claim(s)</span>
-        </h3>
-        <p class="text-xs text-slate-500 mt-1">
-          Rejecting {{ rejectingIds.length }} claim(s). Please provide a reason for the site supervisor.
-        </p>
-
-        <div class="mt-4">
-          <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">
-            Reason for Rejection
-          </label>
-          <textarea
-            v-model="rejectReason"
-            rows="3"
-            placeholder="e.g. Missing bill/slip photo, rate appears too high, duplicate claim..."
-            class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 bg-slate-50 text-slate-900 focus:outline-none focus:ring-2 focus:ring-rose-500"
-          ></textarea>
-        </div>
-
-        <div class="flex items-center justify-end gap-2 mt-6">
-          <button
-            type="button"
-            @click="showRejectModal = false"
-            class="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 transition cursor-pointer"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            @click="confirmReject"
-            :disabled="actionInProgress"
-            class="px-4 py-1.5 rounded-lg text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white transition shadow-sm cursor-pointer border-0"
-          >
-            Confirm Rejection
-          </button>
-        </div>
-      </div>
-    </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted } from 'vue';
 import { useAuth } from '~/composables/useAuth';
+import { useConfirm } from '~/composables/useConfirm';
 
 definePageMeta({
   layout: 'default'
 });
 
 const { apiFetch } = useAuth();
+const { confirm } = useConfirm();
 
 const loading = ref(false);
 const actionInProgress = ref(false);
@@ -542,11 +499,6 @@ const supervisors = ref<any[]>([]);
 const projects = ref<string[]>([]);
 const selectedIds = ref<string[]>([]);
 const accountHeadOverrides = reactive<Record<string, string>>({});
-
-// Rejection modal state
-const showRejectModal = ref(false);
-const rejectingIds = ref<string[]>([]);
-const rejectReason = ref('');
 
 const stats = reactive({
   pending: { count: 0, totalAmount: 0 },
@@ -712,37 +664,44 @@ const approveClaims = async (ids: string[]) => {
   }
 };
 
-const openRejectModal = (ids: string[]) => {
-  rejectingIds.value = ids;
-  rejectReason.value = '';
-  showRejectModal.value = true;
-};
+const openRejectModal = async (ids: string[]) => {
+  if (ids.length === 0) return;
+  await confirm({
+    title: 'Reject Expense Claim(s)',
+    message: `Rejecting ${ids.length} claim(s). Please provide a reason for the site supervisor.`,
+    variant: 'danger',
+    confirmLabel: 'Confirm Rejection',
+    input: {
+      label: 'Reason for Rejection',
+      placeholder: 'e.g. Missing bill/slip photo, rate appears too high, duplicate claim...',
+      required: false,
+      rows: 3,
+    },
+    onConfirm: async (reason) => {
+      actionInProgress.value = true;
+      actionError.value = null;
+      try {
+        const res = await apiFetch<any>('/api/accounting/imprest-approvals/reject', {
+          method: 'POST',
+          body: {
+            claimIds: ids,
+            rejectionReason: reason || ''
+          }
+        });
 
-const confirmReject = async () => {
-  if (rejectingIds.value.length === 0) return;
-
-  actionInProgress.value = true;
-  actionError.value = null;
-  try {
-    const res = await apiFetch<any>('/api/accounting/imprest-approvals/reject', {
-      method: 'POST',
-      body: {
-        claimIds: rejectingIds.value,
-        rejectionReason: rejectReason.value
+        if (res?.success) {
+          actionSuccess.value = `Rejected ${res.data?.rejectedCount || ids.length} claim(s)`;
+          selectedIds.value = selectedIds.value.filter(id => !ids.includes(id));
+          await loadData();
+        }
+      } catch (err: any) {
+        actionError.value = err?.data?.statusMessage || err?.statusMessage || 'Rejection failed';
+        throw err;
+      } finally {
+        actionInProgress.value = false;
       }
-    });
-
-    if (res?.success) {
-      showRejectModal.value = false;
-      actionSuccess.value = `Rejected ${res.data?.rejectedCount || rejectingIds.value.length} claim(s)`;
-      selectedIds.value = selectedIds.value.filter(id => !rejectingIds.value.includes(id));
-      await loadData();
-    }
-  } catch (err: any) {
-    actionError.value = err?.data?.statusMessage || err?.statusMessage || 'Rejection failed';
-  } finally {
-    actionInProgress.value = false;
-  }
+    },
+  });
 };
 
 onMounted(() => {

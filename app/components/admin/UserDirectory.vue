@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { useAuth } from '../../composables/useAuth'
+import { useConfirm } from '../../composables/useConfirm'
 
 const emit = defineEmits<{
   (e: 'open-user-modal', user?: any): void
@@ -9,6 +10,7 @@ const emit = defineEmits<{
 
 const { user: currentUser, apiFetch } = useAuth()
 const toast = useToast()
+const { confirm } = useConfirm()
 
 const users = ref<any[]>([])
 const usersLoading = ref(false)
@@ -31,7 +33,13 @@ const fetchUsers = async () => {
 }
 
 const deleteUser = async (userId: string) => {
-  if (!confirm('Are you sure you want to permanently delete this user?')) return
+  const confirmed = await confirm({
+    title: 'Delete User',
+    message: 'Are you sure you want to permanently delete this user?',
+    variant: 'danger',
+    confirmLabel: 'Delete User',
+  })
+  if (!confirmed) return
   try {
     const res: any = await apiFetch(`/api/admin/users/${userId}`, { method: 'DELETE' })
     if (res.success) {

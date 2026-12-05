@@ -701,6 +701,7 @@ import { ref, reactive, computed, onMounted } from 'vue';
 import { useAuth } from '../../composables/useAuth';
 
 const { apiFetch, selectedFirmId } = useAuth();
+const toast = useToast();
 
 const loading = ref(false);
 const error = ref<string | null>(null);
@@ -760,9 +761,9 @@ const handleRegisterSubmit = async () => {
 
     showRegisterModal.value = false;
     await loadData();
-    alert(res?.message || 'Subcontractor registered successfully! Direct Expense head auto-provisioned in Chart of Accounts.');
+    toast.add({ title: 'Subcontractor Registered', description: res?.message || 'Subcontractor registered successfully! Direct Expense head auto-provisioned in Chart of Accounts.', color: 'success' });
   } catch (err: any) {
-    alert(err?.data?.statusMessage || err?.message || 'Failed to register subcontractor');
+    toast.add({ title: 'Registration Failed', description: err?.data?.statusMessage || err?.message || 'Failed to register subcontractor', color: 'error' });
   } finally {
     registerSubmitting.value = false;
   }
@@ -915,9 +916,9 @@ const handlePayoutSubmit = async () => {
 
     showPayoutModal.value = false;
     await loadData();
-    alert('Payout posted successfully to Core GL with TDS deduction!');
+    toast.add({ title: 'Payout Posted', description: 'Payout posted successfully to Core GL with TDS deduction!', color: 'success' });
   } catch (err: any) {
-    alert(err?.data?.statusMessage || err?.message || 'Failed to process payout');
+    toast.add({ title: 'Payout Failed', description: err?.data?.statusMessage || err?.message || 'Failed to process payout', color: 'error' });
   } finally {
     payoutSubmitting.value = false;
   }

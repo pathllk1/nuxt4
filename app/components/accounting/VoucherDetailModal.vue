@@ -304,6 +304,7 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue';
 import { useAccounting } from '@/composables/useAccounting';
+import { useConfirm } from '@/composables/useConfirm';
 
 const props = withDefaults(defineProps<{
   modelValue: boolean;
@@ -315,6 +316,8 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits(['update:modelValue', 'edit', 'deleted', 'refresh']);
 
 const { getVoucher, deleteVoucher } = useAccounting();
+const { confirm } = useConfirm();
+const toast = useToast();
 
 const loading = ref(false);
 const error = ref<string | null>(null);
@@ -492,7 +495,15 @@ function onEditVoucher() {
 
 async function onDeleteVoucher() {
   if (!voucherData.value?.voucherGroupId) return;
-  if (!confirm(`Are you sure you want to delete and reverse voucher "${voucherData.value.voucherNo || voucherData.value.voucherGroupId}"? This action cannot be undone.`)) {
+  const label = voucherData.value.voucherNo || voucherData.value.voucherGroupId;
+  const confirmed = await confirm({
+    title: 'Delete & Reverse Voucher',
+    message: `Are you sure you want to delete and reverse voucher "${label}"?`,
+    warningText: 'This action cannot be undone. All double-entry ledger postings will be reversed.',
+    variant: 'danger',
+    confirmLabel: 'Delete Voucher',
+  });
+  if (!confirmed) {
     return;
   }
   loading.value = true;
@@ -504,7 +515,7 @@ async function onDeleteVoucher() {
       closeModal();
     }
   } catch (err: any) {
-    alert(err.statusMessage || err.message || 'Failed to delete voucher');
+    toast.add({ title: 'Delete Failed', description: err.statusMessage || err.message || 'Failed to delete voucher', color: 'error' });
   } finally {
     loading.value = false;
   }

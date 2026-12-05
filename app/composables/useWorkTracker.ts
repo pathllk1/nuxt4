@@ -1,6 +1,7 @@
 import { ref, computed, reactive } from 'vue';
 import { useAuth } from './useAuth';
 import { useFirebaseAuth } from './useFirebaseAuth';
+import { useConfirm } from './useConfirm';
 import {
   type Client,
   type Work,
@@ -906,7 +907,14 @@ export const useWorkTracker = () => {
   };
 
   const deleteClient = async (id: number) => {
-    if (!confirm('Are you sure you want to delete this client? All associated works and payments will be removed.')) return;
+    const { confirm } = useConfirm();
+    if (!(await confirm({
+      title: 'Delete Client',
+      message: 'Are you sure you want to delete this client?',
+      warningText: 'All associated works and payments will be removed.',
+      variant: 'danger',
+      confirmLabel: 'Delete Client',
+    }))) return;
     try {
       loading.value = true;
       await trackerFetch(`/api/work-tracker/clients/${id}`, { method: 'DELETE' });
@@ -939,7 +947,13 @@ export const useWorkTracker = () => {
   };
 
   const deleteWork = async (id: number) => {
-    if (!confirm('Are you sure you want to delete this work order?')) return;
+    const { confirm } = useConfirm();
+    if (!(await confirm({
+      title: 'Delete Work Order',
+      message: 'Are you sure you want to delete this work order?',
+      variant: 'danger',
+      confirmLabel: 'Delete Work Order',
+    }))) return;
     try {
       loading.value = true;
       await trackerFetch(`/api/work-tracker/works/${id}`, { method: 'DELETE' });
@@ -972,7 +986,13 @@ export const useWorkTracker = () => {
   };
 
   const deletePayment = async (id: number) => {
-    if (!confirm('Are you sure you want to delete this payment?')) return;
+    const { confirm } = useConfirm();
+    if (!(await confirm({
+      title: 'Delete Payment',
+      message: 'Are you sure you want to delete this payment?',
+      variant: 'danger',
+      confirmLabel: 'Delete Payment',
+    }))) return;
     try {
       loading.value = true;
       await trackerFetch(`/api/work-tracker/payments/${id}`, { method: 'DELETE' });
@@ -1032,7 +1052,13 @@ export const useWorkTracker = () => {
   };
 
   const deleteExpense = async (id: number) => {
-    if (!confirm('Are you sure you want to delete this expense?')) return;
+    const { confirm } = useConfirm();
+    if (!(await confirm({
+      title: 'Delete Expense',
+      message: 'Are you sure you want to delete this expense?',
+      variant: 'danger',
+      confirmLabel: 'Delete Expense',
+    }))) return;
     try {
       loading.value = true;
       await trackerFetch(`/api/work-tracker/expenses/${id}`, { method: 'DELETE' });
@@ -1065,7 +1091,13 @@ export const useWorkTracker = () => {
   };
 
   const deleteReceipt = async (id: number) => {
-    if (!confirm('Are you sure you want to delete this receipt?')) return;
+    const { confirm } = useConfirm();
+    if (!(await confirm({
+      title: 'Delete Receipt',
+      message: 'Are you sure you want to delete this receipt?',
+      variant: 'danger',
+      confirmLabel: 'Delete Receipt',
+    }))) return;
     try {
       loading.value = true;
       await trackerFetch(`/api/work-tracker/receipts/${id}`, { method: 'DELETE' });
@@ -1098,7 +1130,13 @@ export const useWorkTracker = () => {
   };
 
   const deleteWallet = async (id: number, hard: boolean = false) => {
-    if (!confirm(hard ? 'Permanently delete this vault?' : 'Archive this vault?')) return;
+    const { confirm } = useConfirm();
+    if (!(await confirm({
+      title: hard ? 'Delete Vault Permanently' : 'Archive Vault',
+      message: hard ? 'Permanently delete this vault?' : 'Archive this vault?',
+      variant: hard ? 'danger' : 'warning',
+      confirmLabel: hard ? 'Delete Vault' : 'Archive Vault',
+    }))) return;
     try {
       loading.value = true;
       await trackerFetch(`/api/work-tracker/wallets/${id}?hard=${hard}`, { method: 'DELETE' });
@@ -1176,7 +1214,13 @@ export const useWorkTracker = () => {
   };
 
   const deleteTemplate = async (id: number) => {
-    if (!confirm('Are you sure you want to delete this template?')) return;
+    const { confirm } = useConfirm();
+    if (!(await confirm({
+      title: 'Delete Template',
+      message: 'Are you sure you want to delete this template?',
+      variant: 'danger',
+      confirmLabel: 'Delete Template',
+    }))) return;
     try {
       loading.value = true;
       await trackerFetch(`/api/work-tracker/templates/${id}`, { method: 'DELETE' });
@@ -1220,7 +1264,13 @@ export const useWorkTracker = () => {
   };
 
   const deleteBudget = async (id: number) => {
-    if (!confirm('Are you sure you want to remove this budget?')) return;
+    const { confirm } = useConfirm();
+    if (!(await confirm({
+      title: 'Remove Budget',
+      message: 'Are you sure you want to remove this budget?',
+      variant: 'danger',
+      confirmLabel: 'Remove Budget',
+    }))) return;
     try {
       loading.value = true;
       await trackerFetch(`/api/work-tracker/budgets/${id}`, { method: 'DELETE' });

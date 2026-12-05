@@ -527,6 +527,7 @@ import { ref, computed, onMounted, reactive, watch } from 'vue';
 import { useLabor } from '~/composables/useLabor';
 import { useBanking } from '~/composables/useBanking';
 import { useAccounting } from '~/composables/useAccounting';
+import { useConfirm } from '~/composables/useConfirm';
 import PartyAccountMasterModal from '@/components/accounting/PartyAccountMasterModal.vue';
 
 definePageMeta({
@@ -534,6 +535,7 @@ definePageMeta({
 });
 
 const toast = useToast();
+const { confirm } = useConfirm();
 const { fetchBankAccounts, bankAccounts } = useBanking();
 const { checkTdsThreshold } = useAccounting();
 
@@ -694,7 +696,7 @@ const submitAdvance = async () => {
       fetchPeriods()
     ]);
   } catch (err: any) {
-    alert(err.message || 'Error recording advance');
+    toast.add({ title: 'Advance Error', description: err.message || 'Error recording advance', color: 'error' });
   } finally {
     postingAdvance.value = false;
   }
@@ -753,12 +755,18 @@ const onLeaderSaved = async () => {
 };
 
 const handleDeleteLeader = async (id: string, name: string) => {
-  if (confirm(`Are you sure you want to delete leader "${name}"?`)) {
+  const confirmed = await confirm({
+    title: 'Delete Leader',
+    message: `Are you sure you want to delete leader "${name}"?`,
+    variant: 'danger',
+    confirmLabel: 'Delete Leader',
+  });
+  if (confirmed) {
     try {
       await deleteLeader(id);
       await fetchLeaders();
     } catch (err: any) {
-      alert(err.message || 'Failed to delete leader');
+      toast.add({ title: 'Delete Failed', description: err.message || 'Failed to delete leader', color: 'error' });
     }
   }
 };
@@ -789,30 +797,44 @@ const submitPeriod = async () => {
     isPeriodModalOpen.value = false;
     await fetchPeriods();
   } catch (err: any) {
-    alert(err.message || 'Error saving work period');
+    toast.add({ title: 'Save Failed', description: err.message || 'Error saving work period', color: 'error' });
   } finally {
     savingPeriod.value = false;
   }
 };
 
 const handleUnsettlePeriod = async (id: string, leaderName: string) => {
-  if (confirm(`Are you sure you want to reopen and unsettle the work period for ${leaderName}? This will reverse the settlement voucher in General Accounting and restore the period to Open status.`)) {
+  const confirmed = await confirm({
+    title: 'Reopen & Unsettle Period',
+    message: `Are you sure you want to reopen and unsettle the work period for ${leaderName}?`,
+    warningText: 'This will reverse the settlement voucher in General Accounting and restore the period to Open status.',
+    variant: 'warning',
+    confirmLabel: 'Reopen Period',
+  });
+  if (confirmed) {
     try {
       await unsettlePeriod(id);
       await fetchPeriods();
     } catch (err: any) {
-      alert(err.message || 'Failed to reopen work period');
+      toast.add({ title: 'Reopen Failed', description: err.message || 'Failed to reopen work period', color: 'error' });
     }
   }
 };
 
 const handleDeletePeriod = async (id: string) => {
-  if (confirm('Are you sure you want to delete this open work period? Any unreversed advances will be safely reversed.')) {
+  const confirmed = await confirm({
+    title: 'Delete Open Work Period',
+    message: 'Are you sure you want to delete this open work period?',
+    warningText: 'Any unreversed advances will be safely reversed.',
+    variant: 'danger',
+    confirmLabel: 'Delete Period',
+  });
+  if (confirmed) {
     try {
       await deletePeriod(id);
       await fetchPeriods();
     } catch (err: any) {
-      alert(err.message || 'Failed to delete work period');
+      toast.add({ title: 'Delete Failed', description: err.message || 'Failed to delete work period', color: 'error' });
     }
   }
 };

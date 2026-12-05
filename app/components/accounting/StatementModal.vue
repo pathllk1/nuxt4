@@ -2,6 +2,7 @@
 import { ref, watch, computed } from 'vue';
 import { useApi } from '@/utils/api';
 import { useAccounting } from '@/composables/useAccounting';
+import { useConfirm } from '@/composables/useConfirm';
 import VoucherDetailModal from './VoucherDetailModal.vue';
 import VoucherModal from './VoucherModal.vue';
 
@@ -34,9 +35,7 @@ const finalBalanceType = ref('DR');
 const exportLoading = ref(false);
 
 const toast = useToast();
-const deletingVoucher = ref<any>(null);
-const showDeleteConfirm = ref(false);
-const isDeleting = ref(false);
+const { confirm } = useConfirm();
 
 // Voucher Modals State
 const showDetailModal = ref(false);
@@ -46,35 +45,32 @@ const editingVoucherGroupId = ref('');
 const editingVoucherData = ref<any>(null);
 const actionLoadingId = ref<string | null>(null);
 
-const confirmDeleteVoucher = (entry: any) => {
-  deletingVoucher.value = entry;
-  showDeleteConfirm.value = true;
-};
-
-const executeDeleteVoucher = async () => {
-  if (!deletingVoucher.value?.voucherGroupId) return;
-  isDeleting.value = true;
-  try {
-    const res: any = await api.delete(`/accounting/vouchers/${encodeURIComponent(deletingVoucher.value.voucherGroupId)}`);
-    if (res && res.success) {
-      toast.add({
-        title: 'Voucher Deleted',
-        description: res.message || `Voucher ${deletingVoucher.value.voucherNo} deleted`,
-        color: 'success'
-      });
-      showDeleteConfirm.value = false;
-      deletingVoucher.value = null;
-      await loadStatement();
-    }
-  } catch (err: any) {
-    toast.add({
-      title: 'Failed to Delete Voucher',
-      description: err.data?.statusMessage || err.message || 'Error deleting voucher',
-      color: 'error'
-    });
-  } finally {
-    isDeleting.value = false;
-  }
+const confirmDeleteVoucher = async (entry: any) => {
+  if (!entry?.voucherGroupId) return;
+  await confirm({
+    title: 'Delete Voucher',
+    message: `Are you sure you want to delete voucher "${entry.voucherNo || entry.voucherGroupId}"?`,
+    details: [
+      { label: 'Date', value: String(entry.transactionDate || '-') },
+      { label: 'Type', value: String(entry.voucherType || '-') },
+      { label: 'Amount', value: formatINR(entry.debitAmount || entry.creditAmount), highlight: true },
+      { label: 'Narration', value: entry.narration || 'No narration' },
+    ],
+    warningText: 'All associated double-entry legs will be removed from the General Ledger.',
+    variant: 'danger',
+    confirmLabel: 'Confirm Delete',
+    onConfirm: async () => {
+      const res: any = await api.delete(`/accounting/vouchers/${encodeURIComponent(entry.voucherGroupId)}`);
+      if (res && res.success) {
+        toast.add({
+          title: 'Voucher Deleted',
+          description: res.message || `Voucher ${entry.voucherNo} deleted`,
+          color: 'success'
+        });
+        await loadStatement();
+      }
+    },
+  });
 };
 
 const isOpen = computed({
@@ -512,66 +508,7 @@ const triggerPrint = () => {
       </div>
     </UCard>
 
-    <!-- Confirm Delete Voucher Modal Overlay -->
-    <div 
-      v-if="showDeleteConfirm && deletingVoucher" 
-      class="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
-      @click.self="showDeleteConfirm = false"
-    >
-      <div class="bg-white dark:bg-zinc-900 rounded-2xl shadow-2xl max-w-md w-full p-5 border border-slate-200 dark:border-zinc-800 space-y-4">
-        <div class="flex items-center gap-3 text-rose-600">
-          <div class="p-2 bg-rose-50 dark:bg-rose-950/40 rounded-xl">
-            <UIcon name="i-heroicons-exclamation-triangle" class="w-6 h-6" />
-          </div>
-          <div>
-            <h3 class="text-sm font-black uppercase tracking-wider text-slate-900 dark:text-white">Delete Voucher</h3>
-            <p class="text-xs text-slate-500 font-mono">{{ deletingVoucher.voucherNo || deletingVoucher.voucherGroupId }}</p>
-          </div>
-        </div>
-
-        <div class="p-3 bg-slate-50 dark:bg-zinc-800/60 rounded-xl border border-slate-100 dark:border-zinc-800 text-xs space-y-1.5">
-          <div class="flex justify-between text-slate-600 dark:text-zinc-400">
-            <span>Date:</span>
-            <span class="font-mono font-bold text-slate-900 dark:text-white">{{ deletingVoucher.transactionDate }}</span>
-          </div>
-          <div class="flex justify-between text-slate-600 dark:text-zinc-400">
-            <span>Type:</span>
-            <span class="font-bold text-slate-900 dark:text-white">{{ deletingVoucher.voucherType }}</span>
-          </div>
-          <div class="flex justify-between text-slate-600 dark:text-zinc-400">
-            <span>Amount:</span>
-            <span class="font-mono font-black text-rose-600">{{ formatINR(deletingVoucher.debitAmount || deletingVoucher.creditAmount) }}</span>
-          </div>
-          <div class="pt-1 text-[11px] text-slate-500 border-t dark:border-zinc-700">
-            <strong>Narration:</strong> {{ deletingVoucher.narration || 'No narration' }}
-          </div>
-        </div>
-
-        <p class="text-xs text-slate-600 dark:text-zinc-300">
-          Are you sure you want to delete this voucher? All associated double-entry legs will be removed from the General Ledger.
-        </p>
-
-        <div class="flex justify-end gap-2 pt-2 border-t dark:border-zinc-800">
-          <UButton 
-            variant="ghost" 
-            color="neutral" 
-            size="xs" 
-            label="Cancel" 
-            :disabled="isDeleting"
-            @click="showDeleteConfirm = false" 
-          />
-          <UButton 
-            variant="solid" 
-            color="error" 
-            size="xs" 
-            icon="i-heroicons-trash"
-            label="Confirm Delete" 
-            :loading="isDeleting"
-            @click="executeDeleteVoucher" 
-          />
-        </div>
-      </div>
-    </div>
+    <!-- Delete Voucher Confirmation handled globally via useConfirm() -->
 
     <!-- Voucher Detail Modal (View Mode) -->
     <VoucherDetailModal

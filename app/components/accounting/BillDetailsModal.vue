@@ -261,6 +261,7 @@
 import { ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { api } from '@/utils/api';
+import { useConfirm } from '@/composables/useConfirm';
 
 const props = defineProps<{
   modelValue: boolean;
@@ -274,6 +275,7 @@ const emit = defineEmits<{
 }>();
 
 const router = useRouter();
+const { confirm } = useConfirm();
 const loading = ref(false);
 const bill = ref<any>(null);
 
@@ -373,11 +375,15 @@ const converting = ref(false);
 async function convertToSales() {
   if (!bill.value || converting.value) return;
   const isChallan = bill.value.btype === 'DELIVERY_NOTE';
-  const confirmMsg = isChallan
-    ? 'Are you sure you want to convert this Delivery Challan to a standard Sales Invoice?'
-    : 'Are you sure you want to convert this Proforma Invoice to a standard Sales Invoice?';
-
-  if (!confirm(confirmMsg)) return;
+  const confirmed = await confirm({
+    title: isChallan ? 'Convert Delivery Challan' : 'Convert Proforma Invoice',
+    message: isChallan
+      ? 'Are you sure you want to convert this Delivery Challan to a standard Sales Invoice?'
+      : 'Are you sure you want to convert this Proforma Invoice to a standard Sales Invoice?',
+    variant: 'primary',
+    confirmLabel: 'Convert to Sales',
+  });
+  if (!confirmed) return;
 
   converting.value = true;
   try {

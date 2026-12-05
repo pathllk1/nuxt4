@@ -74,6 +74,8 @@ const emit = defineEmits<{
   'file-loaded': [jsonText: string, filename: string];
 }>();
 
+const toast = useToast();
+
 const fileInputRef = ref<HTMLInputElement | null>(null);
 const isDragging = ref(false);
 const loadingSample = ref(false);
@@ -98,14 +100,14 @@ function handleDrop(e: DragEvent) {
 
 async function readFile(file: File) {
   if (!file.name.toLowerCase().endsWith('.json')) {
-    alert('Please upload a valid .json file exported from the GST portal.');
+    toast.add({ title: 'Invalid File', description: 'Please upload a valid .json file exported from the GST portal.', color: 'warning' });
     return;
   }
   try {
     const text = await file.text();
     emit('file-loaded', text, file.name);
   } catch (err: any) {
-    alert(`Error reading JSON file: ${err.message}`);
+    toast.add({ title: 'Read Error', description: `Error reading JSON file: ${err.message}`, color: 'error' });
   }
 }
 
