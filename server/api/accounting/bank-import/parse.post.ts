@@ -7,6 +7,12 @@ import { normalize } from '../../../utils/statementParser/normalize';
 import { cleanNarration } from '../../../utils/statementParser/cleanNarration';
 import { runPostProcessing } from '../../../utils/statementParser/postProcess';
 import { extractPdfRows } from '../../../utils/statementParser/parsers/pdfTableExtractor';
+import {
+  MAX_SPREADSHEET_UPLOAD_BYTES,
+  MAX_STATEMENT_UPLOAD_BYTES,
+  StatementUploadSecurityError,
+  convertLegacySpreadsheetToXlsx,
+} from '../../../utils/statementParser/safeExcelLoader';
 
 export default defineEventHandler(async (event) => {
   const session = await requireAuthSession(event);
@@ -27,7 +33,17 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'File buffer is missing' });
   }
 
-  const buffer = fileItem.data;
+  let buffer: Buffer = Buffer.isBuffer(fileItem.data)
+    ? fileItem.data
+    : Buffer.from(fileItem.data);
+
+  if (buffer.length > MAX_STATEMENT_UPLOAD_BYTES) {
+    throw createError({
+      statusCode: 413,
+      statusMessage: `Statement file exceeds maximum allowed size (${MAX_STATEMENT_UPLOAD_BYTES / (1024 * 1024)} MB).`
+    });
+  }
+
   let fileType = detectFileType(buffer);
 
   if (fileType === 'unknown' && fileItem.filename?.toLowerCase().endsWith('.pdf')) {
@@ -36,6 +52,13 @@ export default defineEventHandler(async (event) => {
 
   if (fileType === 'unknown') {
     throw createError({ statusCode: 400, statusMessage: 'Unsupported file format. Please upload a valid PDF, Excel (.xlsx, .xls), or CSV file.' });
+  }
+
+  if (fileType !== 'pdf' && buffer.length > MAX_SPREADSHEET_UPLOAD_BYTES) {
+    throw createError({
+      statusCode: 413,
+      statusMessage: `Excel statement exceeds maximum allowed size (${MAX_SPREADSHEET_UPLOAD_BYTES / (1024 * 1024)} MB).`
+    });
   }
 
   // 1. Password check for PDF statements
@@ -54,6 +77,15 @@ export default defineEventHandler(async (event) => {
       }
       throw createError({ statusCode: 422, statusMessage: `Failed to parse PDF statement: ${err?.message || err}` });
     }
+  } else if (fileType === 'xls-legacy' || fileType === 'html-xls') {
+    try {
+      buffer = convertLegacySpreadsheetToXlsx(buffer, fileType);
+    } catch (err: any) {
+      if (err instanceof StatementUploadSecurityError) {
+        throw createError({ statusCode: err.statusCode, statusMessage: err.message });
+      }
+      throw createError({ statusCode: 422, statusMessage: `Failed to read Excel statement: ${err?.message || err}` });
+    }
   }
 
   // 2. Bank Detection
@@ -62,7 +94,15 @@ export default defineEventHandler(async (event) => {
 
   // 3. Dispatch to Registry Parser Adapter
   const { parser, isFallback } = getParser(bankResult.bankCode, parserFileType);
-  const rawTxns = await parser({ buffer, rawText, password });
+  let rawTxns;
+  try {
+    rawTxns = await parser({ buffer, rawText, password });
+  } catch (err: any) {
+    if (err instanceof StatementUploadSecurityError) {
+      throw createError({ statusCode: err.statusCode, statusMessage: err.message });
+    }
+    throw err;
+  }
 
   // 4. Schema Normalization
   const normalized = normalize(rawTxns, bankResult.bankCode, fileType, isFallback);

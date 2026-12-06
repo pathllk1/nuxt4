@@ -1,9 +1,8 @@
-import ExcelJS from 'exceljs';
+import { loadSafeExcelWorkbook } from '../safeExcelLoader';
 import type { RawTransaction, ParserInput } from '../registry';
 
 export async function parseBobExcel(input: ParserInput): Promise<RawTransaction[]> {
-  const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.load(input.buffer as any);
+  const workbook = await loadSafeExcelWorkbook(input.buffer);
   const sheet = workbook.worksheets[0];
 
   if (!sheet) return [];
