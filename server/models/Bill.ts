@@ -69,6 +69,7 @@ export interface IBill extends Document {
   
   supplierBillNo?: string;
   orderNo?: string;
+  orderDate?: string;
   vehicleNo?: string;
   dispatchThrough?: string;
   narration?: string;
@@ -163,6 +164,7 @@ const BillSchema: Schema = new Schema(
     
     supplierBillNo: { type: String },
     orderNo: { type: String },
+    orderDate: { type: String },
     vehicleNo: { type: String },
     dispatchThrough: { type: String },
     narration: { type: String },

@@ -545,6 +545,7 @@ export async function exportSingleBillToPdfBuffer(bill: any, firm: any, printCon
                     ...(isPurchase && billObj.supplierBillNo ? [[{ text: 'Supplier Bill No', style: 'metaLabel' }, { text: billObj.supplierBillNo, style: 'metaValue' }]] : []),
                     [{ text: 'Date', style: 'metaLabel' }, { text: formatDate(billObj.bdate), style: 'metaValue' }],
                     ...(billObj.orderNo ? [[{ text: isPurchase ? 'Reference / PO No' : 'PO No', style: 'metaLabel' }, { text: billObj.orderNo, style: 'metaValue' }]] : []),
+                    ...(billObj.orderDate ? [[{ text: isPurchase ? 'Reference / PO Date' : 'PO Date', style: 'metaLabel' }, { text: formatDate(billObj.orderDate), style: 'metaValue' }]] : []),
                     ...(billObj.vehicleNo ? [[{ text: 'Vehicle No', style: 'metaLabel' }, { text: billObj.vehicleNo, style: 'metaValue' }]] : []),
                     ...(billObj.dispatchThrough ? [[{ text: 'Dispatch Via', style: 'metaLabel' }, { text: billObj.dispatchThrough, style: 'metaValue' }]] : []),
                   ],

@@ -306,10 +306,14 @@ export async function exportSingleBillToExcel(bill: any): Promise<Buffer> {
   writeDetailRow(5, 'Company: ', seller.name, 'Invoice No:', billObj.bno || '');
   writeDetailRow(6, 'Address: ', seller.address, 'Date:', formatDate(billObj.bdate));
   writeDetailRow(7, 'GSTIN: ', seller.gstin, isPurchase ? 'Purchase Ref No:' : 'PO / Reference No:', billObj.orderNo || 'N/A');
-  writeDetailRow(8, '', '', 'Vehicle No:', billObj.vehicleNo || 'N/A');
-  writeDetailRow(9, '', '', 'Dispatch Via:', billObj.dispatchThrough || 'N/A');
 
-  let currentMetaOffset = 10;
+  let currentMetaOffset = 8;
+  if (billObj.orderDate) {
+    writeDetailRow(currentMetaOffset, '', '', isPurchase ? 'Purchase Ref Date:' : 'PO Date:', formatDate(billObj.orderDate));
+    currentMetaOffset++;
+  }
+  writeDetailRow(currentMetaOffset++, '', '', 'Vehicle No:', billObj.vehicleNo || 'N/A');
+  writeDetailRow(currentMetaOffset++, '', '', 'Dispatch Via:', billObj.dispatchThrough || 'N/A');
   if (refBill) {
     writeDetailRow(currentMetaOffset, '', '', 'Original Bill No:', refBill.bno || 'N/A');
     currentMetaOffset++;

@@ -58,6 +58,7 @@ export default defineEventHandler(async (event) => {
       items: deliveryNote.items,
       otherCharges: deliveryNote.otherCharges,
       orderNo: deliveryNote.orderNo,
+      orderDate: deliveryNote.orderDate,
       vehicleNo: deliveryNote.vehicleNo,
       dispatchThrough: deliveryNote.dispatchThrough,
       consigneeName: deliveryNote.consigneeName,

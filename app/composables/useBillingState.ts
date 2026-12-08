@@ -1,5 +1,6 @@
 import { reactive, ref, computed } from 'vue';
 import { useApi } from '@/utils/api';
+import { getTodayIstDate } from '~~/shared/utils/tax-calc';
 
 export interface FirmLocation {
   gst_number: string;
@@ -34,6 +35,7 @@ export interface BillingState {
     billType: 'intra-state' | 'inter-state';
     reverseCharge: boolean;
     referenceNo: string;
+    referenceDate: string;
     vehicleNo: string;
     dispatchThrough: string;
     narration: string;
@@ -125,10 +127,11 @@ export const useBillingState = () => {
     consigneeSameAsBillTo: true,
     meta: {
       billNo: '',
-      billDate: new Date().toISOString().split('T')[0] || '',
+      billDate: getTodayIstDate(),
       billType: 'intra-state',
       reverseCharge: false,
       referenceNo: '',
+      referenceDate: '',
       vehicleNo: '',
       dispatchThrough: '',
       narration: '',
@@ -273,9 +276,12 @@ export const useBillingState = () => {
     }
   };
 
-  const fetchNextBillNo = async (type = 'SALES') => {
+  const fetchNextBillNo = async (type = 'SALES', billDate?: string) => {
     try {
-      const res = await api.get('/accounting/bills/get-next-number', { params: { type } });
+      const targetDate = billDate || state.meta.billDate;
+      const res = await api.get('/accounting/bills/get-next-number', {
+        params: { type, ...(targetDate ? { billDate: targetDate } : {}) }
+      });
       if (res.success && res.data?.bno) {
         state.meta.billNo = res.data.bno;
       }

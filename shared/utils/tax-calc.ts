@@ -128,11 +128,42 @@ export function calcBillTotals(
 
 export const calculateCanonicalBillTotals = calcBillTotals;
 
+export function getTodayIstDate(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now);
+}
+
 export function getCurrentFinancialYear(dateInput?: string | Date): string {
-  const d = dateInput ? new Date(dateInput) : new Date();
-  const validDate = isNaN(d.getTime()) ? new Date() : d;
-  const month = validDate.getMonth() + 1;
-  const year = validDate.getFullYear();
+  let year: number;
+  let month: number;
+
+  if (typeof dateInput === 'string' && dateInput.trim()) {
+    const isoDateMatch = dateInput.trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (isoDateMatch) {
+      year = Number(isoDateMatch[1]);
+      month = Number(isoDateMatch[2]);
+      return month >= 4
+        ? `${year}-${String(year + 1).slice(-2)}`
+        : `${year - 1}-${String(year).slice(-2)}`;
+    }
+    const parsed = new Date(dateInput);
+    const istYmd = getTodayIstDate(Number.isNaN(parsed.getTime()) ? new Date() : parsed);
+    year = Number(istYmd.slice(0, 4));
+    month = Number(istYmd.slice(5, 7));
+  } else if (dateInput instanceof Date && !Number.isNaN(dateInput.getTime())) {
+    const istYmd = getTodayIstDate(dateInput);
+    year = Number(istYmd.slice(0, 4));
+    month = Number(istYmd.slice(5, 7));
+  } else {
+    const istYmd = getTodayIstDate();
+    year = Number(istYmd.slice(0, 4));
+    month = Number(istYmd.slice(5, 7));
+  }
+
   return month >= 4
     ? `${year}-${String(year + 1).slice(-2)}`
     : `${year - 1}-${String(year).slice(-2)}`;

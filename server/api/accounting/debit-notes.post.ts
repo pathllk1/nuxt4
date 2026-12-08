@@ -4,7 +4,7 @@ import StockReg from '../../models/StockReg';
 import { LedgerService } from '../../utils/accounting/ledger.service';
 import { StockService } from '../../utils/inventory/stock.service';
 import { getNextBillNumber, getNextVoucherNumber, getEffectiveItemQty, isServiceItem } from '../../utils/accounting/bill-utils';
-import { calcBillTotals } from '~~/shared/utils/tax-calc';
+import { calcBillTotals, getTodayIstDate } from '~~/shared/utils/tax-calc';
 import { isGstEnabled } from '../../utils/accounting/bill-shared';
 import { requireAuthSession } from '../../utils/auth';
 import { connectDB } from '../../plugins/mongodb';
@@ -35,7 +35,8 @@ export default defineEventHandler(async (event) => {
       throw createError({ statusCode: 400, statusMessage: 'Invalid original purchase bill' });
     }
 
-    const billNo = await getNextBillNumber(firmIdObj, 'DEBIT_NOTE', bdate || originalBill.bdate);
+    const effectiveBdate = typeof bdate === 'string' && bdate.trim() ? bdate.trim() : getTodayIstDate();
+    const billNo = await getNextBillNumber(firmIdObj, 'DEBIT_NOTE', effectiveBdate);
     const voucherId = await getNextVoucherNumber(firmIdObj);
     const billType = String(originalBill.billSubtype || 'INTRA-STATE').toLowerCase();
     const gstEnabled = await isGstEnabled(firmIdObj);
@@ -66,7 +67,7 @@ export default defineEventHandler(async (event) => {
       bno: billNo,
       voucherId: String(voucherId),
       btype: 'DEBIT_NOTE',
-      bdate: new Date().toISOString().split('T')[0],
+      bdate: effectiveBdate,
       items: processedItems,
       grossTotal: totals.grossTotal,
       netTotal: totals.netTotal,

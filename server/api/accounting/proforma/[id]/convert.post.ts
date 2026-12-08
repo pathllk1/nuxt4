@@ -75,6 +75,7 @@ export default defineEventHandler(async (event) => {
       items: proformaBill.items,
       otherCharges: proformaBill.otherCharges,
       orderNo: proformaBill.orderNo,
+      orderDate: proformaBill.orderDate,
       vehicleNo: proformaBill.vehicleNo,
       dispatchThrough: proformaBill.dispatchThrough,
       consigneeName: proformaBill.consigneeName,

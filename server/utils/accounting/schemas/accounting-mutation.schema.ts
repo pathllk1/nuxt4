@@ -60,6 +60,15 @@ export const InvoiceMetaSchema = z.object({
   firmGstin: z.string().optional().nullable(),
   reverseCharge: z.boolean().optional().nullable(),
   supplierBillNo: z.string().optional().nullable(),
+  referenceNo: z.string().optional().nullable(),
+  referenceDate: z.string().optional().nullable().refine((val) => {
+    if (!val) return true;
+    return /^\d{4}-\d{2}-\d{2}$/.test(val) && !Number.isNaN(new Date(val).getTime());
+  }, { message: 'PO date must be in valid YYYY-MM-DD format' }),
+  orderDate: z.string().optional().nullable().refine((val) => {
+    if (!val) return true;
+    return /^\d{4}-\d{2}-\d{2}$/.test(val) && !Number.isNaN(new Date(val).getTime());
+  }, { message: 'Order date must be in valid YYYY-MM-DD format' }),
 }).passthrough();
 
 /**

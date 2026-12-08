@@ -1,7 +1,52 @@
 import mongoose from 'mongoose';
+import Bill from '../../models/Bill';
 import BillSequence from '../../models/BillSequence';
 import VoucherSequence from '../../models/VoucherSequence';
 import { getCurrentFinancialYear } from '../../../shared/utils/tax-calc';
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Finds the highest numeric sequence already persisted in `bills` matching `PREFIX/FY/NNNN`.
+ * Ignores imported/legacy custom bill numbers (e.g. "168") so auto-numbering is never polluted.
+ */
+async function findMaxExistingBillSeqInFy(
+  firmId: mongoose.Types.ObjectId,
+  prefix: string,
+  fy: string
+): Promise<number> {
+  const rx = new RegExp(`^${escapeRegex(prefix)}/${escapeRegex(fy)}/(\\d+)$`);
+  const docs = await Bill.find({ firmId, bno: { $regex: rx } } as any)
+    .select('bno')
+    .lean();
+  let maxSeq = 0;
+  for (const doc of docs as any[]) {
+    const m = typeof doc?.bno === 'string' ? doc.bno.match(rx) : null;
+    if (m?.[1]) {
+      const n = Number.parseInt(m[1], 10);
+      if (Number.isFinite(n) && n > maxSeq) maxSeq = n;
+    }
+  }
+  return maxSeq;
+}
+
+async function resolveLegacySequenceLastNo(
+  firmId: mongoose.Types.ObjectId,
+  normalizedType: string,
+  fy: string
+): Promise<number> {
+  if (fy !== getCurrentFinancialYear()) return 0;
+  const legacySeq = await BillSequence.findOne({
+    firmId,
+    btype: normalizedType,
+    financialYear: { $exists: false },
+  } as any)
+    .select('lastNo')
+    .lean();
+  return Number((legacySeq as any)?.lastNo || 0);
+}
 
 export const getActorUsername = (request: any) => request?.user?.username ?? 'system';
 
@@ -48,9 +93,26 @@ export async function getNextBillNumber(
   billDate?: string | Date
 ) {
   const fy = getCurrentFinancialYear(billDate);
-  const prefix = BILL_PREFIX[type.toUpperCase()] || type.slice(0, 3).toUpperCase();
+  const normalizedType = type.toUpperCase();
+  const prefix = BILL_PREFIX[normalizedType] || normalizedType.slice(0, 3);
+
+  const [existingSeq, maxExistingBillSeq] = await Promise.all([
+    BillSequence.findOne({ firmId, btype: normalizedType, financialYear: fy } as any).select('lastNo').lean(),
+    findMaxExistingBillSeqInFy(firmId, prefix, fy),
+  ]);
+  const legacyFloor = existingSeq ? 0 : await resolveLegacySequenceLastNo(firmId, normalizedType, fy);
+  const floorLastNo = Math.max(Number((existingSeq as any)?.lastNo || 0), legacyFloor, maxExistingBillSeq);
+
+  if (!existingSeq || Number((existingSeq as any).lastNo || 0) < floorLastNo) {
+    await BillSequence.updateOne(
+      { firmId, btype: normalizedType, financialYear: fy } as any,
+      { $max: { lastNo: floorLastNo }, $setOnInsert: { prefix } },
+      { upsert: true }
+    );
+  }
+
   const seq = await BillSequence.findOneAndUpdate(
-    { firmId, btype: type.toUpperCase(), financialYear: fy } as any,
+    { firmId, btype: normalizedType, financialYear: fy } as any,
     { $inc: { lastNo: 1 }, $setOnInsert: { prefix } },
     { returnDocument: 'after', upsert: true }
   );
@@ -63,9 +125,15 @@ export async function previewNextBillNumber(
   billDate?: string | Date
 ) {
   const fy = getCurrentFinancialYear(billDate);
-  const prefix = BILL_PREFIX[type.toUpperCase()] || type.slice(0, 3).toUpperCase();
-  const seq = await BillSequence.findOne({ firmId, btype: type.toUpperCase(), financialYear: fy } as any).lean();
-  const nextNum = ((seq as any)?.lastNo ?? 0) + 1;
+  const normalizedType = type.toUpperCase();
+  const prefix = BILL_PREFIX[normalizedType] || normalizedType.slice(0, 3);
+
+  const [seq, maxExistingBillSeq] = await Promise.all([
+    BillSequence.findOne({ firmId, btype: normalizedType, financialYear: fy } as any).select('lastNo').lean(),
+    findMaxExistingBillSeqInFy(firmId, prefix, fy),
+  ]);
+  const legacyFloor = seq ? 0 : await resolveLegacySequenceLastNo(firmId, normalizedType, fy);
+  const nextNum = Math.max(Number((seq as any)?.lastNo || 0), legacyFloor, maxExistingBillSeq) + 1;
   return `${prefix}/${fy}/${String(nextNum).padStart(4, '0')}`;
 }
 

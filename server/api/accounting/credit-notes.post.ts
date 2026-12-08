@@ -1,35 +1,32 @@
 import { defineEventHandler, readBody, createError } from 'h3';
 import mongoose from 'mongoose';
 import { requireAuthSession } from '../../utils/auth';
+import { getNextBillNumber } from '../../utils/accounting/bill-utils';
+import { getTodayIstDate } from '~~/shared/utils/tax-calc';
 import Bill from '../../models/Bill';
 import StockReg from '../../models/StockReg';
 import Stock from '../../models/Stock';
 
 export default defineEventHandler(async (event) => {
-  let firmId: mongoose.Types.ObjectId;
-  try {
-    const session = await requireAuthSession(event);
-    firmId = session.firm_id;
-  } catch {
-    const firstFirm = await mongoose.model('Firm').findOne({});
-    firmId = firstFirm ? firstFirm._id : new mongoose.Types.ObjectId();
-  }
+  const session = await requireAuthSession(event);
+  const firmId = new mongoose.Types.ObjectId(String(session.firm_id));
 
-  const body = await readBody(event);
-  const { originalBillId, returnCart, narration } = body;
+  const body = (await readBody(event)) || {};
+  const { originalBillId, returnCart, narration, bdate } = body;
 
   let originalBill = null;
   if (originalBillId && mongoose.Types.ObjectId.isValid(originalBillId)) {
-    originalBill = await Bill.findById(originalBillId);
+    originalBill = await Bill.findOne({ _id: originalBillId, firmId });
   }
 
-  const billNo = `CN-${Math.floor(1000 + Math.random() * 9000)}`;
+  const effectiveBdate = typeof bdate === 'string' && bdate.trim() ? bdate.trim() : getTodayIstDate();
+  const billNo = await getNextBillNumber(firmId, 'CREDIT_NOTE', effectiveBdate);
   const creditNote = new Bill({
     firmId: firmId,
     firm_id: firmId,
     btype: 'CREDIT_NOTE',
     bno: billNo,
-    bdate: new Date().toISOString().split('T')[0],
+    bdate: effectiveBdate,
     partyId: originalBill?.partyId,
     partyName: originalBill?.partyName || 'Customer',
     partyGstin: originalBill?.partyGstin,

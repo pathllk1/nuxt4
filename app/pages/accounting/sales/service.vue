@@ -105,7 +105,7 @@
 
           <div class="field-grid">
             <label>
-              <span>Reference / PO</span>
+              <span>Reference / PO No</span>
               <input 
                 ref="referenceInputRef" 
                 v-model="meta.referenceNo" 
@@ -113,6 +113,16 @@
                 placeholder="Optional" 
                 @keydown.enter.prevent="onReferenceEnter"
                 @keydown.backspace="onReferenceBackspace"
+              />
+            </label>
+            <label>
+              <span>PO Date (Optional)</span>
+              <input 
+                ref="referenceDateInputRef" 
+                v-model="meta.referenceDate" 
+                type="date" 
+                @keydown.enter.prevent="onReferenceDateEnter"
+                @keydown.backspace="onReferenceDateBackspace"
               />
             </label>
             <label class="wide">
@@ -332,6 +342,7 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
+import { getCurrentFinancialYear, getTodayIstDate } from '~~/shared/utils/tax-calc';
 import { useRouter } from 'vue-router';
 import { useApi } from '@/utils/api';
 import { useAccountingInvoiceState, type COAAccount } from '@/composables/useAccountingInvoiceState';
@@ -369,6 +380,7 @@ const meta = ref({
   billType: 'intra-state',
   reverseCharge: false,
   referenceNo: '',
+  referenceDate: '',
   narration: '',
 });
 
@@ -393,6 +405,7 @@ const txTypeSelectRef = ref<HTMLSelectElement | null>(null);
 const reverseChargeInputRef = ref<HTMLInputElement | null>(null);
 const saveBtnRef = ref<HTMLButtonElement | null>(null);
 const referenceInputRef = ref<HTMLInputElement | null>(null);
+const referenceDateInputRef = ref<HTMLInputElement | null>(null);
 const narrationInputRef = ref<HTMLTextAreaElement | null>(null);
 const cartManagerRef = ref<any>(null);
 
@@ -566,8 +579,21 @@ function advanceToPartyOrReference() {
 }
 
 function onReferenceEnter() {
+  referenceDateInputRef.value?.focus();
+}
+
+function onReferenceDateEnter() {
   narrationInputRef.value?.focus();
   narrationInputRef.value?.select();
+}
+
+function onReferenceDateBackspace(e: KeyboardEvent) {
+  const target = e.target as HTMLInputElement;
+  if (target && !target.value) {
+    e.preventDefault();
+    referenceInputRef.value?.focus();
+    referenceInputRef.value?.select();
+  }
 }
 
 function onReferenceBackspace(e: KeyboardEvent) {
@@ -615,8 +641,7 @@ function onNarrationKeydown(e: KeyboardEvent) {
     const target = e.target as HTMLTextAreaElement;
     if (target && (target.value === '' || (target.selectionStart === 0 && target.selectionEnd === 0))) {
       e.preventDefault();
-      referenceInputRef.value?.focus();
-      referenceInputRef.value?.select();
+      referenceDateInputRef.value?.focus();
     }
   }
 }
@@ -678,7 +703,12 @@ const filteredParties = computed(() => {
 // ─── Next Bill No Fetch ───
 async function fetchNextBillNo() {
   try {
-    const res = await api.get('/accounting/bills/get-next-number?type=ACCOUNTING_SALES');
+    const res = await api.get('/accounting/bills/get-next-number', {
+      params: {
+        type: 'ACCOUNTING_SALES',
+        ...(meta.value.billDate ? { billDate: meta.value.billDate } : {})
+      }
+    });
     if (res.success && res.data?.bno) {
       meta.value.billNo = res.data.bno;
     }
@@ -686,6 +716,16 @@ async function fetchNextBillNo() {
     console.warn('Failed to preview next bill number:', err);
   }
 }
+
+watch(
+  () => meta.value.billDate,
+  (newDate, oldDate) => {
+    if (!newDate) return;
+    if (!oldDate || getCurrentFinancialYear(newDate) !== getCurrentFinancialYear(oldDate)) {
+      fetchNextBillNo();
+    }
+  }
+);
 
 // ─── Data Fetch ───
 async function fetchParties() {
@@ -857,6 +897,7 @@ async function handleSave() {
         billType: meta.value.billType,
         reverseCharge: meta.value.reverseCharge,
         referenceNo: meta.value.referenceNo,
+        referenceDate: meta.value.referenceDate,
         narration: meta.value.narration,
         partyGstin: selectedPartyGstin.value,
         firmGstin: activeFirmLocation.value?.gst_number,
@@ -898,10 +939,11 @@ function resetForm() {
   otherCharges.value = [];
   meta.value = {
     billNo: '',
-    billDate: new Date().toISOString().split('T')[0],
+    billDate: getTodayIstDate(),
     billType: 'intra-state',
     reverseCharge: false,
     referenceNo: '',
+    referenceDate: '',
     narration: '',
   };
   createdBill.value = null;

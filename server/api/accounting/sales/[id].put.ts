@@ -196,6 +196,7 @@ export default defineEventHandler(async (event) => {
     existingBill.items = processedItems;
     existingBill.otherCharges = otherCharges || [];
     existingBill.orderNo = meta?.referenceNo;
+    existingBill.orderDate = (meta?.referenceDate || meta?.orderDate || undefined) as string | undefined;
     existingBill.vehicleNo = meta?.vehicleNo;
     existingBill.dispatchThrough = meta?.dispatchThrough;
     existingBill.consigneeName = consignee?.name || partyInfo.name || partyDoc.name;

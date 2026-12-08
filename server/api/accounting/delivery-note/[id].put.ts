@@ -90,6 +90,7 @@ export default defineEventHandler(async (event) => {
         items: processedItems,
         otherCharges,
         orderNo: meta?.referenceNo,
+        orderDate: (meta?.referenceDate || meta?.orderDate || undefined) as string | undefined,
         vehicleNo: meta?.vehicleNo,
         dispatchThrough: meta?.dispatchThrough,
         consigneeName: consignee?.name || partyInfo.name || partyDoc.name,

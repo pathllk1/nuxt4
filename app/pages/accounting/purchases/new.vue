@@ -24,7 +24,7 @@
         </label>
         <label>
           <span>System purchase no</span>
-          <input :value="state.meta.billNo || 'AUTO'" type="text" readonly class="readonly-input" />
+          <input :value="state.meta.billNo || (state.isReturnMode ? 'DN-AUTO' : 'AUTO')" type="text" readonly class="readonly-input" />
         </label>
         <label>
           <span>Bill date</span>
@@ -122,8 +122,8 @@
                 @keydown.backspace="onDispatchBackspace($event)" 
               />
             </label>
-            <label class="wide">
-              <span>Reference</span>
+            <label>
+              <span>Reference / PO No</span>
               <input 
                 ref="referenceInputRef" 
                 v-model="state.meta.referenceNo" 
@@ -131,6 +131,16 @@
                 placeholder="Optional GRN or PO reference" 
                 @keydown.enter.prevent="onReferenceEnter" 
                 @keydown.backspace="onReferenceBackspace($event)" 
+              />
+            </label>
+            <label>
+              <span>PO Date (Optional)</span>
+              <input 
+                ref="referenceDateInputRef" 
+                v-model="state.meta.referenceDate" 
+                type="date" 
+                @keydown.enter.prevent="onReferenceDateEnter" 
+                @keydown.backspace="onReferenceDateBackspace($event)" 
               />
             </label>
             <label class="wide">
@@ -310,6 +320,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue';
+import { getCurrentFinancialYear, getTodayIstDate } from '~~/shared/utils/tax-calc';
 import { useRouter, useRoute } from 'vue-router';
 import { useBillingState } from '@/composables/useBillingState';
 import PartyManager from '@/components/accounting/PartyManager.vue';
@@ -340,6 +351,7 @@ const txTypeSelectRef = ref<HTMLSelectElement | null>(null);
 const reverseChargeInputRef = ref<HTMLInputElement | null>(null);
 const dispatchInputRef = ref<HTMLInputElement | null>(null);
 const referenceInputRef = ref<HTMLInputElement | null>(null);
+const referenceDateInputRef = ref<HTMLInputElement | null>(null);
 const narrationInputRef = ref<HTMLTextAreaElement | null>(null);
 const partySearchInputRef = ref<HTMLInputElement | null>(null);
 const printModalContainerRef = ref<HTMLElement | null>(null);
@@ -603,8 +615,21 @@ function onDispatchBackspace(e: KeyboardEvent) {
 }
 
 function onReferenceEnter() {
+  referenceDateInputRef.value?.focus();
+}
+
+function onReferenceDateEnter() {
   narrationInputRef.value?.focus();
   narrationInputRef.value?.select();
+}
+
+function onReferenceDateBackspace(e: KeyboardEvent) {
+  const target = e.target as HTMLInputElement;
+  if (target && !target.value) {
+    e.preventDefault();
+    referenceInputRef.value?.focus();
+    referenceInputRef.value?.select();
+  }
 }
 
 function onReferenceBackspace(e: KeyboardEvent) {
@@ -635,8 +660,7 @@ function onNarrationBackspace(e: KeyboardEvent) {
   const target = e.target as HTMLTextAreaElement;
   if (target && (target.value === '' || (target.selectionStart === 0 && target.selectionEnd === 0))) {
     e.preventDefault();
-    referenceInputRef.value?.focus();
-    referenceInputRef.value?.select();
+    referenceDateInputRef.value?.focus();
   }
 }
 
@@ -708,12 +732,13 @@ function resetFormState() {
   state.selectedConsignee = null;
   state.consigneeSameAsBillTo = true;
   state.meta.referenceNo = '';
+  state.meta.referenceDate = '';
   state.meta.vehicleNo = '';
   state.meta.dispatchThrough = '';
   state.meta.narration = '';
   state.meta.reverseCharge = false;
   state.meta.supplierBillNo = '';
-  state.meta.billDate = new Date().toISOString().slice(0, 10);
+  state.meta.billDate = getTodayIstDate();
   state.meta.billNo = '';
   state.otherCharges = [];
   state.currentBill = null;
@@ -936,6 +961,7 @@ onMounted(async () => {
     state.isReturnMode = true;
     state.returnFromBillId = route.query.returnFrom as string;
     await loadExistingBill(state.returnFromBillId);
+    await fetchNextBillNo('DEBIT_NOTE');
   } else {
     await fetchNextBillNo('PURCHASE');
   }
@@ -955,6 +981,16 @@ onMounted(async () => {
     supplierBillNoInputRef.value?.select();
   }, 150);
 });
+
+watch(
+  () => state.meta.billDate,
+  (newDate, oldDate) => {
+    if (isEditMode.value || !newDate) return;
+    if (!oldDate || getCurrentFinancialYear(newDate) !== getCurrentFinancialYear(oldDate)) {
+      fetchNextBillNo(state.isReturnMode ? 'DEBIT_NOTE' : 'PURCHASE');
+    }
+  }
+);
 
 onUnmounted(() => {
   window.removeEventListener('keydown', handleKeydown);
@@ -1013,6 +1049,7 @@ async function loadBillForEditing(id: string) {
       state.meta.billType = bill.billSubtype?.toLowerCase() === 'inter-state' ? 'inter-state' : 'intra-state';
       state.meta.reverseCharge = bill.reverseCharge;
       state.meta.referenceNo = bill.orderNo || '';
+      state.meta.referenceDate = bill.orderDate || '';
       state.meta.dispatchThrough = bill.dispatchThrough || '';
       state.meta.narration = bill.narration || '';
       state.meta.supplierBillNo = bill.supplierBillNo || '';
@@ -1167,7 +1204,8 @@ async function saveInvoice() {
             ...item,
             qty: parseFloat(item.returnQty) || 0
           })).filter(item => item.qty > 0),
-          narration: state.meta.narration
+          narration: state.meta.narration,
+          bdate: state.meta.billDate
         }
       : {
           meta: {

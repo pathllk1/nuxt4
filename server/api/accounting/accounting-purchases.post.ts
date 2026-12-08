@@ -127,6 +127,7 @@ export default defineEventHandler(async (event) => {
       otherCharges: otherCharges || [],
       supplierBillNo: meta?.supplierBillNo,
       orderNo: meta?.referenceNo,
+      orderDate: (meta?.referenceDate || meta?.orderDate || undefined) as string | undefined,
       consigneeName: consignee?.name || meta?.consigneeName || partyInfo.name || partyDoc.name,
       consigneeGstin: consignee?.gstin || meta?.consigneeGstin || partyInfo.gstin,
       consigneeAddress: consignee?.address || meta?.consigneeAddress || partyInfo.address,

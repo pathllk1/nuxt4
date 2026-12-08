@@ -31,7 +31,7 @@
         </label>
         <label>
           <span>Bill No</span>
-          <input :value="state.isReturnMode ? 'CN-AUTO' : (state.meta.billNo || 'AUTO')" type="text" readonly class="readonly-input" />
+          <input :value="state.meta.billNo || (state.isReturnMode ? 'CN-AUTO' : 'AUTO')" type="text" readonly class="readonly-input" />
         </label>
         <label>
           <span>Invoice date</span>
@@ -116,14 +116,18 @@
 
           <div class="field-grid">
             <label>
-              <span>Reference / PO</span>
+              <span>Reference / PO No</span>
               <input ref="referenceInputRef" v-model="state.meta.referenceNo" type="text" placeholder="Optional" @keydown.enter.prevent="onDetailEnter($event)" @keydown.backspace="onReferenceBackspace($event)" />
+            </label>
+            <label>
+              <span>PO Date (Optional)</span>
+              <input v-model="state.meta.referenceDate" type="date" @keydown.enter.prevent="onDetailEnter($event)" @keydown.backspace="onDetailBackspace($event)" />
             </label>
             <label>
               <span>Vehicle no</span>
               <input v-model="state.meta.vehicleNo" type="text" placeholder="KA-01-XX-1234" @keydown.enter.prevent="onDetailEnter($event)" @keydown.backspace="onDetailBackspace($event)" />
             </label>
-            <label class="wide">
+            <label>
               <span>Dispatch through</span>
               <input v-model="state.meta.dispatchThrough" type="text" placeholder="Transport, courier, self" @keydown.enter.prevent="onDetailEnter($event)" @keydown.backspace="onDetailBackspace($event)" />
             </label>
@@ -311,6 +315,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue';
+import { getCurrentFinancialYear, getTodayIstDate } from '~~/shared/utils/tax-calc';
 import { useRouter, useRoute } from 'vue-router';
 import { useBillingState } from '@/composables/useBillingState';
 import PartyManager from '@/components/accounting/PartyManager.vue';
@@ -650,11 +655,12 @@ function resetFormState() {
   state.selectedConsignee = null;
   state.consigneeSameAsBillTo = true;
   state.meta.referenceNo = '';
+  state.meta.referenceDate = '';
   state.meta.vehicleNo = '';
   state.meta.dispatchThrough = '';
   state.meta.narration = '';
   state.meta.reverseCharge = false;
-  state.meta.billDate = new Date().toISOString().slice(0, 10);
+  state.meta.billDate = getTodayIstDate();
   state.meta.billNo = '';
   state.otherCharges = [];
   state.currentBill = null;
@@ -886,6 +892,7 @@ onMounted(async () => {
     state.isReturnMode = true;
     state.returnFromBillId = route.query.returnFrom as string;
     await loadExistingBill(state.returnFromBillId);
+    await fetchNextBillNo('CREDIT_NOTE');
   } else {
     await fetchNextBillNo('SALES');
   }
@@ -900,6 +907,16 @@ onMounted(async () => {
 async function onDocTypeChange() {
   await fetchNextBillNo(state.meta.btype);
 }
+
+watch(
+  () => state.meta.billDate,
+  (newDate, oldDate) => {
+    if (isEditMode.value || !newDate) return;
+    if (!oldDate || getCurrentFinancialYear(newDate) !== getCurrentFinancialYear(oldDate)) {
+      fetchNextBillNo(state.isReturnMode ? 'CREDIT_NOTE' : state.meta.btype);
+    }
+  }
+);
 
 onUnmounted(() => {
   window.removeEventListener('keydown', handleKeydown);
@@ -967,6 +984,7 @@ async function loadBillForEditing(id: string) {
       state.meta.billType = bill.billSubtype?.toLowerCase() === 'inter-state' ? 'inter-state' : 'intra-state';
       state.meta.reverseCharge = bill.reverseCharge;
       state.meta.referenceNo = bill.orderNo || '';
+      state.meta.referenceDate = bill.orderDate || '';
       state.meta.vehicleNo = bill.vehicleNo || '';
       state.meta.dispatchThrough = bill.dispatchThrough || '';
       state.meta.narration = bill.narration || '';
@@ -1141,7 +1159,8 @@ async function saveInvoice() {
             ...item,
             qty: parseFloat(item.returnQty) || 0
           })).filter(item => item.qty > 0),
-          narration: state.meta.narration
+          narration: state.meta.narration,
+          bdate: state.meta.billDate
         }
       : {
           meta: {
