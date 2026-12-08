@@ -44,8 +44,8 @@ async function checkAiConfig() {
 
     if (isAiSetupComplete.value && provider && model) {
       await fetchAiModels(provider)
-      if (!aiModels.value.some(m => m.id === model)) {
-        const freeFallback = aiModels.value.find(m => m.isFree)?.id || ''
+      if (!aiModels.value.some((m) => m.id === model)) {
+        const freeFallback = aiModels.value.find((m) => m.isFree)?.id || ''
         if (freeFallback) {
           activeModel.value = freeFallback
           await saveSetting('selectedModel', freeFallback)
@@ -71,7 +71,7 @@ async function fetchModels() {
       mongodbCollections.value = res.mongodb || []
     }
   } catch (err: any) {
-    toast.add({ title: 'Failed to load models', description: err.message, color: 'error' })
+    toast.add({ title: 'Failed to load models', description: err?.data?.statusMessage || err.message, color: 'error' })
   } finally {
     loadingModels.value = false
   }
@@ -90,7 +90,7 @@ async function selectItem(type: 'postgres' | 'mongodb', name: string) {
       rawData.value = res.data || []
     }
   } catch (err: any) {
-    toast.add({ title: 'Failed to load table data', description: err.message, color: 'error' })
+    toast.add({ title: 'Failed to load table data', description: err?.data?.statusMessage || err.message, color: 'error' })
   } finally {
     loadingData.value = false
   }
@@ -112,12 +112,14 @@ async function runAnalysis() {
 
     const firstRow = rawData.value[0] || {}
     const headers = Object.keys(firstRow).join(',')
-    const dataRows = rawData.value.map(row => {
-      return Object.values(row).map(val => {
-        if (val === null || val === undefined) return ''
-        if (typeof val === 'object') return JSON.stringify(val).replace(/,/g, ';')
-        return String(val).replace(/,/g, ';')
-      }).join(',')
+    const dataRows = rawData.value.map((row) => {
+      return Object.values(row)
+        .map((val) => {
+          if (val === null || val === undefined) return ''
+          if (typeof val === 'object') return JSON.stringify(val).replace(/,/g, ';')
+          return String(val).replace(/,/g, ';')
+        })
+        .join(',')
     })
 
     const payloadCsv = [headers, ...dataRows].join('\n')
@@ -130,8 +132,8 @@ async function runAnalysis() {
         payload: payloadCsv,
         provider: activeProvider.value,
         model: activeModel.value,
-        apiKey
-      }
+        apiKey,
+      },
     })
 
     if (res.success && res.analysis) {
@@ -139,7 +141,7 @@ async function runAnalysis() {
       toast.add({ title: 'Analysis Complete', description: 'AI diagnostics generated successfully', color: 'success' })
     }
   } catch (err: any) {
-    toast.add({ title: 'Analysis Failed', description: err.message, color: 'error' })
+    toast.add({ title: 'Analysis Failed', description: err?.data?.statusMessage || err.message, color: 'error' })
   } finally {
     isAnalyzing.value = false
   }
@@ -147,12 +149,12 @@ async function runAnalysis() {
 
 const filteredPgTables = computed(() => {
   if (!searchQuery.value) return postgresTables.value
-  return postgresTables.value.filter(t => t.toLowerCase().includes(searchQuery.value.toLowerCase()))
+  return postgresTables.value.filter((t) => t.toLowerCase().includes(searchQuery.value.toLowerCase()))
 })
 
 const filteredMongoCollections = computed(() => {
   if (!searchQuery.value) return mongodbCollections.value
-  return mongodbCollections.value.filter(c => c.toLowerCase().includes(searchQuery.value.toLowerCase()))
+  return mongodbCollections.value.filter((c) => c.toLowerCase().includes(searchQuery.value.toLowerCase()))
 })
 
 onMounted(() => {
@@ -165,19 +167,20 @@ onMounted(() => {
   <div class="space-y-4">
     <!-- Config Banner -->
     <div class="flex items-center justify-between p-3 bg-indigo-50/60 dark:bg-indigo-950/30 rounded-xl border border-indigo-100 dark:border-indigo-900/60">
-      <div>
-        <div class="flex items-center gap-3">
-          <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
-          <div>
+      <div class="flex items-center gap-3">
+        <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
+        <div>
+          <div class="flex items-center gap-2">
             <h4 class="text-xs font-bold text-slate-800 dark:text-slate-200">AI Diagnostics Engine</h4>
-            <p class="text-[10px] text-slate-500">
-              Provider: <span class="font-bold text-slate-700 dark:text-slate-300 uppercase">{{ activeProvider || 'None' }}</span> | 
-              Model: <span class="font-bold text-slate-700 dark:text-slate-300">{{ activeModel || 'None' }}</span>
-            </p>
-            <p class="text-[10px] text-amber-600 dark:text-amber-400 mt-0.5">
-              Note: Free-tier providers (e.g., Gemini Free / OpenRouter :free) may log or train on prompts and enforce tight TPM/RPD caps. Avoid sending sensitive PII.
-            </p>
+            <UBadge color="success" variant="subtle" size="xs" class="font-bold">PII Redaction Active</UBadge>
           </div>
+          <p class="text-[10px] text-slate-500">
+            Provider: <span class="font-bold text-slate-700 dark:text-slate-300 uppercase">{{ activeProvider || 'None' }}</span> |
+            Model: <span class="font-bold text-slate-700 dark:text-slate-300">{{ activeModel || 'None' }}</span>
+          </p>
+          <p class="text-[10px] text-amber-600 dark:text-amber-400 mt-0.5">
+            Passwords, tokens, secrets, PAN, Aadhaar, bank account numbers, and inline base64 blobs are automatically masked server-side before previewing or sending to AI.
+          </p>
         </div>
       </div>
       <UButton size="xs" variant="soft" color="primary" label="Configure AI Keys" icon="i-heroicons-cog-6-tooth" @click="emit('open-settings')" />
@@ -185,7 +188,6 @@ onMounted(() => {
 
     <!-- Main Grid -->
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-      <!-- Database Models List -->
       <UCard class="bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800 shadow-sm rounded-xl" :ui="{ body: 'p-3', header: 'px-3 py-2 border-b border-slate-100 dark:border-slate-800' }">
         <template #header>
           <div class="space-y-2">
@@ -194,11 +196,8 @@ onMounted(() => {
           </div>
         </template>
 
-        <div v-if="loadingModels" class="py-6 text-center text-xs text-slate-400">
-          Loading schema models...
-        </div>
+        <div v-if="loadingModels" class="py-6 text-center text-xs text-slate-400">Loading schema models...</div>
         <div v-else class="space-y-3 max-h-[500px] overflow-y-auto pr-1">
-          <!-- PostgreSQL -->
           <div>
             <span class="text-[10px] font-black uppercase text-indigo-600 dark:text-indigo-400 tracking-wider">PostgreSQL</span>
             <div class="mt-1 space-y-1">
@@ -217,7 +216,6 @@ onMounted(() => {
             </div>
           </div>
 
-          <!-- MongoDB -->
           <div>
             <span class="text-[10px] font-black uppercase text-emerald-600 dark:text-emerald-400 tracking-wider">MongoDB</span>
             <div class="mt-1 space-y-1">
@@ -238,7 +236,6 @@ onMounted(() => {
         </div>
       </UCard>
 
-      <!-- Data Preview & AI Analysis -->
       <div class="lg:col-span-2 space-y-4">
         <UCard class="bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800 shadow-sm rounded-xl" :ui="{ body: 'p-3', header: 'px-3 py-2 border-b border-slate-100 dark:border-slate-800' }">
           <template #header>
@@ -247,7 +244,7 @@ onMounted(() => {
                 <h3 class="font-bold text-xs uppercase tracking-wider text-slate-800 dark:text-slate-200">
                   {{ selectedName ? `${selectedType?.toUpperCase()}: ${selectedName}` : 'No Table Selected' }}
                 </h3>
-                <p class="text-[10px] text-slate-400">{{ rawData.length }} records loaded</p>
+                <p class="text-[10px] text-slate-400">{{ rawData.length }} redacted records loaded</p>
               </div>
               <UButton
                 v-if="selectedName"
@@ -263,9 +260,7 @@ onMounted(() => {
             </div>
           </template>
 
-          <div v-if="loadingData" class="py-12 text-center text-xs text-slate-400">
-            Fetching dataset sample...
-          </div>
+          <div v-if="loadingData" class="py-12 text-center text-xs text-slate-400">Fetching dataset sample...</div>
           <div v-else-if="selectedName && rawData.length > 0" class="max-h-64 overflow-auto border border-slate-100 dark:border-slate-800 rounded-lg">
             <table class="w-full text-[11px] text-left border-collapse">
               <thead class="bg-slate-50 dark:bg-slate-800 text-slate-500 sticky top-0">
@@ -284,12 +279,10 @@ onMounted(() => {
               </tbody>
             </table>
           </div>
-          <div v-else class="py-12 text-center text-xs text-slate-400">
-            Select a database table from the left menu to preview records.
-          </div>
+          <div v-else class="py-12 text-center text-xs text-slate-400">Select a database table from the left menu to preview records.</div>
         </UCard>
 
-        <!-- AI Diagnostic Output -->
+        <!-- Safe Plain-Text / Markdown Output (No v-html) -->
         <UCard v-if="analysisResult" class="bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800 shadow-sm rounded-xl" :ui="{ body: 'p-4', header: 'px-4 py-2 border-b border-slate-100 dark:border-slate-800' }">
           <template #header>
             <div class="flex items-center gap-2">
@@ -298,7 +291,7 @@ onMounted(() => {
             </div>
           </template>
 
-          <div class="prose dark:prose-invert prose-xs max-w-none text-slate-700 dark:text-slate-300" v-html="analysisResult"></div>
+          <pre class="whitespace-pre-wrap font-sans text-xs leading-relaxed text-slate-700 dark:text-slate-300">{{ analysisResult }}</pre>
         </UCard>
       </div>
     </div>

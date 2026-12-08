@@ -3,6 +3,7 @@ import { requireSuperAdmin } from '~~/server/utils/admin-guard';
 import { getSql } from '~~/server/utils/pg.config';
 import mongoose from 'mongoose';
 import { connectDB } from '~~/server/utils/db';
+import { redactSensitiveFields } from '~~/shared/utils/admin-safety';
 
 export default defineEventHandler(async (event) => {
   await requireSuperAdmin(event);
@@ -36,14 +37,17 @@ export default defineEventHandler(async (event) => {
       throw createError({ statusCode: 400, statusMessage: `Invalid database type: ${type}` });
     }
 
+    const sanitized = redactSensitiveFields(data);
+
     return {
       success: true,
-      data
+      redacted: true,
+      data: sanitized,
     };
   } catch (error: any) {
     throw createError({
       statusCode: error.statusCode || 500,
-      statusMessage: error.statusMessage || error.message || `Failed to fetch data for ${name}`
+      statusMessage: error.statusMessage || error.message || `Failed to fetch data for ${name}`,
     });
   }
 });

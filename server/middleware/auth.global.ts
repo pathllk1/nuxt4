@@ -10,6 +10,19 @@ import {
   isTokenBlacklisted,
 } from '../utils/security';
 import { performTokenRefresh } from '../services/authService';
+import { getSystemSettings } from '../utils/system-config';
+
+async function assertNotInMaintenanceForUser(role: string | undefined, path: string) {
+  if (role === 'superadmin') return;
+  if (path.startsWith('/api/auth/me') || path.startsWith('/api/auth/logout')) return;
+  const sysSettings = await getSystemSettings();
+  if (sysSettings.maintenanceMode) {
+    throw createError({
+      statusCode: 503,
+      statusMessage: sysSettings.systemAlertMessage || 'System is currently under scheduled maintenance. Please try again later.'
+    });
+  }
+}
 
 export default defineEventHandler(async (event) => {
   const path = event.path;
@@ -72,6 +85,7 @@ export default defineEventHandler(async (event) => {
         // SEC-10: Attach user document to event context for downstream reuse
         event.context.user = result.decoded;
         event.context.userDoc = result.user;
+        await assertNotInMaintenanceForUser(result.user?.role, path);
         
         console.log(`[Middleware] Auto-refresh successful (no access token, lockWinner=${!result.isLockLoser})`);
         return;
@@ -145,6 +159,7 @@ export default defineEventHandler(async (event) => {
     }
     
     if (user.role !== 'superadmin') {
+      await assertNotInMaintenanceForUser(user.role, path);
       if (user.status === 'pending') {
         throw createError({
           statusCode: 403,
@@ -218,6 +233,7 @@ export default defineEventHandler(async (event) => {
           // SEC-10: Attach user context for downstream reuse
           event.context.user = result.decoded;
           event.context.userDoc = result.user;
+          await assertNotInMaintenanceForUser(result.user?.role, path);
           return;
         } catch (refreshError: any) {
           await logSecurityEvent({

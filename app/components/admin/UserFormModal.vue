@@ -16,6 +16,7 @@ const emit = defineEmits<{
 const { apiFetch } = useAuth()
 const toast = useToast()
 const loading = ref(false)
+const showPassword = ref(false)
 
 const form = reactive({
   name: '',
@@ -26,7 +27,24 @@ const form = reactive({
   firmAssignments: [] as Array<{ firmId: string; grade: string }>
 })
 
+function generateSecureTempPassword(length = 14): string {
+  const charset = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%&*'
+  const bytes = new Uint8Array(length)
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    crypto.getRandomValues(bytes)
+  } else {
+    for (let i = 0; i < length; i++) bytes[i] = Math.floor(Math.random() * 256)
+  }
+  return Array.from(bytes, (b) => charset[b % charset.length]).join('')
+}
+
+const regeneratePassword = () => {
+  form.password = generateSecureTempPassword()
+  showPassword.value = true
+}
+
 const populateForm = () => {
+  showPassword.value = false
   if (props.user) {
     form.name = props.user.name || ''
     form.email = props.user.email || ''
@@ -42,7 +60,7 @@ const populateForm = () => {
   } else {
     form.name = ''
     form.email = ''
-    form.password = 'Welcome@123'
+    form.password = generateSecureTempPassword()
     form.role = 'standard'
     form.status = 'active'
     form.firmAssignments = []
@@ -87,7 +105,7 @@ const onSubmit = async () => {
       emit('close')
     }
   } catch (err: any) {
-    toast.add({ title: 'Error', description: err.message || 'Failed to save user', color: 'error' })
+    toast.add({ title: 'Error', description: err?.data?.statusMessage || err.message || 'Failed to save user', color: 'error' })
   } finally {
     loading.value = false
   }
@@ -109,8 +127,12 @@ const onSubmit = async () => {
           <UInput v-model="form.email" type="email" placeholder="user@domain.com" required class="w-full" />
         </UFormField>
 
-        <UFormField v-if="!user" label="Temporary Password" required>
-          <UInput v-model="form.password" type="password" placeholder="••••••••" required class="w-full" />
+        <UFormField v-if="!user" label="Generated Temporary Password (min 8 chars)" required>
+          <div class="flex items-center gap-2">
+            <UInput v-model="form.password" :type="showPassword ? 'text' : 'password'" placeholder="••••••••" required class="flex-1 font-mono" />
+            <UButton type="button" size="xs" variant="soft" color="neutral" :icon="showPassword ? 'i-heroicons-eye-slash' : 'i-heroicons-eye'" @click="showPassword = !showPassword" />
+            <UButton type="button" size="xs" variant="soft" color="primary" icon="i-heroicons-arrow-path" label="Generate" @click="regeneratePassword" />
+          </div>
         </UFormField>
 
         <div class="grid grid-cols-2 gap-4">
@@ -123,10 +145,9 @@ const onSubmit = async () => {
           </UFormField>
         </div>
 
-        <!-- Firm Assignments Section -->
         <div class="space-y-3 pt-2 border-t border-slate-100 dark:border-slate-800">
           <div class="flex items-center justify-between">
-            <h4 class="font-bold text-xs uppercase tracking-wider text-slate-700 dark:text-slate-300">Firm Access & Roles</h4>
+            <h4 class="font-bold text-xs uppercase tracking-wider text-slate-700 dark:text-slate-300">Firm Access &amp; Roles</h4>
             <UButton size="xs" variant="outline" icon="i-heroicons-plus" label="Assign Firm" @click="addFirmAssignment" />
           </div>
 

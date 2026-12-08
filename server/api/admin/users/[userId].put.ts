@@ -2,7 +2,7 @@ import { defineEventHandler, createError, readBody } from 'h3';
 import { requireSuperAdmin } from '~~/server/utils/admin-guard';
 import User from '~~/server/models/User';
 import { connectDB } from '~~/server/utils/db';
-import { revokeAllSessions } from '~~/server/utils/security';
+import { logSecurityEvent, revokeAllSessions } from '~~/server/utils/security';
 
 export default defineEventHandler(async (event) => {
   const currentAdmin = await requireSuperAdmin(event);
@@ -30,6 +30,9 @@ export default defineEventHandler(async (event) => {
       }
     }
 
+    const previousRole = user.role;
+    const previousStatus = user.status;
+
     if (name) user.name = name;
     if (email) {
       const emailClash = await User.findOne({ email: email.toLowerCase(), _id: { $ne: userId } }).lean();
@@ -53,11 +56,30 @@ export default defineEventHandler(async (event) => {
     if (Array.isArray(firmAssignments)) {
       user.firms = firmAssignments.map((f: any) => ({
         firm: f.firmId,
-        grade: f.grade || 'Staff'
+        grade: f.grade || 'Staff',
       }));
     }
 
     await user.save();
+
+    if (previousRole !== user.role || previousStatus !== user.status) {
+      await logSecurityEvent({
+        userId: currentAdmin.id,
+        email: currentAdmin.email,
+        action: 'admin_action',
+        event,
+        severity: user.role === 'superadmin' || user.status === 'suspended' ? 'high' : 'medium',
+        metadata: {
+          subAction: 'user_updated',
+          targetUserId: userId,
+          targetEmail: user.email,
+          previousRole,
+          newRole: user.role,
+          previousStatus,
+          newStatus: user.status,
+        },
+      });
+    }
 
     return {
       success: true,
@@ -68,13 +90,13 @@ export default defineEventHandler(async (event) => {
         email: user.email,
         role: user.role,
         status: user.status,
-        firms: user.firms
-      }
+        firms: user.firms,
+      },
     };
   } catch (error: any) {
     throw createError({
       statusCode: error.statusCode || 500,
-      statusMessage: error.statusMessage || error.message || 'Error updating user profile'
+      statusMessage: error.statusMessage || error.message || 'Error updating user profile',
     });
   }
 });

@@ -17,6 +17,7 @@ import {
 } from '../../utils/security';
 import { recordLoginIP } from '../../utils/trusted-ips';
 import { loginSchema, validateBody } from '../../utils/validation';
+import { getSystemSettings } from '../../utils/system-config';
 
 export default defineEventHandler(async (event) => {
   await connectDB();
@@ -41,8 +42,15 @@ export default defineEventHandler(async (event) => {
       });
     }
 
-    // Check status (except superadmin)
+    // Check status & maintenance mode (except superadmin)
     if (user.role !== 'superadmin') {
+      const sysSettings = await getSystemSettings();
+      if (sysSettings.maintenanceMode) {
+        throw createError({
+          statusCode: 503,
+          statusMessage: sysSettings.systemAlertMessage || 'System is currently under maintenance. Only administrators may sign in.'
+        });
+      }
       if (user.status === 'pending') {
         await logSecurityEvent({
           userId: user._id.toString(),

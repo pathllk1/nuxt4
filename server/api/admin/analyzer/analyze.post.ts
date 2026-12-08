@@ -1,7 +1,6 @@
 import { defineEventHandler, createError, readBody } from 'h3';
 import { requireSuperAdmin } from '~~/server/utils/admin-guard';
 import { getProvider } from '~~/server/utils/ai-chat/providers';
-import { sanitizeString } from '~~/server/utils/sanitizer';
 
 export default defineEventHandler(async (event) => {
   await requireSuperAdmin(event);
@@ -16,9 +15,9 @@ export default defineEventHandler(async (event) => {
     const p = getProvider(provider);
 
     const systemPrompt = `You are a Senior Data Analyst and Database Administrator.
-Analyze the following CSV data excerpt from table/collection "${tableName}" (${dbType}).
+Analyze the following redacted CSV data excerpt from table/collection "${tableName}" (${dbType}).
 Provide actionable business insights, identify anomalies, data quality issues, and performance optimizations.
-Format output in clean HTML with bullet points and subheadings.`;
+Format output in clean plain text / Markdown headings and bullet points (do NOT emit raw HTML tags).`;
 
     const userPrompt = `Dataset Excerpt (${tableName}):\n\n${payload}\n\nPlease generate diagnostic report.`;
 
@@ -27,10 +26,10 @@ Format output in clean HTML with bullet points and subheadings.`;
     for await (const chunk of p.chat({
       messages: [
         { role: 'system', content: systemPrompt },
-        { role: 'user', content: userPrompt }
+        { role: 'user', content: userPrompt },
       ],
       model,
-      apiKey
+      apiKey,
     })) {
       if (chunk.error) {
         let parsedError: any = null;
@@ -52,12 +51,12 @@ Format output in clean HTML with bullet points and subheadings.`;
 
     return {
       success: true,
-      analysis: assistantResponse ? sanitizeString(assistantResponse) : 'No response generated'
+      analysis: assistantResponse ? assistantResponse.trim() : 'No response generated',
     };
   } catch (error: any) {
     throw createError({
       statusCode: error.statusCode || 500,
-      statusMessage: error.statusMessage || error.message || 'AI Data Analysis failed'
+      statusMessage: error.statusMessage || error.message || 'AI Data Analysis failed',
     });
   }
 });

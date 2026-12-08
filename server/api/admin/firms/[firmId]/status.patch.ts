@@ -3,9 +3,10 @@ import { requireSuperAdmin } from '~~/server/utils/admin-guard';
 import Firm from '~~/server/models/Firm';
 import { connectDB } from '~~/server/utils/db';
 import { invalidateCachePrefix } from '~~/server/utils/cache';
+import { logSecurityEvent } from '~~/server/utils/security';
 
 export default defineEventHandler(async (event) => {
-  await requireSuperAdmin(event);
+  const admin = await requireSuperAdmin(event);
   await connectDB();
 
   const firmId = event.context.params?.firmId;
@@ -24,18 +25,31 @@ export default defineEventHandler(async (event) => {
       throw createError({ statusCode: 404, statusMessage: 'Firm not found' });
     }
 
-    // Invalidate cached firms list in Nitro / Redis
     await invalidateCachePrefix('nitro:handlers:_:api:firms');
+
+    await logSecurityEvent({
+      userId: admin.id,
+      email: admin.email,
+      action: 'admin_action',
+      event,
+      severity: status === 'suspended' ? 'high' : 'medium',
+      metadata: {
+        subAction: 'firm_status_changed',
+        firmId,
+        firmName: firm.name,
+        newStatus: status,
+      },
+    });
 
     return {
       success: true,
       message: `Firm status updated to '${status}' successfully`,
-      data: firm
+      data: firm,
     };
   } catch (error: any) {
     throw createError({
       statusCode: error.statusCode || 500,
-      statusMessage: error.statusMessage || error.message || 'Error updating firm status'
+      statusMessage: error.statusMessage || error.message || 'Error updating firm status',
     });
   }
 });

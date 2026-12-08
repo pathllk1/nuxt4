@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { useAuth } from '../../composables/useAuth'
+import { downloadSuperAdminExport } from '../../utils/admin-export'
 
 const { apiFetch } = useAuth()
 const toast = useToast()
@@ -93,6 +94,39 @@ onMounted(() => {
   fetchMongoCollections()
 })
 
+const exportingMongo = ref(false)
+const exportMongoData = async (format: 'json' | 'excel' | 'csv') => {
+  if (!selectedMongoCollection.value) {
+    toast.add({ title: 'No Collection Selected', description: 'Select a MongoDB collection first.', color: 'warning' })
+    return
+  }
+  let parsedFilter: Record<string, any> = {}
+  try {
+    parsedFilter = JSON.parse(mongoFilterJson.value || '{}')
+  } catch {
+    toast.add({ title: 'Invalid Filter JSON', description: 'Fix filter JSON before exporting.', color: 'error' })
+    return
+  }
+  exportingMongo.value = true
+  try {
+    const ext = format === 'excel' ? 'xlsx' : format
+    await downloadSuperAdminExport({
+      apiFetch,
+      toast,
+      url: '/api/mongo/database/export',
+      method: 'POST',
+      body: {
+        collection: selectedMongoCollection.value,
+        filter: parsedFilter,
+        format,
+      },
+      filename: `mongo_export_${selectedMongoCollection.value}_${new Date().toISOString().slice(0, 10)}.${ext}`,
+    })
+  } finally {
+    exportingMongo.value = false
+  }
+}
+
 defineExpose({ fetchMongoCollections })
 </script>
 
@@ -110,6 +144,11 @@ defineExpose({ fetchMongoCollections })
 
         <div class="space-y-2">
           <USelect v-model="selectedMongoCollection" :items="mongoCollections.map(c => ({ label: c, value: c }))" placeholder="Select Collection..." class="w-full" @update:model-value="loadMongoCollectionData" />
+          <div class="flex items-center gap-2 pt-1">
+            <UButton size="xs" variant="outline" label="Export JSON" :loading="exportingMongo" :disabled="!selectedMongoCollection" @click="exportMongoData('json')" />
+            <UButton size="xs" variant="outline" label="Export Excel" :loading="exportingMongo" :disabled="!selectedMongoCollection" @click="exportMongoData('excel')" />
+            <UButton size="xs" variant="outline" label="Export CSV" :loading="exportingMongo" :disabled="!selectedMongoCollection" @click="exportMongoData('csv')" />
+          </div>
         </div>
       </UCard>
 

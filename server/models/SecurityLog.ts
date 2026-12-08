@@ -5,7 +5,7 @@ export interface ISecurityLog extends Document {
   email?: string;
   action: 'login_success' | 'login_failed' | 'logout' | 'token_refresh' | 'token_revoked' | 
           'password_change' | 'suspicious_activity' | 'rate_limit_exceeded' | 'invalid_token' |
-          'session_created' | 'session_terminated' | 'anomaly_detected';
+          'session_created' | 'session_terminated' | 'anomaly_detected' | 'signup' | 'signup_failed' | 'admin_action';
   ipAddress: string;
   userAgent: string;
   deviceFingerprint?: string;
@@ -27,7 +27,7 @@ const SecurityLogSchema: Schema = new Schema({
     required: true,
     enum: ['login_success', 'login_failed', 'logout', 'token_refresh', 'token_revoked',
            'password_change', 'suspicious_activity', 'rate_limit_exceeded', 'invalid_token',
-           'session_created', 'session_terminated', 'anomaly_detected', 'signup', 'signup_failed']
+           'session_created', 'session_terminated', 'anomaly_detected', 'signup', 'signup_failed', 'admin_action']
   },
   ipAddress: { type: String, required: true, index: true },
   userAgent: { type: String, required: true },

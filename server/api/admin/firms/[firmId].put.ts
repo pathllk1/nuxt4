@@ -1,50 +1,15 @@
 import { defineEventHandler, createError, readBody } from 'h3';
 import { requireSuperAdmin } from '~~/server/utils/admin-guard';
 import Firm from '~~/server/models/Firm';
+import FirmSettings from '~~/server/models/FirmSettings';
 import { connectDB } from '~~/server/utils/db';
 import { invalidateCachePrefix } from '~~/server/utils/cache';
-
-function processLocations(locations: any[]) {
-  let locs = Array.isArray(locations) ? [...locations] : [];
-  locs = locs.map(loc => {
-    const { _fetched, ...clean } = loc;
-    if (clean.gst_number && clean.gst_number.length >= 2) {
-      clean.state_code = clean.gst_number.substring(0, 2);
-    }
-    if (!clean.registration_type) clean.registration_type = 'PPOB';
-    return clean;
-  });
-
-  if (locs.length > 0) {
-    const defaultIndex = locs.findIndex(l => l.is_default);
-    if (defaultIndex >= 0) {
-      locs.forEach((loc, idx) => {
-        loc.is_default = idx === defaultIndex;
-      });
-    } else {
-      locs[0].is_default = true;
-      locs.forEach((loc, idx) => {
-        if (idx > 0) loc.is_default = false;
-      });
-    }
-  }
-
-  return locs;
-}
-
-function syncLegacyFields(processedLocations: any[]) {
-  const def = processedLocations.find(l => l.is_default) || processedLocations[0] || {};
-  return {
-    gst_number: def.gst_number || '',
-    address: def.address || '',
-    city: def.city || '',
-    state: def.state || '',
-    pincode: def.pincode || '',
-  };
-}
+import { logSecurityEvent } from '~~/server/utils/security';
+import { processFirmLocations, syncFirmLegacyLocationFields } from '~~/server/utils/firm-locations';
+import { pickAllowedFirmFields } from '~~/shared/utils/firm-onboarding';
 
 export default defineEventHandler(async (event) => {
-  await requireSuperAdmin(event);
+  const admin = await requireSuperAdmin(event);
   await connectDB();
 
   const firmId = event.context.params?.firmId;
@@ -53,38 +18,70 @@ export default defineEventHandler(async (event) => {
   }
 
   try {
-    const body = await readBody(event);
+    const rawBody = (await readBody(event)) || {};
+    const updateFields = pickAllowedFirmFields(rawBody);
 
-    if (body.name) {
-      const clash = await Firm.findOne({ name: body.name, _id: { $ne: firmId } }).lean();
+    if (updateFields.name) {
+      const clash = await Firm.findOne({ name: updateFields.name, _id: { $ne: firmId } }).lean();
       if (clash) {
         throw createError({ statusCode: 409, statusMessage: 'Another firm with this name already exists' });
       }
     }
 
-    if (body.locations) {
-      body.locations = processLocations(body.locations);
-      const legacy = syncLegacyFields(body.locations);
-      Object.assign(body, legacy);
+    if (updateFields.code) {
+      const codeClash = await Firm.findOne({ code: updateFields.code, _id: { $ne: firmId } }).lean();
+      if (codeClash) {
+        throw createError({ statusCode: 409, statusMessage: `Firm code "${updateFields.code}" is already in use` });
+      }
     }
 
-    const firm = await Firm.findByIdAndUpdate(firmId, { $set: body }, { returnDocument: 'after' });
+    if (updateFields.locations) {
+      updateFields.locations = processFirmLocations(updateFields.locations);
+      const legacy = syncFirmLegacyLocationFields(updateFields.locations);
+      Object.assign(updateFields, legacy);
+    }
+
+    if (rawBody.gst_enabled === false) {
+      updateFields.enable_e_invoice = false;
+    }
+
+    const firm = await Firm.findByIdAndUpdate(firmId, { $set: updateFields }, { returnDocument: 'after' });
     if (!firm) {
       throw createError({ statusCode: 404, statusMessage: 'Firm not found' });
     }
 
-    // Invalidate cached firms list in Nitro / Redis
+    if (rawBody.gst_enabled !== undefined) {
+      await FirmSettings.findOneAndUpdate(
+        { firmId: firm._id, settingKey: 'gst_enabled' },
+        { $set: { settingValue: rawBody.gst_enabled ? 'true' : 'false' } },
+        { upsert: true, returnDocument: 'after' }
+      );
+    }
+
     await invalidateCachePrefix('nitro:handlers:_:api:firms');
+
+    await logSecurityEvent({
+      userId: admin.id,
+      email: admin.email,
+      action: 'admin_action',
+      event,
+      severity: 'low',
+      metadata: {
+        subAction: 'firm_updated',
+        firmId,
+        firmName: firm.name,
+      },
+    });
 
     return {
       success: true,
       message: 'Firm updated successfully',
-      data: firm
+      data: firm,
     };
   } catch (error: any) {
     throw createError({
       statusCode: error.statusCode || 500,
-      statusMessage: error.statusMessage || error.message || 'Error updating firm'
+      statusMessage: error.statusMessage || error.message || 'Error updating firm',
     });
   }
 });

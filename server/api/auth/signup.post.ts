@@ -4,9 +4,23 @@ import Firm from '../../models/Firm';
 import { connectDB } from '../../plugins/mongodb';
 import { logSecurityEvent } from '../../utils/security';
 import { signupSchema, validateBody } from '../../utils/validation';
+import { getSystemSettings } from '../../utils/system-config';
 
 export default defineEventHandler(async (event) => {
   await connectDB();
+  const sysSettings = await getSystemSettings();
+  if (sysSettings.maintenanceMode) {
+    throw createError({
+      statusCode: 503,
+      statusMessage: sysSettings.systemAlertMessage || 'System is currently under maintenance. Signups are temporarily disabled.'
+    });
+  }
+  if (!sysSettings.allowNewSignups) {
+    throw createError({
+      statusCode: 403,
+      statusMessage: 'New user signups are currently disabled by the system administrator.'
+    });
+  }
   const body = await readBody(event);
   const { name, email, password, firmId } = validateBody(signupSchema, body);
 
