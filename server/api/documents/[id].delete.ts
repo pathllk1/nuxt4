@@ -1,24 +1,14 @@
 import { defineEventHandler, createError, getRouterParam } from 'h3';
-import { getSql, connectPostgres } from '../../utils/pg.config';
 import { requireAuthSession } from '../../utils/auth';
+import { isValidUuid, requireDocumentsSql } from '../../utils/documents-db';
 
 export default defineEventHandler(async (event) => {
-  let sql = getSql();
-  if (!sql) {
-    sql = await connectPostgres();
-  }
-
-  if (!sql) {
-    throw createError({
-      statusCode: 530,
-      statusMessage: 'PostgreSQL database connection not ready'
-    });
-  }
+  const sql = await requireDocumentsSql();
 
   try {
     const id = getRouterParam(event, 'id');
-    if (!id) {
-      throw createError({ statusCode: 400, statusMessage: 'Document ID is required' });
+    if (!id || !isValidUuid(id)) {
+      throw createError({ statusCode: 400, statusMessage: 'Valid Document ID is required' });
     }
 
     const session = await requireAuthSession(event);
@@ -36,13 +26,13 @@ export default defineEventHandler(async (event) => {
 
     return {
       success: true,
-      message: 'Document deleted successfully'
+      message: 'Document deleted successfully',
     };
   } catch (err: any) {
     console.error('[DOCUMENTS_DELETE] Error:', err);
     throw createError({
       statusCode: err.statusCode || 500,
-      statusMessage: err.message || 'Failed to delete document'
+      statusMessage: err.statusMessage || 'Failed to delete document',
     });
   }
 });

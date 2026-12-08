@@ -1,20 +1,10 @@
 import { defineEventHandler, getQuery, createError } from 'h3';
-import { getSql, connectPostgres } from '../../utils/pg.config';
 import { requireAuthSession } from '../../utils/auth';
-import { getB2DownloadToken } from '../../utils/b2';
+import { fetchEnrichedDocuments, formatPgDate, requireDocumentsSql, buildAttachmentProxyUrl } from '../../utils/documents-db';
+import { roundMoney } from '../../../shared/utils/documents-calc';
 
 export default defineEventHandler(async (event) => {
-  let sql = getSql();
-  if (!sql) {
-    sql = await connectPostgres();
-  }
-
-  if (!sql) {
-    throw createError({
-      statusCode: 530,
-      statusMessage: 'PostgreSQL connection not available'
-    });
-  }
+  const sql = await requireDocumentsSql();
 
   try {
     const session = await requireAuthSession(event);
@@ -23,128 +13,90 @@ export default defineEventHandler(async (event) => {
     const query = getQuery(event);
     const search = query.search ? String(query.search).trim() : '';
     const sort = query.sort ? String(query.sort).trim() : 'expiry_date';
-    const order = query.order && String(query.order).toLowerCase() === 'desc' ? 'DESC' : 'ASC';
+    const order = query.order ? String(query.order).trim() : 'asc';
+    const includeDetails = query.includeDetails === '1' || query.includeDetails === 'true';
 
-    // Fetch documents for active firm
-    let documents;
-    if (search) {
-      const searchPattern = `%${search}%`;
-      if (sort === 'name') {
-        documents = await sql`
-          SELECT * FROM documents
-          WHERE firm_id = ${firmId}
-            AND (
-              LOWER(name) LIKE LOWER(${searchPattern}) OR
-              LOWER(reference_number) LIKE LOWER(${searchPattern}) OR
-              LOWER(description) LIKE LOWER(${searchPattern})
-            )
-          ORDER BY name ${order === 'DESC' ? sql`DESC` : sql`ASC`}, created_at DESC
-        `;
-      } else if (sort === 'value') {
-        documents = await sql`
-          SELECT * FROM documents
-          WHERE firm_id = ${firmId}
-            AND (
-              LOWER(name) LIKE LOWER(${searchPattern}) OR
-              LOWER(reference_number) LIKE LOWER(${searchPattern}) OR
-              LOWER(description) LIKE LOWER(${searchPattern})
-            )
-          ORDER BY value ${order === 'DESC' ? sql`DESC` : sql`ASC`}, created_at DESC
-        `;
-      } else if (sort === 'reference_number') {
-        documents = await sql`
-          SELECT * FROM documents
-          WHERE firm_id = ${firmId}
-            AND (
-              LOWER(name) LIKE LOWER(${searchPattern}) OR
-              LOWER(reference_number) LIKE LOWER(${searchPattern}) OR
-              LOWER(description) LIKE LOWER(${searchPattern})
-            )
-          ORDER BY reference_number ${order === 'DESC' ? sql`DESC` : sql`ASC`}, created_at DESC
-        `;
-      } else {
-        // Default sort by expiry date: COALESCE(extended_expiry_date, original_expiry_date)
-        documents = await sql`
-          SELECT * FROM documents
-          WHERE firm_id = ${firmId}
-            AND (
-              LOWER(name) LIKE LOWER(${searchPattern}) OR
-              LOWER(reference_number) LIKE LOWER(${searchPattern}) OR
-              LOWER(description) LIKE LOWER(${searchPattern})
-            )
-          ORDER BY COALESCE(extended_expiry_date, original_expiry_date) ${order === 'DESC' ? sql`DESC` : sql`ASC`}, created_at DESC
-        `;
-      }
-    } else {
-      if (sort === 'name') {
-        documents = await sql`
-          SELECT * FROM documents
-          WHERE firm_id = ${firmId}
-          ORDER BY name ${order === 'DESC' ? sql`DESC` : sql`ASC`}, created_at DESC
-        `;
-      } else if (sort === 'value') {
-        documents = await sql`
-          SELECT * FROM documents
-          WHERE firm_id = ${firmId}
-          ORDER BY value ${order === 'DESC' ? sql`DESC` : sql`ASC`}, created_at DESC
-        `;
-      } else if (sort === 'reference_number') {
-        documents = await sql`
-          SELECT * FROM documents
-          WHERE firm_id = ${firmId}
-          ORDER BY reference_number ${order === 'DESC' ? sql`DESC` : sql`ASC`}, created_at DESC
-        `;
-      } else {
-        documents = await sql`
-          SELECT * FROM documents
-          WHERE firm_id = ${firmId}
-          ORDER BY COALESCE(extended_expiry_date, original_expiry_date) ${order === 'DESC' ? sql`DESC` : sql`ASC`}, created_at DESC
-        `;
-      }
+    const documents = await fetchEnrichedDocuments(sql, firmId, { search, sort, order });
+
+    if (!includeDetails) {
+      return {
+        success: true,
+        data: documents,
+      };
     }
 
-    // Fetch dynamic download authorization token from B2 (if configured)
-    const downloadToken = await getB2DownloadToken();
-
-    // Compute dynamic status and append B2 authorization token if private
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
-    const resolvedDocs = documents.map((doc: any) => {
-      let computedStatus = doc.status;
-      if (doc.status !== 'Closed') {
-        const expiryDateStr = doc.extended_expiry_date || doc.original_expiry_date;
-        if (expiryDateStr) {
-          const expiry = new Date(expiryDateStr);
-          expiry.setHours(0, 0, 0, 0);
-          if (today > expiry) {
-            computedStatus = 'Expired';
-          }
-        }
-      }
-
-      // Append authorization token to Backblaze B2 URLs to prevent 401 on private buckets
-      let fileUrl = doc.file_url;
-      if (fileUrl && downloadToken && fileUrl.includes('backblazeb2.com') && !fileUrl.includes('Authorization=')) {
-        fileUrl = `${fileUrl}?Authorization=${downloadToken}`;
-      }
-
+    const docIds = documents.map((d) => d.id);
+    if (docIds.length === 0) {
       return {
-        ...doc,
-        file_url: fileUrl,
-        computed_status: computedStatus
+        success: true,
+        data: documents,
+        variations: [],
+        runningBills: [],
+        payments: [],
       };
-    });
+    }
+
+    const [variations, runningBills, payments] = await Promise.all([
+      sql`
+        SELECT * FROM document_variations
+        WHERE firm_id = ${firmId} AND document_id = ANY(${docIds}::uuid[])
+        ORDER BY variation_date ASC, created_at ASC
+      `,
+      sql`
+        SELECT * FROM document_running_bills
+        WHERE firm_id = ${firmId} AND document_id = ANY(${docIds}::uuid[])
+        ORDER BY bill_date ASC, created_at ASC
+      `,
+      sql`
+        SELECT * FROM document_payments
+        WHERE firm_id = ${firmId} AND document_id = ANY(${docIds}::uuid[])
+        ORDER BY payment_date ASC, created_at ASC
+      `,
+    ]);
 
     return {
       success: true,
-      data: resolvedDocs
+      data: documents,
+      variations: variations.map((v: any) => ({
+        id: v.id,
+        document_id: v.document_id,
+        variation_no: v.variation_no,
+        variation_date: formatPgDate(v.variation_date),
+        variation_type: String(v.variation_type || 'ADDITION').toUpperCase(),
+        amount: roundMoney(v.amount),
+        extended_expiry_date: formatPgDate(v.extended_expiry_date),
+        remarks: v.remarks || null,
+        file_url: buildAttachmentProxyUrl(v.file_url, v.document_id, 'variation', v.id),
+        file_name: v.file_name || null,
+      })),
+      runningBills: runningBills.map((b: any) => ({
+        id: b.id,
+        document_id: b.document_id,
+        bill_no: b.bill_no,
+        bill_date: formatPgDate(b.bill_date),
+        bill_amount: roundMoney(b.bill_amount),
+        remarks: b.remarks || null,
+        file_url: buildAttachmentProxyUrl(b.file_url, b.document_id, 'bill', b.id),
+        file_name: b.file_name || null,
+      })),
+      payments: payments.map((p: any) => ({
+        id: p.id,
+        document_id: p.document_id,
+        running_bill_id: p.running_bill_id || null,
+        payment_date: formatPgDate(p.payment_date),
+        amount: roundMoney(p.amount),
+        payment_mode: p.payment_mode || 'Bank / NEFT',
+        reference_no: p.reference_no || null,
+        remarks: p.remarks || null,
+        file_url: buildAttachmentProxyUrl(p.file_url, p.document_id, 'payment', p.id),
+        file_name: p.file_name || null,
+      })),
     };
   } catch (err: any) {
     console.error('[DOCUMENTS_GET] Error:', err);
     throw createError({
       statusCode: err.statusCode || 500,
-      statusMessage: err.message || 'Error retrieving documents'
+      statusMessage: err.statusMessage || 'Error retrieving documents',
     });
   }
 });

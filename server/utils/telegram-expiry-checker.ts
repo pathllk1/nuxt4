@@ -144,7 +144,8 @@ export async function runTelegramExpiryCheck(options: ExpiryCheckOptions = {}) {
             TO_CHAR(COALESCE(extended_expiry_date, original_expiry_date), 'YYYY-MM-DD') AS effective_expiry_date
           FROM documents
           WHERE firm_id = ${options.firmId}
-            AND status IS DISTINCT FROM 'Closed'
+            AND COALESCE(status, 'Active') NOT IN ('Closed', 'Completed')
+            AND COALESCE(extended_expiry_date, original_expiry_date) IS NOT NULL
             AND COALESCE(extended_expiry_date, original_expiry_date) <= ${windowEndYmd}::DATE
           ORDER BY COALESCE(extended_expiry_date, original_expiry_date) ASC
         `
@@ -156,7 +157,8 @@ export async function runTelegramExpiryCheck(options: ExpiryCheckOptions = {}) {
             reference_number,
             TO_CHAR(COALESCE(extended_expiry_date, original_expiry_date), 'YYYY-MM-DD') AS effective_expiry_date
           FROM documents
-          WHERE status IS DISTINCT FROM 'Closed'
+          WHERE COALESCE(status, 'Active') NOT IN ('Closed', 'Completed')
+            AND COALESCE(extended_expiry_date, original_expiry_date) IS NOT NULL
             AND COALESCE(extended_expiry_date, original_expiry_date) <= ${windowEndYmd}::DATE
           ORDER BY COALESCE(extended_expiry_date, original_expiry_date) ASC
         `;

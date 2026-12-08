@@ -33,7 +33,8 @@ export default defineEventHandler(async (event) => {
     const expiringDocs = await sql`
       SELECT * FROM documents
       WHERE firm_id = ${firmId}
-        AND status != 'Closed'
+        AND status NOT IN ('Closed', 'Completed')
+        AND COALESCE(extended_expiry_date, original_expiry_date) IS NOT NULL
         AND COALESCE(extended_expiry_date, original_expiry_date) <= ${thirtyDaysLaterStr}::DATE
     `;
 
