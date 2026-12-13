@@ -388,13 +388,6 @@ const enterpriseGroups: NavGroup[] = [
         badgeClass: 'bg-indigo-400 text-slate-950 font-bold'
       },
       {
-        label: 'Imprest Approvals',
-        to: '/accounting/imprest-approvals',
-        icon: '⚖️',
-        restricted: true,
-        checkerOnly: true
-      },
-      {
         label: 'Labor System',
         to: '/labor',
         icon: '👷',
@@ -426,6 +419,7 @@ const enterpriseGroups: NavGroup[] = [
       { label: 'People (Contacts)', to: '/mail/contacts', icon: '👥', restricted: true },
       { label: '1-on-1 Chat', to: '/chat', icon: '💬', restricted: true },
       { label: 'AI Assistant', to: '/ai-chat', icon: '✨', restricted: true },
+      { label: 'PDF Studio', to: '/pdf', icon: '📑', restricted: true },
       { label: 'Global Tools', action: 'openTools', icon: '🛠️', restricted: false }
     ]
   }

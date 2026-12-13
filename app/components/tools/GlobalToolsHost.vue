@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
+import { useRouter } from '#imports'
 import { useGlobalTools } from '~/composables/useGlobalTools'
 
 import CalculatorModal from './CalculatorModal.vue'
@@ -21,6 +22,16 @@ const {
   openTool,
   closeTool
 } = useGlobalTools()
+const router = useRouter()
+
+function launchSelectedTool(id: string) {
+  if (id === 'pdf-studio') {
+    closeLauncher()
+    router.push('/pdf')
+    return
+  }
+  openTool(id)
+}
 
 const searchQuery = ref('')
 const selectedCategory = ref<string>('all')
@@ -127,6 +138,18 @@ const tools: ToolItem[] = [
     keywords: 'text studio rich editor document table code print html export find replace'
   },
   {
+    id: 'pdf-studio',
+    badge: '📑',
+    iconName: 'i-heroicons-document-duplicate',
+    color: 'indigo',
+    category: 'productivity',
+    categoryLabel: 'PDF Suite',
+    title: 'Enterprise PDF Studio',
+    subtitle: '14 Browser-Local Tools',
+    description: 'Merge, split, compress, stamp seals, scrub metadata, and convert PDFs to Excel, Word, or Images.',
+    keywords: 'pdf studio merge split compress excel word watermark stamp seal flatten scrub metadata convert'
+  },
+  {
     id: 'weather',
     badge: '🌤️',
     iconName: 'i-heroicons-cloud',
@@ -227,7 +250,7 @@ const handleKeyDown = (e: KeyboardEvent) => {
       e.preventDefault()
       const selected = filteredTools.value[activeIndex.value]
       if (selected) {
-        openTool(selected.id)
+        launchSelectedTool(selected.id)
       }
     }
   } else if (activeToolId.value && e.key === 'Escape' && !e.defaultPrevented) {
@@ -397,7 +420,7 @@ onUnmounted(() => {
               ]"
               :data-active="index === activeIndex"
               @mouseenter="activeIndex = index"
-              @click="openTool(tool.id)"
+              @click="launchSelectedTool(tool.id)"
             >
               <!-- Card Top Header -->
               <div>

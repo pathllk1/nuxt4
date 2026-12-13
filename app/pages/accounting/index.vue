@@ -11,7 +11,7 @@
           <p class="text-[10px] text-gray-500 font-bold uppercase tracking-widest mt-1">Monitoring {{ trialBalance.length }} account heads</p>
         </div>
       </div>
-      <div class="flex items-center gap-2">
+      <div class="flex items-center gap-2 flex-wrap justify-end">
         <div class="hidden lg:flex items-center gap-3 mr-2">
           <div class="text-right">
             <p class="text-[8px] font-black text-gray-400 dark:text-zinc-500 uppercase tracking-widest">Total Debit</p>
@@ -66,6 +66,16 @@
           label="TDS Manager"
           class="font-semibold text-xs h-8"
           @click="$router.push('/accounting/tds-manager')"
+        />
+        <UButton
+          v-if="isChecker"
+          color="neutral"
+          variant="outline"
+          size="sm"
+          icon="i-heroicons-scale"
+          label="Imprest Approvals"
+          class="font-semibold text-xs h-8"
+          @click="$router.push('/accounting/imprest-approvals')"
         />
         <UButton
           color="primary"
@@ -226,6 +236,15 @@
                      <p class="text-[9px] text-gray-400 dark:text-zinc-500 font-bold uppercase mt-0.5 leading-none">Profit & Loss and Balance Sheet</p>
                   </div>
                </button>
+               <button v-if="isChecker" @click="$router.push('/accounting/imprest-approvals')" class="w-full p-2 px-3 flex items-center gap-3 rounded-xl bg-gray-50/60 dark:bg-zinc-800/40 hover:bg-gray-100 dark:hover:bg-zinc-800/60 transition-[background-color,border-color] duration-200 ease-out border border-gray-100/50 dark:border-zinc-800/50 group cursor-pointer">
+                  <div class="w-8 h-8 rounded-lg bg-sky-500/10 text-sky-600 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                     <UIcon name="i-heroicons-scale" class="w-4.5 h-4.5" />
+                  </div>
+                  <div class="text-left min-w-0">
+                     <h4 class="text-xs font-bold text-gray-900 dark:text-white leading-none">Imprest Approvals</h4>
+                     <p class="text-[9px] text-gray-400 dark:text-zinc-500 font-bold uppercase mt-0.5 leading-none">Review Site Wallet Claims</p>
+                  </div>
+               </button>
             </div>
          </UCard>
 
@@ -341,12 +360,14 @@
 import { ref, computed, onMounted, nextTick, onBeforeUnmount } from 'vue';
 import { useRouter } from 'vue-router';
 import { useAccounting } from '@/composables/useAccounting';
+import { useAuth } from '@/composables/useAuth';
 import { formatCurrency, formatIndianNumber, formatIndianCompact } from '@/utils/formatters';
 import VoucherModal from '@/components/accounting/VoucherModal.vue';
 import DrillDownModal from '@/components/accounting/DrillDownModal.vue';
 import Chart from 'chart.js/auto';
 
 const router = useRouter();
+const { isChecker } = useAuth();
 const { 
   trialBalance, fetchTrialBalance, 
   vouchersSummary, fetchVouchersSummary, 

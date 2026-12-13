@@ -14,6 +14,17 @@
     </div>
 
     <div class="relative z-10 flex items-center gap-2 flex-wrap">
+      <NuxtLink to="/pdf">
+        <UButton
+          icon="i-lucide-file-cog"
+          size="xs"
+          color="neutral"
+          variant="solid"
+          class="bg-white/15 hover:bg-white/25 text-white border border-white/25 font-bold px-3 py-2 cursor-pointer transition shadow-xs"
+        >
+          PDF Studio
+        </UButton>
+      </NuxtLink>
       <UButton
         @click="$emit('telegram')"
         icon="i-lucide-send"

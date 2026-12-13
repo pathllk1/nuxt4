@@ -475,6 +475,16 @@
             </button>
             <button
               type="button"
+              @click="openInPdfStudio"
+              :disabled="loading || !bill"
+              title="Stamp firm seal, watermark, or edit this PDF in PDF Studio"
+              class="px-3.5 py-2 bg-slate-50 border border-slate-200 text-slate-700 text-xs font-black uppercase tracking-wider rounded-xl hover:bg-indigo-50 hover:text-indigo-700 hover:border-indigo-200 disabled:opacity-50 transition-colors inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+            >
+              <UIcon name="i-lucide-pen-tool" class="w-4 h-4 text-indigo-600" />
+              Stamp PDF
+            </button>
+            <button
+              type="button"
               @click="printBill"
               :disabled="loading || !bill"
               class="px-4 py-2 bg-slate-50 border border-slate-200 text-slate-700 text-xs font-black uppercase tracking-wider rounded-xl hover:bg-slate-100 disabled:opacity-50 transition-colors inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
@@ -524,6 +534,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { api } from '@/utils/api';
 import { useConfirm } from '@/composables/useConfirm';
+import { usePdfStudioHandoff } from '@/composables/usePdfStudioHandoff';
 import { formatCurrency, formatDate as sharedFormatDate } from '@/utils/formatters';
 import { resolveEntityEmail } from '~~/shared/utils/email-validation';
 import EmailDocumentModal, { type EmailDocumentSendContext } from '@/components/accounting/EmailDocumentModal.vue';
@@ -542,6 +553,7 @@ const emit = defineEmits<{
 const router = useRouter();
 const toast = useToast();
 const { confirm } = useConfirm();
+const { stageFiles } = usePdfStudioHandoff();
 const loading = ref(false);
 const bill = ref<any>(null);
 const showEmailModal = ref(false);
@@ -808,6 +820,24 @@ async function convertToSales() {
     console.error('Conversion failed:', err);
   } finally {
     converting.value = false;
+  }
+}
+
+async function openInPdfStudio() {
+  if (!bill.value) return;
+  try {
+    const blob = await api.get(`/accounting/bills/${bill.value._id}/pdf`, { responseType: 'blob' });
+    const file = new File([blob], billAttachmentName.value, { type: 'application/pdf' });
+    stageFiles([file], `${getBillDocLabel(bill.value.btype)} ${bill.value.bno}`);
+    close();
+    router.push('/pdf/stamp');
+  } catch (err) {
+    console.error('Failed to open PDF in PDF Studio:', err);
+    toast.add({
+      title: 'Could Not Load Invoice PDF',
+      description: 'Please download the PDF or try again.',
+      color: 'error',
+    });
   }
 }
 

@@ -869,8 +869,17 @@ const toggleMinimize = () => {
               @click="triggerFileSelect"
             />
             <span class="text-[10px] text-slate-400 hidden md:inline-block select-none">
-              Drag & drop files to attach
+              Drag &amp; drop files to attach
             </span>
+            <NuxtLink
+              to="/pdf/compress"
+              target="_blank"
+              rel="noopener"
+              title="Open PDF Studio Compressor in a new tab"
+              class="text-[10px] font-bold text-indigo-600 hover:text-indigo-700 hover:underline hidden sm:inline-block"
+            >
+              PDF Tools
+            </NuxtLink>
           </div>
 
           <UButton
