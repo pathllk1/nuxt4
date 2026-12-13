@@ -7,6 +7,9 @@
  * 3. 0.5pt Hairline Slate Data Grids with Ind AS Financial Rigor
  */
 
+import { formatDate } from '~~/shared/utils/date-format';
+import { formatExportTimestamp } from '../date-export';
+
 function formatCurrency(val: number | undefined | null): string {
   const num = Number(val) || 0;
   return '\u20B9\u00A0' + new Intl.NumberFormat('en-IN', {
@@ -65,10 +68,7 @@ export function getGSTR3BPDFDefinition(report: any, firm: any): any {
                    (Number(table_4?.a?.[3]?.igst) || 0) + (Number(table_4?.a?.[3]?.cgst) || 0) + (Number(table_4?.a?.[3]?.sgst) || 0);
 
   const netCashPayable = Math.max(0, totalOutputTax - totalItc);
-  const nowTimestamp = new Date().toLocaleString('en-IN', {
-    day: '2-digit', month: 'short', year: 'numeric',
-    hour: '2-digit', minute: '2-digit', hour12: true
-  });
+  const nowTimestamp = formatExportTimestamp();
 
   return {
     pageSize: 'A4',
@@ -139,7 +139,7 @@ export function getGSTR3BPDFDefinition(report: any, firm: any): any {
                     stack: [
                       { text: 'FORM GSTR-3B', bold: true, fontSize: 10, color: C.navy, alignment: 'center' },
                       { text: '[See Rule 61(5) CGST Rules, 2017]', fontSize: 6.5, italics: true, color: C.textLight, alignment: 'center' },
-                      { text: `Period: ${period_start || ''} to ${period_end || ''}`, fontSize: 7.5, bold: true, color: C.textDark, alignment: 'center', margin: [0, 2, 0, 0] },
+                      { text: `Period: ${formatDate(period_start, '')} to ${formatDate(period_end, '')}`, fontSize: 7.5, bold: true, color: C.textDark, alignment: 'center', margin: [0, 2, 0, 0] },
                       { text: 'STATUS: SELF-ASSESSED SUMMARY RETURN', fontSize: 6, bold: true, color: C.emerald, alignment: 'center' }
                     ],
                     fillColor: '#F8FAFC',
@@ -471,10 +471,7 @@ export function getGSTR1PDFDefinition(report: any, firm: any): any {
     rawLegalName.trim().toUpperCase() !== rawFirmName.trim().toUpperCase()
   );
 
-  const nowTimestamp = new Date().toLocaleString('en-IN', {
-    day: '2-digit', month: 'short', year: 'numeric',
-    hour: '2-digit', minute: '2-digit', hour12: true
-  });
+  const nowTimestamp = formatExportTimestamp();
 
   return {
     pageSize: 'A4',
@@ -542,7 +539,7 @@ export function getGSTR1PDFDefinition(report: any, firm: any): any {
                     stack: [
                       { text: 'FORM GSTR-1', bold: true, fontSize: 10, color: C.navy, alignment: 'center' },
                       { text: 'Statement of Outward Supplies [Rule 59]', fontSize: 6.5, italics: true, color: C.textLight, alignment: 'center' },
-                      { text: `Return Period: ${summary?.period_start || ''} to ${summary?.period_end || ''}`, fontSize: 7.5, bold: true, color: C.textDark, alignment: 'center', margin: [0, 2, 0, 0] },
+                      { text: `Return Period: ${formatDate(summary?.period_start, '')} to ${formatDate(summary?.period_end, '')}`, fontSize: 7.5, bold: true, color: C.textDark, alignment: 'center', margin: [0, 2, 0, 0] },
                       { text: 'STATUS: STATUTORY OUTWARD RETURN', fontSize: 6, bold: true, color: C.emerald, alignment: 'center' }
                     ],
                     fillColor: '#F8FAFC',
@@ -655,7 +652,7 @@ export function getGSTR1PDFDefinition(report: any, firm: any): any {
               const bg = idx % 2 === 0 ? '#FFFFFF' : '#FAFAFA';
               return [
                 { text: row.invoice_no || '—', fontSize: 7.5, bold: true, fillColor: bg },
-                { text: row.invoice_date || '—', alignment: 'center', fontSize: 7.5, fillColor: bg },
+                { text: formatDate(row.invoice_date, '—'), alignment: 'center', fontSize: 7.5, fillColor: bg },
                 { text: row.customer_gstin || '—', fontSize: 7.5, fillColor: bg },
                 { text: formatCurrency(row.taxable_value), alignment: 'right', fontSize: 7.5, fillColor: bg },
                 { text: formatCurrency((row.cgst || 0) + (row.sgst || 0) + (row.igst || 0)), alignment: 'right', fontSize: 7.5, fillColor: bg },

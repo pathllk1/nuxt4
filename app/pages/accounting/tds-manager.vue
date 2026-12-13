@@ -288,7 +288,7 @@
             >
               <!-- Date -->
               <td class="py-2.5 px-3 text-gray-600 dark:text-zinc-400 whitespace-nowrap font-mono text-[11px]">
-                {{ item.transactionDate }}
+                {{ formatDate(item.transactionDate, '') }}
               </td>
 
               <!-- Voucher -->
@@ -481,7 +481,7 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue';
 import { useTdsManager } from '@/composables/useTdsManager';
-import { formatCurrency } from '@/utils/formatters';
+import { formatCurrency, formatDate } from '@/utils/formatters';
 import { useApi } from '@/utils/api';
 
 const api = useApi();

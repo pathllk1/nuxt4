@@ -4,6 +4,7 @@ import Firm from '../../../models/Firm';
 import { requireAuthSession } from '../../../utils/auth';
 import { LedgerService } from '../../../utils/accounting/ledger.service';
 import { generateDayBookPdf } from '../../../utils/accounting/pdf-export.utils';
+import { formatDate } from '~~/shared/utils/date-format';
 
 export default defineEventHandler(async (event) => {
   const session = await requireAuthSession(event);
@@ -32,8 +33,8 @@ export default defineEventHandler(async (event) => {
   });
 
   const firm = await Firm.findById(session.firm_id).lean();
-  const fDate = fromDate || date;
-  const tDate = toDate || date;
+  const fDate = formatDate(fromDate || date, '');
+  const tDate = formatDate(toDate || date, '');
   const periodText = fDate && tDate ? (fDate === tDate ? fDate : `${fDate} to ${tDate}`) : (fDate || tDate || 'All Time');
 
   const buffer = await generateDayBookPdf({

@@ -4,6 +4,7 @@ import Firm from '../../../../models/Firm';
 import { requireAuthSession } from '../../../../utils/auth';
 import { LedgerService } from '../../../../utils/accounting/ledger.service';
 import { generateTrialBalanceExcel } from '../../../../utils/accounting/excel-export.utils';
+import { formatDateRange } from '~~/shared/utils/date-format';
 
 export default defineEventHandler(async (event) => {
   const session = await requireAuthSession(event);
@@ -28,7 +29,7 @@ export default defineEventHandler(async (event) => {
 
   const buffer = await generateTrialBalanceExcel({
     firmName: (firm as any)?.name || 'Company',
-    periodText: fromDate && toDate ? `${fromDate} to ${toDate}` : 'All Time',
+    periodText: formatDateRange(fromDate, toDate, 'All Time'),
     tbData,
     isBalanced,
     diff,

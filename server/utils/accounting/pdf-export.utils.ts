@@ -7,6 +7,8 @@ import Party from '../../models/Party';
 import BankAccount from '../../models/BankAccount';
 import FirmSettings from '../../models/FirmSettings';
 import { dejavuVfs } from './vfs-dejavu-fonts';
+import { formatDate } from '~~/shared/utils/date-format';
+import { formatExportToday, formatExportTimestamp } from '../date-export';
 
 // Register in-memory VFS fonts for serverless (Vercel) & local environments
 if ((pdfMake as any).virtualfs) {
@@ -71,17 +73,6 @@ const formatQuantity = (qty: number | undefined | null): string =>
 
 const formatPercentage = (pct: number | undefined | null): string =>
   parseFloat(String(pct || 0)).toFixed(2) + '%';
-
-const formatDate = (dateString: string | Date | undefined | null): string => {
-  if (!dateString) return '';
-  try {
-    const s = String(dateString);
-    const d = new Date(s.includes('T') ? s : s + 'T00:00:00');
-    return `${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}`;
-  } catch {
-    return String(dateString);
-  }
-};
 
 const isServiceItem = (item: any): boolean => (item?.itemType || 'GOODS') === 'SERVICE';
 const getEffectiveQty = (item: any): number => {
@@ -1189,7 +1180,7 @@ export async function exportTrialBalanceToPdfBuffer(data: {
     content: [
       { text: (data.firmName || '').toUpperCase(), fontSize: 13, bold: true, color: C.primary, alignment: 'center' },
       { text: 'CERTIFIED TRIAL BALANCE STATEMENT', fontSize: 11, bold: true, alignment: 'center', margin: [0, 2, 0, 2] },
-      { text: `Statement Period: ${data.periodText}  |  Generated: ${new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}`, fontSize: 8, italic: true, alignment: 'center', margin: [0, 0, 0, 8] },
+      { text: `Statement Period: ${data.periodText}  |  Generated: ${formatExportToday()}`, fontSize: 8, italic: true, alignment: 'center', margin: [0, 0, 0, 8] },
 
       // Executive Audit & KPI Ribbon
       {
@@ -2388,7 +2379,7 @@ export async function exportDrillDownToPdfBuffer(data: {
     content: [
       { text: (data.firmName || '').toUpperCase(), fontSize: 13, bold: true, color: C.primary, alignment: 'center' },
       { text: `DRILL-DOWN STATEMENT: ${data.categoryTitle.toUpperCase()}`, fontSize: 11, bold: true, alignment: 'center', margin: [0, 2, 0, 2] },
-      { text: `Statement Period: ${data.periodText}  |  Generated on: ${new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}`, fontSize: 8, italic: true, alignment: 'center', margin: [0, 0, 0, 8] },
+      { text: `Statement Period: ${data.periodText}  |  Generated on: ${formatExportToday()}`, fontSize: 8, italic: true, alignment: 'center', margin: [0, 0, 0, 8] },
 
       // Executive KPI Ribbon
       {
@@ -2623,7 +2614,7 @@ export async function generateDayBookPdf(data: {
     content: [
       { text: (data.firmName || '').toUpperCase(), fontSize: 13, bold: true, color: C.primary, alignment: 'center' },
       { text: 'DAY BOOK (TRANSACTION AUDIT JOURNAL)', fontSize: 11, bold: true, alignment: 'center', margin: [0, 2, 0, 2] },
-      { text: `Statement Period: ${data.periodText}  |  Generated on: ${new Date().toLocaleString('en-IN')}`, fontSize: 8, italic: true, alignment: 'center', margin: [0, 0, 0, 8] },
+      { text: `Statement Period: ${data.periodText}  |  Generated on: ${formatExportTimestamp()}`, fontSize: 8, italic: true, alignment: 'center', margin: [0, 0, 0, 8] },
 
       // Executive Daily Audit Ribbon
       {

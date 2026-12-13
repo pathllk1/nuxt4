@@ -1,7 +1,16 @@
 /**
- * Indian Number & Currency Formatting Utilities
- * Formats numbers in Lakhs, Crores, Thousands (en-IN) instead of Millions/Billions.
+ * Indian Number, Currency & Unified Date Formatting Utilities
+ * Formats numbers in Lakhs, Crores, Thousands (en-IN) and dates in dd-mm-yyyy.
  */
+
+export {
+  formatDate,
+  formatDateTime,
+  formatTimeOnly,
+  formatDateRange,
+  IST_TIMEZONE,
+  type DateInput,
+} from '~~/shared/utils/date-format';
 
 /**
  * Format a number/string into Indian Currency (e.g. ₹2,45,19,610.50)

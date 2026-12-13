@@ -223,6 +223,7 @@
 
 <script setup lang="ts">
 import { ref, computed, nextTick, watch } from 'vue';
+import { formatDate as sharedFormatDate } from '@/utils/formatters';
 
 const props = defineProps<{
   modelValue: boolean;
@@ -362,8 +363,7 @@ function selectRow(stock: any, batch: any) {
 }
 
 function formatDate(dateString: any) {
-  if (!dateString) return '-';
-  return new Date(dateString).toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' });
+  return sharedFormatDate(dateString, '-');
 }
 </script>
 

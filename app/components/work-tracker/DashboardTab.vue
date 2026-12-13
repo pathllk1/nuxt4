@@ -145,7 +145,7 @@ const recentActivities = computed(() => {
                   {{ w.paymentStatusObj?.label }}
                 </span>
               </div>
-              <span class="text-[9px] text-gray-500 block truncate">{{ w.clientName }} • Assigned {{ w.dateAssigned }}</span>
+              <span class="text-[9px] text-gray-500 block truncate">{{ w.clientName }} • Assigned {{ formatDate(w.dateAssigned, '') }}</span>
             </div>
 
             <div class="flex items-center gap-2 shrink-0">
@@ -180,7 +180,7 @@ const recentActivities = computed(() => {
             <span class="text-xs font-bold text-gray-800 block truncate">{{ act.title }}</span>
             <span class="text-[9px] text-gray-500 block truncate">{{ act.subtitle }}</span>
           </div>
-          <span class="text-[8px] font-mono text-gray-400 shrink-0">{{ act.date }}</span>
+          <span class="text-[8px] font-mono text-gray-400 shrink-0">{{ formatDate(act.date, '') }}</span>
         </div>
         <div v-if="recentActivities.length === 0" class="col-span-full text-center py-4 text-gray-400 text-[10px] font-bold">
           No recent activity recorded.

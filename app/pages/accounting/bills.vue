@@ -504,6 +504,7 @@ import { useRouter } from 'vue-router';
 import { useBilling } from '@/composables/useBilling';
 import { useConfirm } from '@/composables/useConfirm';
 import { api } from '@/utils/api';
+import { formatDate as sharedFormatDate } from '@/utils/formatters';
 import BillDetailsModal from '@/components/accounting/BillDetailsModal.vue';
 
 const router = useRouter();
@@ -838,8 +839,7 @@ watch(bills, () => {
 });
 
 function formatDate(iso: string) {
-  if (!iso) return '';
-  return new Date(iso).toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' });
+  return sharedFormatDate(iso, '');
 }
 
 function getTypeColor(type: string) {

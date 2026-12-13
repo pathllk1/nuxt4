@@ -183,7 +183,7 @@
               >
                 <!-- Date -->
                 <td class="py-2.5 px-3 text-slate-600 font-medium whitespace-nowrap">
-                  {{ claim.expenseDate }}
+                  {{ formatDate(claim.expenseDate, '') }}
                 </td>
 
                 <!-- Category -->
@@ -274,7 +274,7 @@
                     </span>
                   </div>
                   <p class="text-[10px] text-slate-400 mt-0.5">
-                    {{ claim.expenseDate }} • {{ claim.paymentMode }}
+                    {{ formatDate(claim.expenseDate, '') }} • {{ claim.paymentMode }}
                     <span v-if="claim.partyOrPayeeName"> • {{ claim.partyOrPayeeName }}</span>
                   </p>
                 </div>
@@ -357,12 +357,6 @@ const formatRupees = (amount: number) => {
     currency: 'INR',
     maximumFractionDigits: 2
   }).format(amount || 0);
-};
-
-const formatDate = (dateStr: string) => {
-  if (!dateStr) return '';
-  const d = new Date(dateStr);
-  return d.toLocaleDateString('en-IN', { month: 'short', day: 'numeric' });
 };
 
 // Summary metrics computed across all claims

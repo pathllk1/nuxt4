@@ -963,16 +963,6 @@ const isWeekend = (d: Date) => d.getDay() === 0 || d.getDay() === 6;
 const formatWeekday = (d: Date) => d.toLocaleDateString('en-US', { weekday: 'short' }).charAt(0);
 const formatFullDate = (d: Date) => d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', weekday: 'short' });
 
-const formatDate = (dateStr: string) => {
-  if (!dateStr) return '';
-  return new Date(dateStr).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
-};
-
-const formatDateRange = (startStr: string, endStr: string) => {
-  if (!startStr || !endStr) return '';
-  return `${formatDate(startStr)} to ${formatDate(endStr)}`;
-};
-
 const formatINR = (val: number) => {
   return Number(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 };

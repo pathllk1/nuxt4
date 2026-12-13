@@ -478,6 +478,7 @@
 <script setup lang="ts">
 import { ref, reactive, onMounted, onBeforeUnmount, computed } from 'vue';
 import { useBilling } from '@/composables/useBilling';
+import { formatDate as sharedFormatDate } from '@/utils/formatters';
 import { api } from '@/utils/api';
 import BillDetailsModal from '@/components/accounting/BillDetailsModal.vue';
 
@@ -709,8 +710,7 @@ function viewBillDetails(id: string) {
 }
 
 function formatDate(dateStr: string) {
-  if (!dateStr) return '';
-  return new Date(dateStr).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  return sharedFormatDate(dateStr, '');
 }
 
 function getTypeColor(type: string) {

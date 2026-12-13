@@ -93,8 +93,7 @@ const actionOptions = [
 ]
 
 const formatDate = (d: string) => {
-  if (!d) return ''
-  try { return new Date(d).toLocaleString('en-IN') } catch { return d }
+  return formatDateTime(d, '')
 }
 
 onMounted(() => {

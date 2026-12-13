@@ -3,6 +3,7 @@ import { ref, onMounted } from 'vue'
 import { useAuth } from '../../composables/useAuth'
 import { downloadSuperAdminExport } from '../../utils/admin-export'
 import { useConfirm } from '../../composables/useConfirm'
+import { formatDateTime as sharedFormatDateTime } from '../../utils/formatters'
 
 const { apiFetch } = useAuth()
 const toast = useToast()
@@ -67,8 +68,7 @@ const triggerCron = async (job: 'accounting-watchdog' | 'check-expiries' | 'clea
 }
 
 const formatDateTime = (d: string) => {
-  if (!d) return '—'
-  try { return new Date(d).toLocaleString('en-IN') } catch { return d }
+  return sharedFormatDateTime(d, '—')
 }
 
 const formatINR = (n: number) =>

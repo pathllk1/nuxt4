@@ -402,7 +402,7 @@ const triggerPrint = () => {
           <tbody class="divide-y divide-slate-100 dark:divide-zinc-800/50 font-medium text-slate-700 dark:text-zinc-300">
             <tr v-for="(e, idx) in filteredEntries" :key="idx" class="hover:bg-slate-50 dark:hover:bg-zinc-800/30 transition-colors group">
               <td class="py-2 px-3 whitespace-nowrap text-[11px] font-bold text-slate-900 dark:text-white font-mono">
-                {{ e.transactionDate }}
+                {{ formatDate(e.transactionDate, '') }}
               </td>
               <td class="py-2 px-3 whitespace-nowrap">
                 <button

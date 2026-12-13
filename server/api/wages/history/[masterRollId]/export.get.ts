@@ -3,6 +3,7 @@ import MasterRoll from '../../../../models/MasterRoll';
 import Wage from '../../../../models/Wage';
 import { requireAuthSession } from '../../../../utils/auth';
 import { requireWageRole } from '../../../../utils/wage-authz';
+import { formatDate } from '~~/shared/utils/date-format';
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuthSession(event);
@@ -106,7 +107,7 @@ export default defineEventHandler(async (event) => {
 
   addMetaRow('Employee Name:', employee.employee_name, 'Aadhar Number:', employee.aadhar || 'N/A', 'Bank Account:', employee.account_no ? `${employee.bank} (A/C: ${employee.account_no})` : 'N/A');
   addMetaRow('Category:', employee.category || 'N/A', 'Project:', employee.project || 'N/A', 'Branch / IFSC:', `${employee.branch || 'N/A'} / ${employee.ifsc || 'N/A'}`);
-  addMetaRow('Date of Joining:', employee.date_of_joining || 'N/A', 'Daily Wage Rate:', employee.p_day_wage ? `Rs. ${employee.p_day_wage}` : 'N/A', 'Employment Status:', employee.status || 'Active');
+  addMetaRow('Date of Joining:', formatDate(employee.date_of_joining, 'N/A'), 'Daily Wage Rate:', employee.p_day_wage ? `Rs. ${employee.p_day_wage}` : 'N/A', 'Employment Status:', employee.status || 'Active');
 
   worksheet.addRow([]);
 
@@ -137,7 +138,7 @@ export default defineEventHandler(async (event) => {
       other_ben: wage.other_benefit || 0,
       net: wage.net_salary || 0,
       pay_mode: wage.payment_mode || '-',
-      pay_date: wage.paid_date ? new Date(wage.paid_date).toLocaleDateString('en-IN') : '-',
+      pay_date: formatDate(wage.paid_date, '-'),
       status: wage.status || 'DRAFT'
     });
 

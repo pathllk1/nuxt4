@@ -111,6 +111,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue';
 import { useApi } from '@/utils/api';
+import { formatDate as sharedFormatDate } from '@/utils/formatters';
 
 const props = defineProps<{
   modelValue: boolean;
@@ -145,8 +146,7 @@ async function loadHistory() {
 }
 
 function formatDate(iso: string) {
-  if (!iso) return '-';
-  return new Date(iso).toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' });
+  return sharedFormatDate(iso, '-');
 }
 
 function getTypeColor(type: string) {

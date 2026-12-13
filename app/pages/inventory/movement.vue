@@ -1058,6 +1058,9 @@ function rawKey(val: unknown): string {
 
 function formatCellValue(col: ColumnDef, val: unknown): string {
   if (val === '' || val === null || val === undefined) return '';
+  if (col.type === 'date') {
+    return formatDate(String(val), String(val));
+  }
   if (col.type === 'number') {
     const num = Number(val);
     if (Number.isNaN(num)) return String(val);

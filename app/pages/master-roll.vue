@@ -780,7 +780,7 @@ const headerActions = [
               </div>
               <div>
                 <p class="text-[9px] text-slate-400 font-black uppercase tracking-widest">Joining Date</p>
-                <p class="text-xs font-bold text-slate-700">{{ emp.date_of_joining || 'N/A' }}</p>
+                <p class="text-xs font-bold text-slate-700">{{ formatDate(emp.date_of_joining, 'N/A') }}</p>
               </div>
               <div>
                 <p class="text-[9px] text-slate-400 font-black uppercase tracking-widest">Site</p>

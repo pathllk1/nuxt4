@@ -151,8 +151,7 @@ const userColumns = [
 ]
 
 const formatDate = (d: string | null) => {
-  if (!d) return 'Never'
-  try { return new Date(d).toLocaleString('en-IN') } catch { return d }
+  return formatDateTime(d, 'Never')
 }
 
 onMounted(() => {

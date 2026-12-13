@@ -333,7 +333,7 @@ onBeforeUnmount(stopPolling);
       <span>
         Last Cron Run:
         <span class="font-semibold text-gray-900 dark:text-gray-200">
-          {{ new Date(status.lastCronRun.ranAt).toLocaleString() }}
+          {{ formatDateTime(status.lastCronRun.ranAt, '') }}
         </span>
       </span>
       <span class="font-mono">

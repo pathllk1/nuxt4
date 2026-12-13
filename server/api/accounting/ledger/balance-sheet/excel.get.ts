@@ -4,6 +4,7 @@ import Firm from '../../../../models/Firm';
 import { requireAuthSession } from '../../../../utils/auth';
 import { LedgerService } from '../../../../utils/accounting/ledger.service';
 import { generateBalanceSheetExcel } from '../../../../utils/accounting/excel-export.utils';
+import { formatDate } from '~~/shared/utils/date-format';
 
 export default defineEventHandler(async (event) => {
   const session = await requireAuthSession(event);
@@ -17,7 +18,7 @@ export default defineEventHandler(async (event) => {
 
   const buffer = await generateBalanceSheetExcel({
     firmName: (firm as any)?.name || 'Company',
-    periodText: asOfDate ? `As of ${asOfDate}` : 'As of Today',
+    periodText: asOfDate ? `As of ${formatDate(asOfDate, asOfDate)}` : 'As of Today',
     bsModel,
   });
 

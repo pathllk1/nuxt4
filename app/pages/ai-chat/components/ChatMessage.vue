@@ -130,7 +130,7 @@ const copiedResponse = ref(false);
 
 const formattedTime = computed(() => {
   if (!props.timestamp) return '';
-  return new Date(props.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return formatTimeOnly(props.timestamp, '');
 });
 
 const segments = computed(() => {

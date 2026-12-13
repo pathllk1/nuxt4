@@ -6,6 +6,19 @@
  */
 
 import ExcelJS from 'exceljs';
+import { formatDate } from '~~/shared/utils/date-format';
+
+function withFormattedDates<T extends Record<string, any>>(rows: T[], fields: string[]): T[] {
+  return rows.map((row) => {
+    const next = { ...row };
+    for (const field of fields) {
+      if (next[field]) {
+        (next as any)[field] = formatDate(next[field], String(next[field]));
+      }
+    }
+    return next;
+  });
+}
 
 /**
  * Export GSTR1 data as JSON (all 15 tables)
@@ -86,8 +99,8 @@ export function exportGSTR1AsCSV(summary: any, allTables: any): string {
   let csv = '';
 
   csv += '=== GSTR1 SUMMARY ===\n';
-  csv += `Period Start,${summary.period_start}\n`;
-  csv += `Period End,${summary.period_end}\n`;
+  csv += `Period Start,${formatDate(summary.period_start, '')}\n`;
+  csv += `Period End,${formatDate(summary.period_end, '')}\n`;
   csv += `Firm GSTIN,${summary.firm_gstin}\n`;
   csv += `Total Invoices,${summary.total_invoices}\n`;
   csv += `Total Taxable Value,${summary.total_taxable_value}\n`;
@@ -97,7 +110,7 @@ export function exportGSTR1AsCSV(summary: any, allTables: any): string {
     csv += '=== TABLE 4A: B2B SUPPLIES ===\n';
     csv += 'Invoice No,Invoice Date,Customer GSTIN,State Code,Invoice Value,Taxable Value,CGST,SGST,IGST,Cess,Reverse Charge\n';
     allTables.table_4a_b2b_supplies.forEach((row: any) => {
-      csv += `${row.invoice_no},${row.invoice_date},${row.customer_gstin},${row.customer_state_code},${row.invoice_value},${row.taxable_value},${row.cgst},${row.sgst},${row.igst},${row.cess},${row.reverse_charge}\n`;
+      csv += `${row.invoice_no},${formatDate(row.invoice_date, '')},${row.customer_gstin},${row.customer_state_code},${row.invoice_value},${row.taxable_value},${row.cgst},${row.sgst},${row.igst},${row.cess},${row.reverse_charge}\n`;
     });
     csv += '\n';
   }
@@ -106,7 +119,7 @@ export function exportGSTR1AsCSV(summary: any, allTables: any): string {
     csv += '=== TABLE 5: B2CL SUPPLIES (Inter-state > ₹1 Lakh) ===\n';
     csv += 'Invoice No,Invoice Date,State Code,Invoice Value,Taxable Value,CGST,SGST,IGST,Cess\n';
     allTables.table_5_b2cl_supplies.forEach((row: any) => {
-      csv += `${row.invoice_no},${row.invoice_date},${row.state_code},${row.invoice_value},${row.taxable_value},${row.cgst},${row.sgst},${row.igst},${row.cess}\n`;
+      csv += `${row.invoice_no},${formatDate(row.invoice_date, '')},${row.state_code},${row.invoice_value},${row.taxable_value},${row.cgst},${row.sgst},${row.igst},${row.cess}\n`;
     });
     csv += '\n';
   }
@@ -161,8 +174,8 @@ function createSummarySheet(wb: ExcelJS.Workbook, summary: any) {
 
   const data = [
     { metric: 'Report Type', value: 'GSTR1' },
-    { metric: 'Period Start', value: summary.period_start },
-    { metric: 'Period End', value: summary.period_end },
+    { metric: 'Period Start', value: formatDate(summary.period_start, '') },
+    { metric: 'Period End', value: formatDate(summary.period_end, '') },
     { metric: 'Firm GSTIN', value: summary.firm_gstin },
     { metric: 'Total Invoices', value: summary.total_invoices },
     { metric: 'B2B Invoices', value: summary.b2b_invoices },
@@ -195,7 +208,7 @@ function createB2BSheet(wb: ExcelJS.Workbook, data: any[]) {
     { header: 'Reverse Charge', key: 'reverse_charge', width: 15 },
   ];
 
-  sheet.addRows(data);
+  sheet.addRows(withFormattedDates(data, ['invoice_date']));
   styleHeaderRow(sheet);
   formatCurrencyColumns(sheet, ['invoice_value', 'taxable_value', 'cgst', 'sgst', 'igst', 'cess']);
 }
@@ -212,7 +225,7 @@ function createB2BReverseChargeSheet(wb: ExcelJS.Workbook, data: any[]) {
     { header: 'Taxable Value', key: 'taxable_value', width: 15 },
   ];
 
-  sheet.addRows(data);
+  sheet.addRows(withFormattedDates(data, ['invoice_date']));
   styleHeaderRow(sheet);
   formatCurrencyColumns(sheet, ['invoice_value', 'taxable_value']);
 }
@@ -231,7 +244,7 @@ function createB2CLSheet(wb: ExcelJS.Workbook, data: any[]) {
     { header: 'Cess', key: 'cess', width: 12 },
   ];
 
-  sheet.addRows(data);
+  sheet.addRows(withFormattedDates(data, ['invoice_date']));
   styleHeaderRow(sheet);
   formatCurrencyColumns(sheet, ['invoice_value', 'taxable_value', 'cgst', 'sgst', 'igst', 'cess']);
 }
@@ -251,7 +264,7 @@ function createExportsSheet(wb: ExcelJS.Workbook, data: any[]) {
     { header: 'Shipping Bill Date', key: 'shipping_bill_date', width: 15 },
   ];
 
-  sheet.addRows(data);
+  sheet.addRows(withFormattedDates(data, ['invoice_date', 'shipping_bill_date']));
   styleHeaderRow(sheet);
   formatCurrencyColumns(sheet, ['invoice_value', 'taxable_value', 'igst', 'cess']);
 }
@@ -303,7 +316,7 @@ function createAmendmentsSheet(wb: ExcelJS.Workbook, data: any[]) {
     { header: 'IGST', key: 'igst', width: 12 },
   ];
 
-  sheet.addRows(data);
+  sheet.addRows(withFormattedDates(data, ['original_invoice_date', 'amendment_invoice_date']));
   styleHeaderRow(sheet);
   formatCurrencyColumns(sheet, ['invoice_value', 'taxable_value', 'cgst', 'sgst', 'igst']);
 }

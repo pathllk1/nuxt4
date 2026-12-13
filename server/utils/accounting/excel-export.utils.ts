@@ -1,4 +1,5 @@
 import ExcelJS from 'exceljs';
+import { formatDate } from '~~/shared/utils/date-format';
 
 // ── Colors & Styles Palette ──────────────────────────────────────────────────
 const COLORS = {
@@ -292,15 +293,7 @@ export async function generateLedgerExcel(data: {
     const isEven = idx % 2 === 0;
     const rowBg = isEven ? 'FFFFFFFF' : 'FF' + COLORS.slateLight;
     
-    let dateVal = '';
-    if (row.transactionDate) {
-      try {
-        const d = new Date(row.transactionDate);
-        dateVal = `${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}`;
-      } catch {
-        dateVal = String(row.transactionDate);
-      }
-    }
+    const dateVal = formatDate(row.transactionDate, '');
 
     const docRow = ws.addRow([
       dateVal,
@@ -1197,7 +1190,7 @@ export async function generateDayBookExcel(data: {
     if (Array.isArray(v.entries) && v.entries.length > 0) {
       v.entries.forEach((en: any, entryIdx: number) => {
         const row = ws.addRow([
-          entryIdx === 0 ? v.transactionDate : '',
+          entryIdx === 0 ? formatDate(v.transactionDate, '') : '',
           entryIdx === 0 ? v.voucherNo : '',
           entryIdx === 0 ? v.voucherType : '',
           `${en.debitAmount > 0 ? 'Dr. ' : '   To '} ${en.accountHead}`,
@@ -1222,7 +1215,7 @@ export async function generateDayBookExcel(data: {
       });
     } else {
       const row = ws.addRow([
-        v.transactionDate,
+        formatDate(v.transactionDate, ''),
         v.voucherNo,
         v.voucherType,
         v.primaryAccount,

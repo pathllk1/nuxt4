@@ -150,7 +150,7 @@
                           <td class="px-4 py-1.5 text-right">₹{{ (batch.rate || 0).toLocaleString() }}</td>
                           <td class="px-4 py-1.5 text-right">{{ batch.grate || 0 }}%</td>
                           <td class="px-4 py-1.5 text-right font-bold text-gray-700 dark:text-zinc-300">{{ batch.mrp ? '₹' + batch.mrp.toLocaleString() : '—' }}</td>
-                          <td class="px-4 py-1.5">{{ batch.expiry ? new Date(batch.expiry).toLocaleDateString('en-IN') : '—' }}</td>
+                          <td class="px-4 py-1.5">{{ batch.expiry ? formatDate(batch.expiry, '—') : '—' }}</td>
                         </tr>
                       </tbody>
                     </table>

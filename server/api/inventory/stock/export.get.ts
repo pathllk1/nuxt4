@@ -4,6 +4,7 @@ import Stock from '../../../models/Stock';
 import Firm from '../../../models/Firm';
 import { requireAuthSession } from '../../../utils/auth';
 import { createPdfBufferFromDocDef } from '../../../utils/accounting/pdf-export.utils';
+import { formatExportTimestamp } from '../../../utils/date-export';
 
 /**
  * Enterprise Inventory Valuation & Stock Register Export
@@ -65,10 +66,7 @@ export default defineEventHandler(async (event) => {
     });
 
     const avgUnitRate = totalQty > 0 ? totalValuation / totalQty : 0;
-    const nowTimestamp = new Date().toLocaleString('en-IN', {
-      day: '2-digit', month: 'short', year: 'numeric',
-      hour: '2-digit', minute: '2-digit', hour12: true
-    });
+    const nowTimestamp = formatExportTimestamp();
 
     if (format === 'pdf') {
       const C = {

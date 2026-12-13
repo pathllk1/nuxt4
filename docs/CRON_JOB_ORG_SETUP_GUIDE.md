@@ -16,6 +16,7 @@ Vercel Hobby limits native `vercel.json` crons to once-per-day schedules with up
   - `server/cron/accounting-watchdog.ts` — Read-only SL–GL reconciliation audit + pending site imprest claim digest sent via Telegram to connected `Owner`, `Admin`, and `Manager` users **only when issues or pending claims exist**.
   - `server/cron/work-tracker-retainers.ts` — Generates monthly/periodic recurring Work Tracker retainer entries in Firestore for active users with a linked `firebaseUid`.
   - `server/cron/keep-alive.ts` — Lightweight MongoDB + Upstash Redis warm-up and health probe (with optional Postgres and forex cache warm-up flags).
+  - `server/cron/ping-databases.ts` — Daily parallel health & keep-alive probe across all 6 configured datastores (MongoDB, Primary PostgreSQL, Supabase PostgreSQL, Upstash Redis, Couchbase Capella, and Firebase Firestore), triggered once daily via `vercel.json`.
 - **HTTP Trigger Endpoints (`server/api/cron/`)**: Thin Nitro handlers exempted from user cookie/JWT auth in `server/middleware/auth.global.ts` and protected by `Authorization: Bearer <CRON_SECRET>` (`server/utils/telegram-security.ts`).
 
 ### Safety & Idempotency Guarantees
@@ -39,6 +40,7 @@ All endpoints accept both **`GET`** and **`POST`** requests and require the `Aut
 | `/api/cron/accounting-watchdog` | `server/cron/accounting-watchdog.ts` | `dryRun=1`, `force=1`, `firmId=<objectId>`, `reconcileOnly=1`, `imprestOnly=1` |
 | `/api/cron/work-tracker-retainers` | `server/cron/work-tracker-retainers.ts` | `dryRun=1`, `force=1`, `month=YYYY-MM`, `userId=<objectId>` |
 | `/api/cron/keep-alive` | `server/cron/keep-alive.ts` | `pg=1` (also ping Postgres), `warmForex=1` (pre-warm USD forex cache) |
+| `/api/cron/ping-databases` | `server/cron/ping-databases.ts` | `dryRun=1` (report config only), `timeoutMs=8000` (per-DB timeout `1000..25000` ms) |
 
 ---
 
@@ -132,12 +134,15 @@ When clicking **Create cronjob**, apply these settings to **every** job:
 
 ---
 
-## 6. Step 4 — Transitioning `vercel.json`
+## 6. Step 4 — `vercel.json` Native Daily Cron
 
-Currently `vercel.json` contains a native daily cron for `/api/cron/check-expiries` at `30 3 * * *` (09:00 IST in UTC).
+`vercel.json` no longer triggers `/api/cron/check-expiries` (which is scheduled in `cron-job.org` at exact `0 9 * * *` IST). Instead, `vercel.json` runs **`/api/cron/ping-databases`** once daily (`0 4 * * *` UTC = 09:30 AM IST) to keep all 6 configured databases (MongoDB, Primary PostgreSQL, Supabase PostgreSQL, Upstash Redis, Couchbase Capella, and Firebase Firestore) active and prevent free-tier auto-pauses.
 
-- **Safe overlap**: Because `check-expiries` logs each sent reminder in Postgres (`telegram_notification_logs`), having both `cron-job.org` and `vercel.json` active briefly will **not** send duplicate Telegram alerts.
-- **Clean cutover**: Once `cron-job.org` has executed **BusinessPro — Document Expiry Alerts** cleanly for 2–3 days, you can remove the `"crons"` array from `vercel.json` to avoid redundant Vercel Hobby invocations.
+- Vercel automatically attaches `Authorization: Bearer <CRON_SECRET>` when `CRON_SECRET` is configured in Production environment variables.
+- You can test it anytime with:
+  ```bash
+  curl -i -H "Authorization: Bearer <CRON_SECRET>" "https://<YOUR_DOMAIN>/api/cron/ping-databases?dryRun=1"
+  ```
 
 ---
 

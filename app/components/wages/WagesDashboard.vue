@@ -447,8 +447,7 @@ watch(month, () => {
 })
 
 const formatDate = (d: string) => {
-  if (!d) return '-'
-  return new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })
+  return formatDateTime(d, '-').split(',')[0] || '-'
 }
 </script>
 

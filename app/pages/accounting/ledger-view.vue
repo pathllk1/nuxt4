@@ -96,7 +96,7 @@
           </thead>
           <tbody class="divide-y divide-gray-100 dark:divide-zinc-800">
             <tr v-if="ledgerStatement?.startingBal && Math.abs(ledgerStatement.startingBal.rawBalance) > 0.001" class="bg-amber-50/30 dark:bg-zinc-800/40 font-semibold text-gray-600 dark:text-zinc-400">
-              <td class="py-2 px-4 whitespace-nowrap text-gray-500 font-mono">{{ filters.fromDate }}</td>
+              <td class="py-2 px-4 whitespace-nowrap text-gray-500 font-mono">{{ formatDate(filters.fromDate, '') }}</td>
               <td class="py-2 px-4 font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400 text-[10px]">Opening Balance</td>
               <td class="py-2 px-4 text-gray-500 italic">Balance brought forward prior to period</td>
               <td class="py-2 px-4 text-right font-medium text-rose-600 dark:text-rose-400 font-mono">
@@ -111,7 +111,7 @@
               <td class="py-2 px-3"></td>
             </tr>
             <tr v-for="(entry, idx) in runningLedger" :key="idx" class="hover:bg-gray-50/50 dark:hover:bg-zinc-800/30 transition-colors group">
-              <td class="py-2 px-4 text-gray-600 dark:text-zinc-400 whitespace-nowrap">{{ entry.transactionDate }}</td>
+              <td class="py-2 px-4 text-gray-600 dark:text-zinc-400 whitespace-nowrap">{{ formatDate(entry.transactionDate, '') }}</td>
               <td class="py-2 px-4">
                 <button
                   v-if="entry.voucherGroupId || entry.voucherNo"
@@ -197,7 +197,7 @@
 import { ref, reactive, onMounted, computed, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useAccounting } from '@/composables/useAccounting';
-import { formatCurrency } from '@/utils/formatters';
+import { formatCurrency, formatDate } from '@/utils/formatters';
 import AccountSelectMenu from '~/components/accounting/AccountSelectMenu.vue';
 import VoucherDetailModal from '~/components/accounting/VoucherDetailModal.vue';
 import VoucherModal from '~/components/accounting/VoucherModal.vue';

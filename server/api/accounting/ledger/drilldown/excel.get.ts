@@ -4,6 +4,7 @@ import Firm from '../../../../models/Firm';
 import { requireAuthSession } from '../../../../utils/auth';
 import { LedgerService } from '../../../../utils/accounting/ledger.service';
 import { generateDrillDownExcel } from '../../../../utils/accounting/excel-export.utils';
+import { formatDate, formatDateRange } from '~~/shared/utils/date-format';
 
 export default defineEventHandler(async (event) => {
   const session = await requireAuthSession(event);
@@ -38,7 +39,7 @@ export default defineEventHandler(async (event) => {
 
   const buffer = await generateDrillDownExcel({
     firmName: (firm as any)?.name || 'Company',
-    periodText: fromDate && toDate ? `${fromDate} to ${toDate}` : (toDate ? `As of ${toDate}` : 'All Time'),
+    periodText: fromDate && toDate ? formatDateRange(fromDate, toDate, 'All Time') : (toDate ? `As of ${formatDate(toDate, toDate)}` : 'All Time'),
     categoryTitle: type.replace(/_/g, ' '),
     accounts: matchingAccounts,
     grandTotalDebit,

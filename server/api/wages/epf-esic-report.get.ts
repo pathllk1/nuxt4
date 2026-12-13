@@ -4,6 +4,7 @@ import MasterRoll from '../../models/MasterRoll';
 import { requireAuthSession } from '../../utils/auth';
 import { requireWageRole } from '../../utils/wage-authz';
 import { computeEmployerEsic } from '~~/shared/utils/statutory-rates';
+import { formatDate as formatDateShared } from '~~/shared/utils/date-format';
 
 function toYmd(val: any): string {
   if (!val) return '';
@@ -27,19 +28,8 @@ function toYmd(val: any): string {
 
 function formatDateDisplay(date: any): string {
   if (!date) return '';
-  const ymd = toYmd(date);
-  if (ymd) {
-    const parts = ymd.split('-');
-    const p0 = parts[0];
-    const p1 = parts[1];
-    const p2 = parts[2];
-    if (p0 && p1 && p2) {
-      return `${p2}-${p1}-${p0}`;
-    }
-  }
-  const d = new Date(date);
-  if (isNaN(d.getTime())) return typeof date === 'string' ? date : '';
-  return d.toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' }).replace(/\//g, '-');
+  const formatted = formatDateShared(date, '');
+  return formatted || (typeof date === 'string' ? date : '');
 }
 
 export default defineEventHandler(async (event) => {

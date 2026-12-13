@@ -383,7 +383,7 @@ onMounted(loadData);
       <h1 class="text-xl font-black uppercase tracking-tight">Financial Statements</h1>
       <p class="text-[10px] text-slate-500 font-medium">Profit &amp; Loss Statement and Balance Sheet</p>
       <p v-if="fromDate || toDate" class="text-[10px] font-bold text-violet-600">
-        Period: {{ fromDate ? fromDate : 'Beginning' }} to {{ toDate }}
+        Period: {{ fromDate ? formatDate(fromDate, '') : 'Beginning' }} to {{ formatDate(toDate, '') }}
       </p>
     </div>
 

@@ -4,6 +4,8 @@ import pdfMake from 'pdfmake';
 import PDFDocument from 'pdfkit';
 import { parseDocument, DomUtils } from 'htmlparser2';
 import { dejavuVfs } from './accounting/vfs-dejavu-fonts';
+import { formatDateTime } from '~~/shared/utils/date-format';
+import { formatExportTimestamp } from './date-export';
 
 // Register in-memory VFS fonts for serverless & local environments
 if ((pdfMake as any).virtualfs) {
@@ -498,7 +500,7 @@ export async function generateMailPdfBuffer(options: {
       },
       {
         stack: [
-          { text: `Exported: ${new Date().toLocaleString()}`, fontSize: 7.5, color: '#64748B', alignment: 'right' },
+          { text: `Exported: ${formatExportTimestamp()}`, fontSize: 7.5, color: '#64748B', alignment: 'right' },
           {
             text: isThread ? `Conversation: ${messagesToExport.length} Messages` : 'Single Message',
             fontSize: 7.5,
@@ -546,14 +548,7 @@ export async function generateMailPdfBuffer(options: {
       .map((t: any) => (t.name ? `${t.name} <${t.address}>` : t.address))
       .join(', ');
 
-    const dateStr = new Date(msg.timestamp || msg.date).toLocaleString('en-US', {
-      weekday: 'short',
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit'
-    });
+    const dateStr = formatDateTime(msg.timestamp || msg.date, '');
 
     const isSent = msg.folderId === 'Sent';
     const roleTag = isSent ? ' [SENT BY YOU]' : '';

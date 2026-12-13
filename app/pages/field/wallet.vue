@@ -218,7 +218,7 @@
                     class="hover:bg-slate-50/80 transition-colors"
                   >
                     <td class="py-2.5 px-3 text-slate-600 whitespace-nowrap font-medium">
-                      {{ tx.date }}
+                      {{ formatDate(tx.date, '') }}
                     </td>
                     <td class="py-2.5 px-3 whitespace-nowrap font-mono text-[11px] text-indigo-700 font-semibold">
                       #{{ tx.voucherNo || '—' }}
@@ -264,7 +264,7 @@
                       {{ tx.narration || (tx.type === 'DEBIT' ? 'Advance Received' : 'Expense Settled') }}
                     </p>
                     <div class="flex items-center gap-1.5 text-[10px] text-slate-500 mt-0.5">
-                      <span>{{ tx.date }}</span>
+                      <span>{{ formatDate(tx.date, '') }}</span>
                       <span v-if="tx.voucherNo" class="font-mono bg-slate-100 px-1 rounded text-slate-600">
                         #{{ tx.voucherNo }}
                       </span>

@@ -95,7 +95,7 @@ const exportExcel = () => {
           </thead>
           <tbody class="divide-y divide-gray-100 font-bold">
             <tr v-for="p in filteredPayments" :key="p.id" class="hover:bg-gray-50/80 transition">
-              <td class="p-2.5 font-mono text-gray-500">{{ p.date }}</td>
+              <td class="p-2.5 font-mono text-gray-500">{{ formatDate(p.date, '') }}</td>
               <td class="p-2.5 text-gray-900 font-black">{{ p.clientName }}</td>
               <td class="p-2.5 text-gray-700">
                 {{ p.workType }}

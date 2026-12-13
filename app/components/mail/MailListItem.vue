@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { MailMessage } from '@/types/mail';
+import { formatDate, formatTimeOnly } from '@/utils/formatters';
 
 const props = defineProps<{
   message: MailMessage;
@@ -19,9 +20,9 @@ const formattedTime = computed(() => {
   const d = new Date(props.message.date);
   const now = new Date();
   if (d.toDateString() === now.toDateString()) {
-    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return formatTimeOnly(d, '');
   }
-  return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+  return formatDate(d, '');
 });
 
 const senderInitial = computed(() => {

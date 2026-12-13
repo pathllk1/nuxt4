@@ -115,7 +115,7 @@
                     <span>Transaction Date</span>
                   </div>
                   <div class="text-xs font-black font-mono text-slate-900 dark:text-white">
-                    {{ voucherData.vdate }}
+                    {{ formatDate(voucherData.vdate, '') }}
                   </div>
                 </div>
 

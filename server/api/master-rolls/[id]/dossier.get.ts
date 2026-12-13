@@ -7,6 +7,8 @@ import Firm from '../../../models/Firm';
 import EmployeeSiteTransfer from '../../../models/EmployeeSiteTransfer';
 import { requireAuthSession } from '../../../utils/auth';
 import { dejavuVfs } from '../../../utils/accounting/vfs-dejavu-fonts';
+import { formatDate as sharedFormatDate } from '~~/shared/utils/date-format';
+import { formatExportTimestamp } from '../../../utils/date-export';
 
 /**
  * Enterprise Form A Statutory Register & Comprehensive Employee Dossier
@@ -54,14 +56,7 @@ function drawVectorIcon(
 }
 
 function formatDate(dateVal: any): string {
-  if (!dateVal) return 'N/A';
-  const d = new Date(dateVal);
-  if (isNaN(d.getTime())) return String(dateVal);
-  return d.toLocaleDateString('en-IN', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric'
-  });
+  return sharedFormatDate(dateVal, 'N/A');
 }
 
 function calculateAge(dobStr: any): string {
@@ -470,14 +465,7 @@ export default defineEventHandler(async (event) => {
       const footerY = 792;
       doc.lineWidth(0.5).strokeColor('#CBD5E1').moveTo(LEFT, footerY).lineTo(RIGHT, footerY).stroke();
 
-      const genTime = new Date().toLocaleString('en-IN', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: true
-      });
+      const genTime = formatExportTimestamp();
 
       doc.font('DejaVuSans')
         .fontSize(6)

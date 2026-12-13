@@ -60,7 +60,7 @@
                 {{ historyData.stats.lastBilledRate !== null ? formatCurrency(historyData.stats.lastBilledRate) : 'N/A' }}
               </p>
               <p class="text-[9px] text-slate-400 mt-0.5 leading-none">
-                {{ historyData.stats.lastSoldDate || 'No past sales' }}
+                {{ historyData.stats.lastSoldDate ? formatDate(historyData.stats.lastSoldDate, '') : 'No past sales' }}
               </p>
             </div>
 
@@ -181,7 +181,7 @@
                   @dblclick="applyRate(Number(row.rate || 0), Number(row.disc || 0))"
                 >
                   <td class="py-2 px-3 text-center text-slate-400 font-mono text-[10px]">{{ Number(idx) + 1 }}</td>
-                  <td class="py-2 px-3 font-mono text-slate-600 dark:text-zinc-400 text-[11px] whitespace-nowrap">{{ row.bdate }}</td>
+                  <td class="py-2 px-3 font-mono text-slate-600 dark:text-zinc-400 text-[11px] whitespace-nowrap">{{ formatDate(row.bdate, '') }}</td>
                   <td class="py-2 px-3 font-mono font-bold text-primary">{{ row.bno }}</td>
                   <td v-if="activeTab !== 'party'" class="py-2 px-3 font-bold text-slate-800 dark:text-zinc-200 truncate max-w-xs" :title="row.partyName">
                     {{ row.partyName }}

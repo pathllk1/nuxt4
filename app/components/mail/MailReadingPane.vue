@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import { useMail } from '@/composables/useMail';
 import type { MailMessage } from '@/types/mail';
+import { formatDateTime, formatTimeOnly } from '@/utils/formatters';
 import MailContactCard from './MailContactCard.vue';
 import MailHtmlViewer from './MailHtmlViewer.vue';
 import { printMailContent } from '@/utils/mail-print';
@@ -75,14 +76,7 @@ const collapseAll = () => {
 // Formats trailing quoted text for Reply and Forward
 const formatQuotedBody = (msg: MailMessage, isForward = false) => {
   const fromStr = `${msg.from?.name || ''} <${msg.from?.address || ''}>`.trim();
-  const dateStr = new Date(msg.timestamp || msg.date).toLocaleString('en-US', {
-    weekday: 'short',
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit'
-  });
+  const dateStr = formatDateTime(msg.timestamp || msg.date, '');
   const toStr = (msg.to || []).map(t => `${t.name ? t.name + ' ' : ''}<${t.address}>`).join(', ');
 
   const originalContent = (msg.bodyText || msg.snippet || '').trim();
@@ -168,9 +162,9 @@ const formatMessageDate = (val: string | number) => {
   const d = new Date(val);
   const now = new Date();
   if (d.toDateString() === now.toDateString()) {
-    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return formatTimeOnly(d, '');
   }
-  return d.toLocaleDateString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return formatDateTime(d, '');
 };
 
 const downloadAttachment = (att: any, msgId?: string) => {

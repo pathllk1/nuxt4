@@ -4,6 +4,7 @@ import { useMail } from '@/composables/useMail';
 import { useMailVault } from '@/composables/useMailVault';
 import { printMailContent } from '@/utils/mail-print';
 import { exportMailToEml, exportMailToPdf, exportMailToText } from '@/utils/mail-export';
+import { formatDate, formatTimeOnly } from '@/utils/formatters';
 
 const {
   activeAccount,
@@ -24,11 +25,11 @@ const lastSyncTooltip = computed(() => {
   if (!lastSyncMeta.value?.lastSyncTimestamp) return 'Sync mailbox with server';
   const d = new Date(lastSyncMeta.value.lastSyncTimestamp);
   const now = new Date();
-  const timeStr = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const timeStr = formatTimeOnly(d, '');
   if (d.toDateString() === now.toDateString()) {
     return `Auto-synced today at ${timeStr} (IndexedDB)`;
   }
-  return `Last synced: ${d.toLocaleDateString([], { month: 'short', day: 'numeric' })} at ${timeStr}`;
+  return `Last synced: ${formatDate(d, '')} at ${timeStr}`;
 });
 
 const emit = defineEmits<{

@@ -306,7 +306,7 @@
                     {{ claim.supervisorName }}
                   </div>
                   <div class="text-[10px] text-slate-500 flex items-center gap-1.5 mt-0.5">
-                    <span>📅 {{ claim.expenseDate }}</span>
+                    <span>📅 {{ formatDate(claim.expenseDate, '') }}</span>
                     <span>•</span>
                     <span class="font-mono text-slate-600 truncate max-w-[120px]" :title="claim.imprestAccountHead">
                       {{ claim.imprestAccountHead }}
@@ -437,7 +437,7 @@
                     </span>
                   </div>
                   <p class="text-[10px] text-slate-500 mt-0.5">
-                    {{ claim.expenseDate }} • {{ claim.category }} • {{ claim.paymentMode }}
+                    {{ formatDate(claim.expenseDate, '') }} • {{ claim.category }} • {{ claim.paymentMode }}
                   </p>
                 </div>
               </div>
@@ -481,6 +481,7 @@
 import { ref, reactive, computed, onMounted } from 'vue';
 import { useAuth } from '~/composables/useAuth';
 import { useConfirm } from '~/composables/useConfirm';
+import { formatDate } from '@/utils/formatters';
 
 definePageMeta({
   layout: 'default'

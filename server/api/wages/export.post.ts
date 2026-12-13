@@ -1,6 +1,7 @@
 import ExcelJS from 'exceljs';
 import { requireAuthSession } from '../../utils/auth';
 import { requireWageRole } from '../../utils/wage-authz';
+import { formatDate } from '~~/shared/utils/date-format';
 
 function toYmd(val: any): string {
   if (!val) return '';
@@ -11,13 +12,6 @@ function toYmd(val: any): string {
     return val.split('T')[0] || '';
   }
   return '';
-}
-
-function formatDate(date: any): string {
-  if (!date) return '';
-  const d = new Date(date);
-  if (isNaN(d.getTime())) return '';
-  return d.toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' }).replace(/\//g, '-');
 }
 
 export default defineEventHandler(async (event) => {

@@ -1,4 +1,5 @@
 import type { MailMessage } from '@/types/mail';
+import { formatDateTime } from '@/utils/formatters';
 
 function escapeHtml(str: string): string {
   if (!str) return '';
@@ -11,21 +12,7 @@ function escapeHtml(str: string): string {
 }
 
 function formatDate(val: string | number): string {
-  if (!val) return '';
-  try {
-    const d = new Date(val);
-    return d.toLocaleString('en-US', {
-      weekday: 'short',
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit'
-    });
-  } catch {
-    return String(val);
-  }
+  return formatDateTime(val, '', { includeSeconds: true });
 }
 
 function formatFileSize(bytes: number): string {

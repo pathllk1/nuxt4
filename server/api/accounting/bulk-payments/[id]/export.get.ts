@@ -2,16 +2,7 @@ import mongoose from 'mongoose';
 import ExcelJS from 'exceljs';
 import BulkPayment from '../../../../models/BulkPayment';
 import { requireAuthSession } from '../../../../utils/auth';
-
-function formatDateForBankReport(dateStr: string | Date | undefined): string {
-  if (!dateStr) return '';
-  const d = new Date(dateStr);
-  if (isNaN(d.getTime())) return String(dateStr);
-  const day = String(d.getDate()).padStart(2, '0');
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const year = d.getFullYear();
-  return `${day}-${month}-${year}`;
-}
+import { formatDate } from '~~/shared/utils/date-format';
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuthSession(event);
@@ -40,7 +31,7 @@ export default defineEventHandler(async (event) => {
   r1.getCell(2).numFmt = '@';
 
   // Row 2: CHEQUE DATE
-  const r2 = worksheet.addRow(['CHEQUE DATE', formatDateForBankReport(batch.paymentDate)]);
+  const r2 = worksheet.addRow(['CHEQUE DATE', formatDate(batch.paymentDate, '')]);
   r2.getCell(1).font = { bold: true };
   r2.getCell(2).numFmt = '@';
 

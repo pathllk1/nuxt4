@@ -2,6 +2,7 @@ import { defineEventHandler, createError, setHeader } from 'h3';
 import ExcelJS from 'exceljs';
 import { requireAuthSession } from '../../../utils/auth';
 import { getSql, connectPostgres } from '../../../utils/pg.config';
+import { formatDate, formatDateTime, formatDateRange } from '~~/shared/utils/date-format';
 
 export default defineEventHandler(async (event) => {
   try {
@@ -63,7 +64,7 @@ export default defineEventHandler(async (event) => {
 
     const summaryRows = [
       ['', 'Leader Name', period.leader_name],
-      ['', 'Date Range', `${new Date(period.start_date).toLocaleDateString()} to ${new Date(period.end_date).toLocaleDateString()}`],
+      ['', 'Date Range', formatDateRange(period.start_date, period.end_date, '')],
       ['', 'Status', period.status],
       ['', 'Batch ID', period.id],
       ['', '', ''],
@@ -151,7 +152,7 @@ export default defineEventHandler(async (event) => {
     expSheet.getColumn(3).width = 25;
 
     expenses.forEach((e: any) => {
-      const row = expSheet.addRow([e.description, Number(e.amount), new Date(e.created_at).toLocaleString()]);
+      const row = expSheet.addRow([e.description, Number(e.amount), formatDateTime(e.created_at, '')]);
       row.getCell(2).numFmt = '\"₹\"#,##0.00';
     });
 
@@ -163,13 +164,13 @@ export default defineEventHandler(async (event) => {
     advSheet.getColumn(3).width = 20;
 
     advances.forEach((a: any) => {
-      const row = advSheet.addRow([new Date(a.payment_date).toLocaleDateString(), 'Advance Issued', Number(a.amount), 'Advance']);
+      const row = advSheet.addRow([formatDate(a.payment_date, ''), 'Advance Issued', Number(a.amount), 'Advance']);
       row.getCell(3).numFmt = '\"₹\"#,##0.00';
       row.getCell(4).font = { color: { argb: 'FFD97706' }, bold: true };
     });
 
     if (settlement) {
-      const row = advSheet.addRow([new Date(settlement.payment_date).toLocaleDateString(), 'Final Settlement', Number(settlement.paid_amount), 'Settlement']);
+      const row = advSheet.addRow([formatDate(settlement.payment_date, ''), 'Final Settlement', Number(settlement.paid_amount), 'Settlement']);
       row.getCell(3).numFmt = '\"₹\"#,##0.00';
       row.getCell(4).font = { color: { argb: 'FF059669' }, bold: true };
     }

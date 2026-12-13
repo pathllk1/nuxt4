@@ -399,7 +399,7 @@ const executeClose = async () => {
           </div>
           <div class="flex justify-between">
             <span class="text-slate-400">Lock Date Enforced:</span>
-            <span class="font-bold">{{ executeResult.lockDate }}</span>
+            <span class="font-bold">{{ formatDate(executeResult.lockDate, '') }}</span>
           </div>
         </div>
 

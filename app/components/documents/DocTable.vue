@@ -348,14 +348,6 @@ const formatCurrency = (val: number | string) => {
 }
 
 const formatDate = (dateStr: string | null | undefined) => {
-  if (!dateStr) return 'No expiry'
-  const firstPart = dateStr.split('T')[0]
-  if (!firstPart) return dateStr
-  const parts = firstPart.split('-')
-  if (parts.length < 3) return dateStr
-  const [year, month, day] = parts
-  if (!year || !month || !day) return dateStr
-  const dateObj = new Date(parseInt(year), parseInt(month) - 1, parseInt(day))
-  return dateObj.toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric' })
+  return formatDateTime(dateStr, 'No expiry').split(',')[0] || 'No expiry'
 }
 </script>

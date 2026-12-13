@@ -294,7 +294,7 @@
 
                 <div class="flex items-center justify-between">
                   <span class="text-white/60">Date:</span>
-                  <span class="text-white font-mono">{{ form.expenseDate }}</span>
+                  <span class="text-white font-mono">{{ formatDate(form.expenseDate, '') }}</span>
                 </div>
 
                 <div v-if="form.partyOrPayeeName" class="flex items-center justify-between truncate">

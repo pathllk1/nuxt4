@@ -189,7 +189,7 @@
                     {{ item.title }}
                   </p>
                   <p class="text-[11px] text-slate-400 dark:text-slate-500 truncate mt-0.5">
-                    {{ item.subtitle }} • {{ item.date }}
+                    {{ item.subtitle }} • {{ formatDate(item.date, '') }}
                   </p>
                 </div>
               </div>

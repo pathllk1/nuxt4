@@ -6,6 +6,7 @@ import ExcelJS from 'exceljs';
 import PDFDocument from 'pdfkit';
 import QRCode from 'qrcode';
 import { requireAuthSession } from '../../../utils/auth';
+import { formatDate as sharedFormatDate } from '~~/shared/utils/date-format';
 
 /**
  * Export I-Cards endpoint
@@ -47,13 +48,7 @@ export default defineEventHandler(async (event) => {
 
     // Helper function to format date
     const formatDate = (dateStr: string | null | undefined): string => {
-      if (!dateStr) return 'N/A';
-      const d = new Date(dateStr);
-      if (isNaN(d.getTime())) return String(dateStr);
-      const dd = String(d.getDate()).padStart(2, '0');
-      const mm = String(d.getMonth() + 1).padStart(2, '0');
-      const yyyy = d.getFullYear();
-      return `${dd}-${mm}-${yyyy}`;
+      return sharedFormatDate(dateStr, 'N/A');
     };
 
     // Generate filename

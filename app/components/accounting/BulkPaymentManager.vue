@@ -80,7 +80,7 @@
           
           <div class="flex items-center gap-2">
             <span class="text-[10px] text-blue-600/80 dark:text-blue-400 font-bold hidden sm:inline" v-if="isSourceBankCollapsed && selectedBankAccount">
-              {{ selectedBankAccount.bank_name }} (Chq: {{ batchConfig.chequeNo || 'N/A' }} • {{ batchConfig.paymentDate }})
+              {{ selectedBankAccount.bank_name }} (Chq: {{ batchConfig.chequeNo || 'N/A' }} • {{ formatDate(batchConfig.paymentDate, '') }})
             </span>
             <button type="button" class="text-blue-600 dark:text-blue-400 p-0.5 rounded hover:bg-blue-100 dark:hover:bg-blue-900/50">
               <UIcon :name="isSourceBankCollapsed ? 'i-heroicons-chevron-down' : 'i-heroicons-chevron-up'" class="w-4 h-4" />
@@ -434,7 +434,7 @@
       <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100 dark:border-zinc-800">
         <div class="text-[11px] text-slate-500 dark:text-zinc-400 font-bold">
           Batch Cheque: <span class="font-mono text-slate-900 dark:text-white">{{ batchConfig.chequeNo || 'N/A' }}</span> |
-          Date: <span class="text-slate-900 dark:text-white font-mono">{{ batchConfig.paymentDate }}</span>
+          Date: <span class="text-slate-900 dark:text-white font-mono">{{ formatDate(batchConfig.paymentDate, '') }}</span>
         </div>
 
         <div class="flex items-center gap-2">
@@ -508,7 +508,7 @@
             </tr>
             <tr v-for="batch in batchHistory" :key="batch._id" class="hover:bg-slate-50 dark:hover:bg-zinc-800/40 transition-colors">
               <td class="px-3 py-2 font-mono font-bold text-blue-600 dark:text-blue-400">{{ batch.batchNo }}</td>
-              <td class="px-3 py-2 text-slate-700 dark:text-zinc-300 font-bold">{{ batch.paymentDate }}</td>
+              <td class="px-3 py-2 text-slate-700 dark:text-zinc-300 font-bold">{{ formatDate(batch.paymentDate, '') }}</td>
               <td class="px-3 py-2 text-slate-800 dark:text-zinc-200">
                 <div class="font-bold">{{ batch.bankAccountName }}</div>
                 <div class="text-[9px] font-mono text-slate-400">{{ batch.bankAccountNumber }}</div>

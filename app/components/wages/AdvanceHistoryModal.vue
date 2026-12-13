@@ -76,7 +76,7 @@ onMounted(() => {
           </thead>
           <tbody class="divide-y divide-gray-50 dark:divide-gray-800">
             <tr v-for="h in history" :key="h._id" class="text-xs">
-              <td class="p-2 font-mono">{{ new Date(h.date).toLocaleDateString('en-IN') }}</td>
+              <td class="p-2 font-mono">{{ formatDate(h.date, '-') }}</td>
               <td class="p-2 font-bold" :class="h.type === 'ADVANCE' ? 'text-rose-500' : 'text-emerald-500'">{{ h.type }}</td>
               <td class="p-2">{{ h.payment_mode }}</td>
               <td class="p-2 text-right font-bold font-mono">₹{{ (h.amount || 0).toLocaleString() }}</td>

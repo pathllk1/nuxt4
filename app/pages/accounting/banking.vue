@@ -191,7 +191,7 @@
                <div v-else-if="history.length" class="space-y-2.5">
                   <div v-for="h in history" :key="h._id" class="flex items-start justify-between gap-3 pb-2 border-b border-slate-50 dark:border-zinc-800/40 last:border-0">
                      <div>
-                        <p class="text-[8px] font-black text-slate-400 dark:text-zinc-500 uppercase font-mono">{{ h.transactionDate }}</p>
+                        <p class="text-[8px] font-black text-slate-400 dark:text-zinc-500 uppercase font-mono">{{ formatDate(h.transactionDate, '') }}</p>
                         <p class="text-xs font-bold text-slate-900 dark:text-zinc-300 line-clamp-1 leading-snug">{{ h.narration }}</p>
                      </div>
                      <p class="text-xs font-black font-mono whitespace-nowrap leading-none mt-1" :class="h.debitAmount > 0 ? 'text-emerald-600' : 'text-rose-600'">
@@ -460,7 +460,7 @@
 import { ref, computed, onMounted } from 'vue';
 import { useApi } from '@/utils/api';
 import { useToast } from '#imports';
-import { formatCurrency } from '@/utils/formatters';
+import { formatCurrency, formatDate } from '@/utils/formatters';
 import BankingModal from '../../components/accounting/BankingModal.vue';
 import BulkPaymentManager from '../../components/accounting/BulkPaymentManager.vue';
 import VoucherModal from '../../components/accounting/VoucherModal.vue';

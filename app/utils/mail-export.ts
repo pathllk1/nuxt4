@@ -1,4 +1,5 @@
 import type { MailMessage } from '@/types/mail';
+import { formatDateTime } from '@/utils/formatters';
 
 function sanitizeFilename(name: string): string {
   return (name || 'email')
@@ -96,7 +97,7 @@ export function exportMailToText(options: {
   text += `======================================================================\n`;
   text += `BUSINESS PRO SUITE - MAIL RECORD\n`;
   text += `Subject: ${message.subject || '(No Subject)'}\n`;
-  text += `Generated: ${new Date().toLocaleString()}\n`;
+  text += `Generated: ${formatDateTime(new Date(), '')}\n`;
   text += `Messages: ${list.length}\n`;
   text += `======================================================================\n\n`;
 
@@ -109,7 +110,7 @@ export function exportMailToText(options: {
     if (m.cc && m.cc.length > 0) {
       text += `Cc: ${m.cc.map(t => `${t.name ? t.name + ' ' : ''}<${t.address}>`).join(', ')}\n`;
     }
-    text += `Date: ${new Date(m.timestamp || m.date).toLocaleString()}\n`;
+    text += `Date: ${formatDateTime(m.timestamp || m.date, '')}\n`;
     if (m.attachments && m.attachments.length > 0) {
       text += `Attachments: ${m.attachments.map(a => `${a.filename} (${a.size} B)`).join(', ')}\n`;
     }

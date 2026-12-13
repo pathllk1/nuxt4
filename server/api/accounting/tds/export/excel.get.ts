@@ -3,6 +3,7 @@ import ExcelJS from 'exceljs';
 import Firm from '../../../../models/Firm';
 import { requireAuthSession } from '../../../../utils/auth';
 import { TdsManagerService } from '../../../../utils/accounting/tds-manager.service';
+import { formatDate } from '~~/shared/utils/date-format';
 
 /**
  * Converts a 1-based column index to an Excel column letter (e.g. 1 -> 'A', 27 -> 'AA').
@@ -161,7 +162,7 @@ export default defineEventHandler(async (event) => {
 
     annexureSheet.mergeCells('A2:O2');
     const subCell = annexureSheet.getCell('A2');
-    subCell.value = `Financial Year: ${registerData.financialYear} | Quarter: ${registerData.quarter} | Period: ${registerData.fromDate} to ${registerData.toDate} | Firm PAN: ${firmPan || 'N/A'}`;
+    subCell.value = `Financial Year: ${registerData.financialYear} | Quarter: ${registerData.quarter} | Period: ${formatDate(registerData.fromDate, registerData.fromDate)} to ${formatDate(registerData.toDate, registerData.toDate)} | Firm PAN: ${firmPan || 'N/A'}`;
     subCell.font = { name: 'Calibri', size: 9.5, italic: true, color: { argb: 'FFE2E8F0' } };
     subCell.alignment = { horizontal: 'center', vertical: 'middle' };
     for (let c = 1; c <= 15; c++) {
@@ -210,7 +211,7 @@ export default defineEventHandler(async (event) => {
 
       const row = annexureSheet.addRow([
         idx + 1,
-        item.transactionDate,
+        formatDate(item.transactionDate, ''),
         item.voucherNo,
         item.payeeName,
         deducteeCode,
@@ -379,7 +380,7 @@ export default defineEventHandler(async (event) => {
 
     pivotSheet.mergeCells(`A2:${lastColLetter}2`);
     const pSub = pivotSheet.getCell('A2');
-    pSub.value = `Financial Year: ${registerData.financialYear} | Quarter: ${registerData.quarter} | Period: ${registerData.fromDate} to ${registerData.toDate} | Firm PAN: ${firmPan || 'N/A'}`;
+    pSub.value = `Financial Year: ${registerData.financialYear} | Quarter: ${registerData.quarter} | Period: ${formatDate(registerData.fromDate, registerData.fromDate)} to ${formatDate(registerData.toDate, registerData.toDate)} | Firm PAN: ${firmPan || 'N/A'}`;
     pSub.font = { name: 'Calibri', size: 9.5, italic: true, color: { argb: 'FFE2E8F0' } };
     pSub.alignment = { horizontal: 'center', vertical: 'middle' };
     for (let c = 1; c <= totalMatrixCols; c++) {
@@ -635,7 +636,7 @@ export default defineEventHandler(async (event) => {
 
     summarySheet.mergeCells('A2:F2');
     const sSub = summarySheet.getCell('A2');
-    sSub.value = `Financial Year: ${registerData.financialYear} | Quarter: ${registerData.quarter} | Period: ${registerData.fromDate} to ${registerData.toDate} | Firm PAN: ${firmPan || 'N/A'}`;
+    sSub.value = `Financial Year: ${registerData.financialYear} | Quarter: ${registerData.quarter} | Period: ${formatDate(registerData.fromDate, registerData.fromDate)} to ${formatDate(registerData.toDate, registerData.toDate)} | Firm PAN: ${firmPan || 'N/A'}`;
     sSub.font = { name: 'Calibri', size: 9.5, italic: true, color: { argb: 'FFE2E8F0' } };
     sSub.alignment = { horizontal: 'center', vertical: 'middle' };
     for (let c = 1; c <= 6; c++) {

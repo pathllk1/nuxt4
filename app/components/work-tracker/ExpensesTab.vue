@@ -70,7 +70,7 @@ const filteredExpenses = computed(() => {
           </thead>
           <tbody class="divide-y divide-gray-100 font-bold">
             <tr v-for="e in filteredExpenses" :key="e.id" class="hover:bg-gray-50/80 transition">
-              <td class="p-2.5 font-mono text-gray-500">{{ e.date }}</td>
+              <td class="p-2.5 font-mono text-gray-500">{{ formatDate(e.date, '') }}</td>
               <td class="p-2.5">
                 <span class="flex items-center gap-1.5 text-gray-800 font-bold">
                   <span>{{ e.categoryIcon }}</span>

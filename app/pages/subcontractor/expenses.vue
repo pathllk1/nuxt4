@@ -102,7 +102,7 @@
               {{ getCategoryIcon(slip.category) }} {{ getCategoryLabel(slip.category) }}
             </span>
             <span class="text-xs text-slate-400 font-mono">
-              {{ slip.expenseDate }}
+              {{ formatDate(slip.expenseDate, '') }}
             </span>
           </div>
 

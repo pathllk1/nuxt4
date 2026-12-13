@@ -75,7 +75,7 @@ const exportExcel = () => {
           </thead>
           <tbody class="divide-y divide-gray-100 font-bold">
             <tr v-for="r in filteredReceipts" :key="r.id" class="hover:bg-gray-50/80 transition">
-              <td class="p-2.5 font-mono text-gray-500">{{ r.date }}</td>
+              <td class="p-2.5 font-mono text-gray-500">{{ formatDate(r.date, '') }}</td>
               <td class="p-2.5">
                 <span
                   class="px-2 py-0.5 rounded text-[8px] font-black uppercase tracking-wider"

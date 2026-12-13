@@ -262,6 +262,7 @@ import { ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { api } from '@/utils/api';
 import { useConfirm } from '@/composables/useConfirm';
+import { formatDate as sharedFormatDate } from '@/utils/formatters';
 
 const props = defineProps<{
   modelValue: boolean;
@@ -336,8 +337,7 @@ function resetCancelForm() {
 }
 
 function formatDate(iso: string) {
-  if (!iso) return '—';
-  return new Date(iso).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  return sharedFormatDate(iso, '—');
 }
 
 function getTypeBadgeClass(type: string) {

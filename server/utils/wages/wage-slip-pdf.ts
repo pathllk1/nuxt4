@@ -1,4 +1,5 @@
 import PDFDocument from 'pdfkit';
+import { formatDate as sharedFormatDate, formatDateTime } from '~~/shared/utils/date-format';
 
 /**
  * Enterprise Wage Slip PDF Generator
@@ -64,14 +65,7 @@ function drawVectorIcon(
 }
 
 function formatDate(date: any): string {
-  if (!date) return 'N/A';
-  try {
-    const d = new Date(date);
-    if (isNaN(d.getTime())) return String(date);
-    return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
-  } catch {
-    return String(date);
-  }
+  return sharedFormatDate(date, 'N/A');
 }
 
 function formatCurrency(amount: number | undefined | null): string {
@@ -522,10 +516,7 @@ export async function generateWageSlipPDF(wage: any, firm: any): Promise<Buffer>
     const notice1 = 'This is a computer-generated wage slip produced by Enterprise ERP. No physical signature is required for electronic verification.';
     doc.text(notice1, leftMargin, footerY + 5, { width: contentWidth, align: 'center' });
 
-    const genTimestamp = new Date().toLocaleString('en-IN', {
-      day: '2-digit', month: 'short', year: 'numeric',
-      hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true
-    });
+    const genTimestamp = formatDateTime(new Date(), '', { includeSeconds: true });
     const notice2 = `Generated On: ${genTimestamp} | Record ID: ${wage._id} | Form XIX / Rule 78 Compliant`;
     doc.text(notice2, leftMargin, footerY + 15, { width: contentWidth, align: 'center' });
 

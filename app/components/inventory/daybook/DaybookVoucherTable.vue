@@ -224,7 +224,7 @@
                 </td>
 
                 <!-- Date -->
-                <td class="py-2.5 px-2.5 font-mono text-slate-600 dark:text-zinc-400 text-[11px]">{{ v.date }}</td>
+                <td class="py-2.5 px-2.5 font-mono text-slate-600 dark:text-zinc-400 text-[11px]">{{ formatDate(v.date, '') }}</td>
 
                 <!-- Party Name (with Verified GST Trade Name & Party Master Status) -->
                 <td class="py-2.5 px-3 font-bold text-slate-900 dark:text-white">

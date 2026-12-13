@@ -147,14 +147,7 @@ const submitTransfer = async () => {
 };
 
 const formatDate = (val?: string) => {
-  if (!val) return 'N/A';
-  try {
-    const d = new Date(val);
-    if (isNaN(d.getTime())) return val;
-    return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-  } catch {
-    return val;
-  }
+  return formatDateTime(val, 'N/A').split(',')[0] || 'N/A';
 };
 
 const maskAadhaar = (val?: string) => {

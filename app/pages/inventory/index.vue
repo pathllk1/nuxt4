@@ -429,6 +429,7 @@ import { ref, computed, onMounted, nextTick, onBeforeUnmount } from 'vue';
 import { useRouter } from 'vue-router';
 import { useInventory } from '@/composables/useInventory';
 import { useBilling } from '@/composables/useBilling';
+import { formatDate as sharedFormatDate, formatTimeOnly } from '@/utils/formatters';
 import StockHistoryModal from '@/components/inventory/StockHistoryModal.vue';
 import CreateStockModal from '@/components/inventory/CreateStockModal.vue';
 import StockAdjustmentModal from '@/components/inventory/StockAdjustmentModal.vue';
@@ -879,8 +880,7 @@ function getStockHealthLabel(qty: number) {
 }
 
 function formatDate(date: string) {
-  if (!date) return '—';
-  return new Date(date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+  return sharedFormatDate(date, '—');
 }
 
 function viewHistory(stock: any) {
@@ -890,7 +890,7 @@ function viewHistory(stock: any) {
 
 const updateRefreshTime = () => {
   const now = new Date();
-  dateStr.value = now.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
-  lastRefreshedAt.value = now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
+  dateStr.value = sharedFormatDate(now, '');
+  lastRefreshedAt.value = formatTimeOnly(now, '');
 };
 </script>

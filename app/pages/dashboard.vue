@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted, watch, computed, reactive } from 'vue'
 import { useAuth } from '../composables/useAuth'
+import { formatDate as sharedFormatDate, formatDateTime as sharedFormatDateTime } from '../utils/formatters'
 
 definePageMeta({
   layout: 'default'
@@ -116,30 +117,11 @@ const formatINR = (n: number | undefined | null) => {
 }
 
 const formatDate = (date: string) => {
-  if (!date) return ''
-  try {
-    return new Date(date).toLocaleDateString('en-IN', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric'
-    })
-  } catch {
-    return String(date)
-  }
+  return sharedFormatDate(date, '')
 }
 
 const formatDateTime = (date: string) => {
-  if (!date) return ''
-  try {
-    return new Date(date).toLocaleString('en-IN', {
-      day: '2-digit',
-      month: 'short',
-      hour: '2-digit',
-      minute: '2-digit'
-    })
-  } catch {
-    return String(date)
-  }
+  return sharedFormatDateTime(date, '')
 }
 
 const getSeverityColor = (severity: string) => {

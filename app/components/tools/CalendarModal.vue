@@ -73,12 +73,7 @@ const selectedDateKey = computed(() => {
 })
 
 const selectedDateLabel = computed(() => {
-  return selectedDate.value.toLocaleDateString('en-US', {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric'
-  })
+  return formatDate(selectedDate.value, '')
 })
 
 const activeEvents = computed(() => {

@@ -3,6 +3,7 @@ import { defineEventHandler, getRouterParam, getQuery, createError, setResponseH
 import mongoose from 'mongoose';
 import MasterRoll, { getEmployeeTenures } from '../../../models/MasterRoll';
 import { requireAuthSession } from '../../../utils/auth';
+import { formatDate } from '~~/shared/utils/date-format';
 
 function normalizeDesignation(raw: string | null | undefined): string {
   if (!raw || typeof raw !== 'string') return 'General Worker';
@@ -93,18 +94,7 @@ export default defineEventHandler(async (event) => {
     const SZ = 22;   /* 11 pt */
     const SZ_SM = 20; /* 10 pt */
 
-    const fmt = (dateStr: any) => {
-      if (!dateStr) return '—';
-      try {
-        return new Date(dateStr).toLocaleDateString('en-IN', {
-          day: '2-digit',
-          month: 'short',
-          year: 'numeric',
-        });
-      } catch {
-        return String(dateStr);
-      }
-    };
+    const fmt = (dateStr: any) => formatDate(dateStr, '—');
 
     const query = getQuery(event);
     const tenureParam = query.tenure ? Number(query.tenure) : null;

@@ -152,7 +152,7 @@ onMounted(() => {
             </div>
             <h2 class="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">Daily Updates</h2>
             <p v-if="lastUpdated" class="text-[9px] font-bold text-slate-400 dark:text-slate-500 mt-1 font-mono">
-              Last updated: {{ new Date(lastUpdated).toLocaleTimeString() }}
+              Last updated: {{ formatTimeOnly(lastUpdated, '') }}
             </p>
           </div>
           <button

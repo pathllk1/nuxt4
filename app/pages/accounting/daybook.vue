@@ -294,7 +294,7 @@
                 >
                   <!-- Date (only on first row of voucher) -->
                   <td class="py-2 px-3.5 text-gray-500 font-mono text-[11px] whitespace-nowrap">
-                    {{ enIdx === 0 ? v.transactionDate : '' }}
+                    {{ enIdx === 0 ? formatDate(v.transactionDate, '') : '' }}
                   </td>
 
                   <!-- Voucher No (only on first row of voucher) -->
@@ -425,7 +425,7 @@
               >
                 <!-- Date -->
                 <td class="py-2.5 px-3.5 text-gray-500 font-mono text-[11px] whitespace-nowrap">
-                  {{ v.transactionDate }}
+                  {{ formatDate(v.transactionDate, '') }}
                 </td>
 
                 <!-- Voucher No -->
@@ -597,7 +597,7 @@ import { ref, reactive, computed, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { useAccounting } from '@/composables/useAccounting';
 import { useConfirm } from '@/composables/useConfirm';
-import { formatCurrency } from '@/utils/formatters';
+import { formatCurrency, formatDate } from '@/utils/formatters';
 import AccountSelectMenu from '~/components/accounting/AccountSelectMenu.vue';
 import VoucherModal from '~/components/accounting/VoucherModal.vue';
 import VoucherDetailModal from '~/components/accounting/VoucherDetailModal.vue';

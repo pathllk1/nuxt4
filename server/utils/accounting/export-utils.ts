@@ -4,6 +4,7 @@ import StockReg from '../../models/StockReg';
 import Firm from '../../models/Firm';
 import BankAccount from '../../models/BankAccount';
 import FirmSettings from '../../models/FirmSettings';
+import { formatDate } from '~~/shared/utils/date-format';
 
 // ── Colors & Styles Palette (matching excel-export.utils.ts) ─────────────────
 const COLORS = {
@@ -15,17 +16,6 @@ const COLORS = {
 };
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
-
-const formatDate = (dateString: string | Date | undefined | null): string => {
-  if (!dateString) return '';
-  try {
-    const s = String(dateString);
-    const d = new Date(s.includes('T') ? s : s + 'T00:00:00');
-    return `${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}`;
-  } catch {
-    return String(dateString);
-  }
-};
 
 const isServiceItem = (item: any): boolean => (item?.itemType || 'GOODS') === 'SERVICE';
 const getEffectiveQty = (item: any): number => {

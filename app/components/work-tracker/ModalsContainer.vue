@@ -886,7 +886,7 @@ const exportClientLedgerExcel = () => {
             </thead>
             <tbody class="divide-y divide-gray-100 font-mono">
               <tr v-for="item in state.selectedClientLedger.value.timeline" :key="item.id" class="hover:bg-gray-50">
-                <td class="p-2 text-gray-500 font-sans">{{ item.date }}</td>
+                <td class="p-2 text-gray-500 font-sans">{{ formatDate(item.date, '') }}</td>
                 <td class="p-2 text-gray-800 font-sans">{{ item.description }}</td>
                 <td class="p-2 text-right text-rose-600">{{ item.debit ? '₹' + item.debit : '—' }}</td>
                 <td class="p-2 text-right text-emerald-600">{{ item.credit ? '₹' + item.credit : '—' }}</td>
@@ -922,7 +922,7 @@ const exportClientLedgerExcel = () => {
             </thead>
             <tbody class="divide-y divide-gray-100 font-mono">
               <tr v-for="(t, idx) in state.selectedWalletDetail.value.transactions" :key="idx" class="hover:bg-gray-50">
-                <td class="p-2 text-gray-500 font-sans">{{ t.date }}</td>
+                <td class="p-2 text-gray-500 font-sans">{{ formatDate(t.date, '') }}</td>
                 <td class="p-2 text-gray-700 font-sans text-[10px]">{{ t.typeLabel }}</td>
                 <td class="p-2 text-gray-800 font-sans">
                   <div>{{ t.party }}</div>

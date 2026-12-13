@@ -440,7 +440,7 @@ const formatINR = (n: number | null | undefined) => {
                                     </thead>
                                     <tbody class="divide-y dark:divide-zinc-800">
                                       <tr v-for="gl in detailData.ledgerEntries" :key="gl._id">
-                                        <td class="p-1.5 font-mono">{{ gl.transactionDate }}</td>
+                                        <td class="p-1.5 font-mono">{{ formatDate(gl.transactionDate, '') }}</td>
                                         <td class="p-1.5">
                                           <div class="font-bold truncate max-w-[120px]">{{ gl.voucherNo || gl.voucherGroupId }}</div>
                                           <div class="text-[9px] text-slate-400 truncate max-w-[120px]">{{ gl.narration }}</div>
@@ -470,7 +470,7 @@ const formatINR = (n: number | null | undefined) => {
                                     </thead>
                                     <tbody class="divide-y dark:divide-zinc-800">
                                       <tr v-for="sl in (detailData.subledgerEntries || detailData.advanceEntries)" :key="sl._id">
-                                        <td class="p-1.5 font-mono">{{ sl.date }}</td>
+                                        <td class="p-1.5 font-mono">{{ formatDate(sl.date, '') }}</td>
                                         <td class="p-1.5">
                                           <span class="px-1.5 py-0.5 rounded text-[9px] font-bold" :class="getBadgeClass(sl.type)">
                                             {{ sl.bno ? `${sl.type} (${sl.bno})` : sl.type }}
@@ -510,7 +510,7 @@ const formatINR = (n: number | null | undefined) => {
           <!-- Footer Buttons -->
           <div class="flex items-center justify-between border-t px-6 py-4 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-900 shrink-0">
             <div class="text-[10px] text-slate-400 font-mono">
-              Audited at: {{ report?.timestamp ? new Date(report.timestamp).toLocaleTimeString() : '-' }}
+              Audited at: {{ report?.timestamp ? formatTimeOnly(report.timestamp, '-') : '-' }}
             </div>
             <div class="flex items-center gap-2">
               <UButton 
