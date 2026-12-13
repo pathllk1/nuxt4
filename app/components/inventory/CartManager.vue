@@ -39,6 +39,14 @@
                   <span v-else-if="item.batch" class="data-pill">Batch {{ item.batch }}</span>
                   <span v-if="item.itemType === 'SERVICE'" class="data-pill service">Service</span>
                   <span v-if="item.mrp" class="data-pill">MRP {{ item.mrp }}</span>
+                  <span
+                    v-if="getRowStockWarning(item)"
+                    class="data-pill stock-warn"
+                    :class="getRowStockWarning(item)?.kind === 'negative_or_zero' ? 'neg' : 'exceeds'"
+                    :title="getRowStockWarning(item)?.description"
+                  >
+                    &#9888; {{ getRowStockWarning(item)?.badgeText }}
+                  </span>
                   <button
                     type="button"
                     class="data-pill history-pill cursor-pointer transition-colors"
@@ -71,6 +79,7 @@
                   min="0"
                   step="0.01"
                   :max="state.isReturnMode ? item.qty : undefined"
+                  @change="$emit('qty-change', index)"
                   @keydown.enter.prevent="onCellEnter($event, index, 'qty')"
                   @keydown.backspace="onCellBackspace($event)"
                   @focus="($event.target as HTMLInputElement).select()"
@@ -165,7 +174,7 @@
             <td :colspan="totalColspan">
               <div class="empty-state">
                 <p>No line items yet.</p>
-                <button type="button" @click="$emit('add-item')">{{ mode === 'purchase' ? '+ Add first row (F2)' : '+ Add stock item (F2)' }}</button>
+                <button v-if="!state.isReturnMode" type="button" @click="$emit('add-item')">{{ mode === 'purchase' ? '+ Add first row (F2)' : '+ Add stock item (F2)' }}</button>
               </div>
             </td>
           </tr>
@@ -175,7 +184,7 @@
 
     <footer class="grid-footer">
       <div class="shortcut-strip">
-        <button type="button" class="footer-btn" @click="$emit('add-item')">
+        <button v-if="!state.isReturnMode" type="button" class="footer-btn" @click="$emit('add-item')">
           <kbd>F2</kbd> Add Items
         </button>
         <button v-if="mode === 'sales' && !state.isReturnMode" type="button" class="footer-btn" @click="$emit('add-service')">
@@ -208,16 +217,19 @@
 import { ref, computed } from 'vue';
 import type { BillingState } from '@/composables/useBillingState';
 import { useKeyboardNavigation } from '@/composables/useKeyboardNavigation';
+import { evaluateStockWarning } from '@/utils/stock-warning';
 import PartyItemHistoryModal from '@/components/inventory/PartyItemHistoryModal.vue';
 
 const props = withDefaults(defineProps<{
   state: BillingState;
   mode?: 'sales' | 'purchase';
+  originalQtyMap?: Record<string, number>;
 }>(), {
-  mode: 'sales'
+  mode: 'sales',
+  originalQtyMap: () => ({})
 });
 
-const emit = defineEmits(['remove-item', 'add-item', 'add-service', 'service-input']);
+const emit = defineEmits(['remove-item', 'add-item', 'add-service', 'service-input', 'qty-change']);
 const { handleEnterKey, handleBackspaceKey } = useKeyboardNavigation();
 
 const showHistoryModal = ref(false);
@@ -322,6 +334,18 @@ const totalColspan = computed(() => {
   return 1 + noteRowColspan.value;
 });
 
+function getRowStockWarning(item: any) {
+  return evaluateStockWarning({
+    item,
+    stocks: props.state.stocks,
+    cart: props.state.cart,
+    mode: props.mode,
+    btype: props.state.meta.btype,
+    isReturnMode: props.state.isReturnMode,
+    originalQtyMap: props.originalQtyMap
+  });
+}
+
 function isEditableDescription(item: any) {
   return props.mode === 'purchase' || item.itemType === 'SERVICE';
 }
@@ -423,6 +447,16 @@ tbody tr:focus-within td {
 .data-pill.service {
   background: #e0e7ff;
   color: #4338ca;
+}
+.data-pill.stock-warn {
+  background: #fef3c7;
+  color: #b45309;
+  border: 1px solid #fcd34d;
+}
+.data-pill.stock-warn.neg {
+  background: #fee2e2;
+  color: #b91c1c;
+  border-color: #fca5a5;
 }
 .data-pill.history-pill {
   background: #eff6ff;

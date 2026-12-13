@@ -164,6 +164,7 @@
           mode="purchase"
           @add-item="showStockModal = true"
           @remove-item="removeCartItem"
+          @qty-change="onCartQtyChange"
         />
         <InvoiceSummary :state="state" :totals="totals" />
       </section>
@@ -335,6 +336,7 @@ import PrintConfigModal from '@/components/accounting/PrintConfigModal.vue';
 import { api } from '@/utils/api';
 import { useKeyboardNavigation } from '@/composables/useKeyboardNavigation';
 import { useConfirm } from '@/composables/useConfirm';
+import { evaluateStockWarning } from '@/utils/stock-warning';
 
 const router = useRouter();
 const route = useRoute();
@@ -652,6 +654,7 @@ function onNarrationEnter(e: KeyboardEvent) {
       return;
     }
   }
+  if (state.isReturnMode) return;
   saveFocus();
   showStockModal.value = true;
 }
@@ -746,6 +749,7 @@ function resetFormState() {
   state.returnFromBillId = null;
   createdBill.value = null;
   fetchNextBillNo(state.meta.btype);
+  fetchData();
 }
 
 async function downloadCreatedPDF() {
@@ -899,6 +903,7 @@ const handleKeydown = (e: KeyboardEvent) => {
     }
   } else if (e.key === 'F2') {
     e.preventDefault();
+    if (state.isReturnMode) return;
     saveFocus();
     showStockModal.value = true;
   } else if (e.key === 'F3') {
@@ -922,7 +927,7 @@ const handleKeydown = (e: KeyboardEvent) => {
         showPartyModal.value = true;
         return;
       }
-      if (state.cart.length === 0) {
+      if (state.cart.length === 0 && !state.isReturnMode) {
         saveFocus();
         showStockModal.value = true;
         return;
@@ -1127,6 +1132,26 @@ function onFirmGstinChange(event: Event) {
 watch([() => state.activeFirmLocation, () => state.selectedPartyLocation, () => state.selectedPartyGstin, () => state.consigneeSameAsBillTo, () => state.selectedConsignee], () => {
   determineGstBillType();
 }, { deep: true });
+
+function onCartQtyChange(index: number) {
+  const item = state.cart[index];
+  if (!item) return;
+  const warning = evaluateStockWarning({
+    item,
+    stocks: state.stocks,
+    cart: state.cart,
+    mode: 'purchase',
+    btype: state.meta.btype,
+    isReturnMode: state.isReturnMode
+  });
+  if (warning?.shouldWarn) {
+    toast.add({
+      title: warning.title,
+      description: warning.description,
+      color: 'warning'
+    });
+  }
+}
 
 function onStockSelect(stock: any) {
   const selectedBatch = stock.selectedBatch;

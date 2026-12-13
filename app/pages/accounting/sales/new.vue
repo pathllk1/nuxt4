@@ -143,10 +143,12 @@
         <CartManager
           :state="state"
           mode="sales"
+          :original-qty-map="originalQtyMap"
           @add-item="showStockModal = true"
           @add-service="addServiceLine"
           @remove-item="removeCartItem"
           @service-input="handleServiceInput"
+          @qty-change="onCartQtyChange"
         />
         <InvoiceSummary :state="state" :totals="totals" />
       </section>
@@ -330,6 +332,7 @@ import PrintConfigModal from '@/components/accounting/PrintConfigModal.vue';
 import { api } from '@/utils/api';
 import { useKeyboardNavigation } from '@/composables/useKeyboardNavigation';
 import { useConfirm } from '@/composables/useConfirm';
+import { evaluateStockWarning, getStockCartKey } from '@/utils/stock-warning';
 
 const router = useRouter();
 const route = useRoute();
@@ -378,6 +381,7 @@ const showPrintConfigModal = ref(false);
 const showHelpModal = ref(false);
 const createdBill = ref<any>(null);
 const isEditMode = ref(false);
+const originalQtyMap = ref<Record<string, number>>({});
 
 watch(showPartyModal, (isOpen) => {
   if (isOpen) {
@@ -579,6 +583,7 @@ function onNarrationEnter(e: KeyboardEvent) {
       return;
     }
   }
+  if (state.isReturnMode) return;
   saveFocus();
   showStockModal.value = true;
 }
@@ -666,8 +671,10 @@ function resetFormState() {
   state.currentBill = null;
   state.isReturnMode = false;
   state.returnFromBillId = null;
+  originalQtyMap.value = {};
   createdBill.value = null;
   fetchNextBillNo(state.meta.btype);
+  fetchData();
 }
 
 async function downloadCreatedPDF() {
@@ -844,6 +851,7 @@ const handleKeydown = (e: KeyboardEvent) => {
     }
   } else if (e.key === 'F2') {
     e.preventDefault();
+    if (state.isReturnMode) return;
     saveFocus();
     showStockModal.value = true;
   } else if (e.key === 'F3') {
@@ -906,6 +914,14 @@ onMounted(async () => {
 
 async function onDocTypeChange() {
   await fetchNextBillNo(state.meta.btype);
+  const seenKeys = new Set<string>();
+  for (const item of state.cart) {
+    if (!item?.stockId || item.itemType === 'SERVICE') continue;
+    const key = getStockCartKey(item.stockId, item.batch);
+    if (seenKeys.has(key)) continue;
+    seenKeys.add(key);
+    notifyStockWarningForItem(item);
+  }
 }
 
 watch(
@@ -1005,6 +1021,16 @@ async function loadBillForEditing(id: string) {
         pno: item.pno,
         oem: item.oem
       }));
+
+      const qtySnapshot: Record<string, number> = {};
+      if ((bill.btype === 'SALES' || bill.btype === 'DELIVERY_NOTE') && bill.status !== 'CANCELLED') {
+        for (const item of bill.items || []) {
+          if (item.itemType === 'SERVICE' || !item.stockId) continue;
+          const key = getStockCartKey(item.stockId, item.batch);
+          qtySnapshot[key] = (qtySnapshot[key] || 0) + (parseFloat(String(item.qty)) || 0);
+        }
+      }
+      originalQtyMap.value = qtySnapshot;
       
       state.otherCharges = bill.otherCharges || [];
       
@@ -1053,14 +1079,44 @@ watch([() => state.activeFirmLocation, () => state.selectedPartyLocation, () => 
   determineGstBillType();
 }, { deep: true });
 
+function notifyStockWarningForItem(item: any) {
+  const warning = evaluateStockWarning({
+    item,
+    stocks: state.stocks,
+    cart: state.cart,
+    mode: 'sales',
+    btype: state.meta.btype,
+    isReturnMode: state.isReturnMode,
+    originalQtyMap: originalQtyMap.value
+  });
+  if (warning?.shouldWarn) {
+    toast.add({
+      title: warning.title,
+      description: warning.description,
+      color: 'warning'
+    });
+  }
+}
+
+function onCartQtyChange(index: number) {
+  const item = state.cart[index];
+  if (item) {
+    notifyStockWarningForItem(item);
+  }
+}
+
 function onStockSelect(stock: any) {
   const selectedBatch = stock.selectedBatch;
   const batchNo = selectedBatch?.batch || '';
   const existing = state.cart.find(item => item.stockId === stock._id && (item.batch || '') === batchNo);
+  let targetIndex = 0;
+  let targetRow: any;
   if (existing) {
     existing.qty++;
+    targetRow = existing;
+    targetIndex = state.cart.indexOf(existing);
   } else {
-    state.cart.push({
+    targetRow = {
       stockId: stock._id,
       item: stock.item,
       hsn: stock.hsn,
@@ -1072,12 +1128,14 @@ function onStockSelect(stock: any) {
       itemType: 'GOODS',
       batch: batchNo,
       mrp: selectedBatch?.mrp || stock.mrp
-    });
+    };
+    state.cart.push(targetRow);
+    targetIndex = state.cart.length - 1;
   }
+  notifyStockWarningForItem(targetRow);
   showStockModal.value = false;
   nextTick(() => {
-    const lastIndex = state.cart.length - 1;
-    const qtyInput = document.querySelector(`tr[data-row="${lastIndex}"] input.qty-input`) as HTMLElement;
+    const qtyInput = document.querySelector(`tr[data-row="${targetIndex}"] input.qty-input`) as HTMLElement;
     if (qtyInput) {
       qtyInput.focus();
       if (qtyInput instanceof HTMLInputElement) qtyInput.select();

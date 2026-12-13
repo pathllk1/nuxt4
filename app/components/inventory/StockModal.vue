@@ -105,7 +105,7 @@
                            <span v-else>-</span>
                         </td>
                         <td class="px-3 py-1.5 text-right">
-                           <span class="text-xs font-black text-slate-900 dark:text-white" :class="stock.qty <= 0 ? 'text-red-500 animate-pulse' : ''">{{ stock.qty?.toLocaleString() || 0 }}</span>
+                           <span class="text-xs font-black" :class="stock.qty <= 0 ? 'text-red-600 dark:text-red-400' : 'text-slate-900 dark:text-white'">{{ stock.qty?.toLocaleString() || 0 }}</span>
                            <span class="text-[9px] font-black text-slate-400 uppercase ml-0.5">{{ stock.uom }}</span>
                         </td>
                         <td class="px-3 py-1.5 text-right font-mono text-slate-900 dark:text-zinc-200 text-[11px]">₹{{ (stock.rate || 0).toFixed(2) }}</td>
@@ -177,8 +177,8 @@
                                        <td class="px-3 py-1 text-slate-500 dark:text-zinc-400 font-medium">
                                           {{ batch.expiry ? formatDate(batch.expiry) : '-' }}
                                        </td>
-                                       <td class="px-3 py-1 text-right text-slate-900 dark:text-white">
-                                          {{ batch.qty.toLocaleString() }} <span class="text-[9px] text-slate-400 uppercase ml-0.5">{{ batch.uom }}</span>
+                                       <td class="px-3 py-1 text-right">
+                                          <span class="font-black" :class="batch.qty <= 0 ? 'text-red-600 dark:text-red-400' : 'text-slate-900 dark:text-white'">{{ batch.qty.toLocaleString() }}</span> <span class="text-[9px] text-slate-400 uppercase ml-0.5">{{ batch.uom }}</span>
                                        </td>
                                        <td class="px-3 py-1 text-right text-slate-900 dark:text-white font-mono">₹{{ batch.rate.toFixed(2) }}</td>
                                        <td class="px-3 py-1 text-right text-slate-500 dark:text-zinc-400 font-medium">{{ batch.grate }}%</td>
