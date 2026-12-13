@@ -63,7 +63,7 @@ export default defineEventHandler(async (event) => {
     .sort({ bdate: -1, bno: -1, createdAt: -1 })
     .skip(offsetNum)
     .limit(limitNum)
-    .populate('partyId', 'name gstin contact state')
+    .populate('partyId', 'name gstin contact email state gstLocations')
     .lean();
 
   const enrichedBills = bills.map((b: any) => {

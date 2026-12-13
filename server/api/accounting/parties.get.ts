@@ -20,7 +20,8 @@ export default defineEventHandler(async (event) => {
     filter.$or = [
       { name: { $regex: s, $options: 'i' } },
       { gstin: { $regex: s, $options: 'i' } },
-      { contact: { $regex: s, $options: 'i' } }
+      { contact: { $regex: s, $options: 'i' } },
+      { email: { $regex: s, $options: 'i' } }
     ];
   }
 

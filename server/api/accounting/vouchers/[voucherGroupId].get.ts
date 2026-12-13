@@ -5,6 +5,7 @@ import User from '../../../models/User';
 import { requireAuthSession } from '../../../utils/auth';
 import { getSql, connectPostgres } from '../../../utils/pg.config';
 import { isPeriodLocked } from '../../../utils/accounting/period-lock.service';
+import { resolveAccountEmail } from '../../../utils/accounting/account-email-resolver';
 
 export default defineEventHandler(async (event) => {
   try {
@@ -224,6 +225,14 @@ export default defineEventHandler(async (event) => {
     const totalCredit = entries.reduce((s, e) => s + (Number(e.creditAmount) || 0), 0);
     const statutoryEntry = entries.find(e => e.statutory && Object.keys(e.statutory).length > 0);
 
+    const partyLeg =
+      entries.find(e => e.partyId) ||
+      entries.find(e => ['SUNDRY_DEBTORS', 'SUNDRY_CREDITORS', 'TRANSPORTER', 'BOTH', 'LABOR_LEADER'].includes(String(e.accountType || '').toUpperCase())) ||
+      entries.find(e => !['BANK', 'CASH', 'DUTIES_AND_TAXES'].includes(String(e.accountType || '').toUpperCase()));
+    const partyEmail = partyLeg
+      ? await resolveAccountEmail(firmIdObj, partyLeg.accountHead, partyLeg.partyId as any)
+      : null;
+
     // Resolve human-readable creator name if createdBy is an ObjectId or email
     let createdByDisplay = firstEntry.createdBy || 'System';
     let createdByName = '';
@@ -270,7 +279,9 @@ export default defineEventHandler(async (event) => {
         isEditable,
         notEditableReason,
         canDelete: isEditable,
-        notDeletableReason: notEditableReason
+        notDeletableReason: notEditableReason,
+        partyEmail,
+        partyName: partyLeg?.accountHead || null
       }
     };
   } catch (err: any) {

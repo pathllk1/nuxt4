@@ -225,6 +225,15 @@
               @click="downloadCreatedPDF" 
             />
             <UButton 
+              color="info" 
+              icon="i-heroicons-envelope" 
+              label="Email Party" 
+              class="font-bold cursor-pointer"
+              :disabled="!createdPartyEmail"
+              :title="createdPartyEmail ? `Send PDF to ${createdPartyEmail}` : 'Party has no valid email ID'"
+              @click="showCreatedEmailModal = true" 
+            />
+            <UButton 
               color="success" 
               icon="i-heroicons-table-cells" 
               label="Export Excel (E)" 
@@ -242,6 +251,20 @@
         </div>
       </template>
     </UModal>
+
+    <!-- Keyboard Cheatsheet (F1 / ?) -->
+    <EmailDocumentModal
+      v-if="createdBill"
+      v-model="showCreatedEmailModal"
+      title="Email Service Invoice"
+      :subtitle="`${createdBill?.bno || ''} • ${createdBill?.partyName || selectedParty?.name || ''}`"
+      :attachment-name="`Invoice_${String(createdBill?.bno || 'ASI').replace(/[^a-zA-Z0-9._-]/g, '_')}.pdf`"
+      :default-to="createdPartyEmail || ''"
+      :lock-recipient="true"
+      :default-subject="`Tax Invoice ${createdBill?.bno || ''}`"
+      :default-message="`Please find attached Service Invoice #${createdBill?.bno || ''} for your records.`"
+      :send-handler="sendCreatedBillEmail"
+    />
 
     <!-- Keyboard Cheatsheet (F1 / ?) -->
     <UModal v-model:open="showHelpModal" title="Service Invoice Keyboard Cheatsheet">
@@ -353,6 +376,8 @@ import LedgerCartManager from '@/components/accounting/LedgerCartManager.vue';
 import LedgerModal from '@/components/accounting/LedgerModal.vue';
 import PartyModal from '@/components/accounting/PartyModal.vue';
 import OtherChargesModal from '@/components/accounting/OtherChargesModal.vue';
+import EmailDocumentModal, { type EmailDocumentSendContext } from '@/components/accounting/EmailDocumentModal.vue';
+import { resolveEntityEmail } from '~~/shared/utils/email-validation';
 import { useKeyboardNavigation } from '@/composables/useKeyboardNavigation';
 
 const router = useRouter();
@@ -393,6 +418,8 @@ const showCreatePartyModal = ref(false);
 const showEditPartyModal = ref(false);
 const selectedPartyToEdit = ref<any>(null);
 const showOtherChargesModal = ref(false);
+const showCreatedEmailModal = ref(false);
+const createdPartyEmail = ref<string | null>(null);
 const showSuccessModal = ref(false);
 const showHelpModal = ref(false);
 const createdBill = ref<any>(null);
@@ -920,6 +947,7 @@ async function handleSave() {
       otherCharges: otherCharges.value,
     });
     createdBill.value = response.data;
+    createdPartyEmail.value = resolveEntityEmail(response.data) || resolveEntityEmail(selectedParty.value);
     showSuccessModal.value = true;
   } catch (err: any) {
     toast.add({ title: 'Save Failed', description: saveError.value || 'Failed to save invoice', color: 'error' });
@@ -947,6 +975,8 @@ function resetForm() {
     narration: '',
   };
   createdBill.value = null;
+  createdPartyEmail.value = null;
+  showCreatedEmailModal.value = false;
   fetchNextBillNo();
   nextTick(() => {
     firstInputRef.value?.focus();
@@ -961,6 +991,17 @@ function resetForm() {
 function closeSuccess() {
   showSuccessModal.value = false;
   resetForm();
+}
+
+async function sendCreatedBillEmail(ctx: EmailDocumentSendContext) {
+  if (!createdBill.value?._id) throw new Error('Bill ID missing');
+  return api.post(`/accounting/bills/${createdBill.value._id}/email`, {
+    ...ctx.smtp,
+    to: ctx.to,
+    cc: ctx.cc,
+    subject: ctx.subject,
+    message: ctx.message,
+  });
 }
 
 async function downloadCreatedPDF() {
@@ -982,6 +1023,7 @@ async function downloadCreatedExcel() {
 }
 
 function handleSuccessModalKeydown(e: KeyboardEvent) {
+  if (showCreatedEmailModal.value) return;
   if (e.key === 'p' || e.key === 'P') {
     e.preventDefault();
     downloadCreatedPDF();
@@ -1057,6 +1099,7 @@ function handleGlobalKeydown(e: KeyboardEvent) {
     showEditPartyModal.value ||
     showOtherChargesModal.value ||
     showSuccessModal.value ||
+    showCreatedEmailModal.value ||
     showHelpModal.value
   ) {
     return;

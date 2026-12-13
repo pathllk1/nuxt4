@@ -8,6 +8,7 @@ export interface IGstLocation {
   city?: string;
   pincode?: string;
   contact?: string;
+  email?: string;
   isPrimary: boolean;
 }
 
@@ -16,6 +17,7 @@ export interface IParty extends Document {
   name: string;
   gstin: string;
   contact?: string;
+  email?: string;
   state?: string;
   stateCode?: string;
   address?: string;
@@ -47,6 +49,7 @@ const PartySchema: Schema = new Schema(
     name: { type: String, required: true },
     gstin: { type: String, default: 'UNREGISTERED' },
     contact: { type: String },
+    email: { type: String, trim: true, lowercase: true },
     state: { type: String },
     stateCode: { type: String },
     address: { type: String },
@@ -66,6 +69,7 @@ const PartySchema: Schema = new Schema(
         city: { type: String },
         pincode: { type: String },
         contact: { type: String },
+        email: { type: String, trim: true, lowercase: true },
         isPrimary: { type: Boolean, default: false },
       },
     ],

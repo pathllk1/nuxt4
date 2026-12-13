@@ -3,47 +3,12 @@ import pdfMake from 'pdfmake';
 // @ts-ignore - pdfkit for safe image validation
 import PDFDocument from 'pdfkit';
 import { parseDocument, DomUtils } from 'htmlparser2';
-import { dejavuVfs } from './accounting/vfs-dejavu-fonts';
+import { ensurePdfMakeFonts } from './pdfmake-fonts';
 import { formatDateTime } from '~~/shared/utils/date-format';
 import { formatExportTimestamp } from './date-export';
 
 // Register in-memory VFS fonts for serverless & local environments
-if ((pdfMake as any).virtualfs) {
-  for (const [fontFile, base64Data] of Object.entries(dejavuVfs)) {
-    (pdfMake as any).virtualfs.writeFileSync(fontFile, base64Data, 'base64');
-  }
-}
-
-const fonts = {
-  DejaVuSans: {
-    normal: 'DejaVuSans.ttf',
-    bold: 'DejaVuSans-Bold.ttf',
-    italics: 'DejaVuSans-Oblique.ttf',
-    bolditalics: 'DejaVuSans-BoldOblique.ttf',
-  },
-  Helvetica: {
-    normal: 'Helvetica',
-    bold: 'Helvetica-Bold',
-    italics: 'Helvetica-Oblique',
-    bolditalics: 'Helvetica-BoldOblique',
-  }
-};
-
-if (typeof (pdfMake as any).addFonts === 'function') {
-  (pdfMake as any).addFonts(fonts);
-} else {
-  (pdfMake as any).setFonts({
-    ...((pdfMake as any).fonts || {}),
-    ...fonts,
-  });
-}
-
-if (typeof (pdfMake as any).setUrlAccessPolicy === 'function') {
-  (pdfMake as any).setUrlAccessPolicy(() => false);
-}
-if (typeof (pdfMake as any).setLocalAccessPolicy === 'function') {
-  (pdfMake as any).setLocalAccessPolicy(() => true);
-}
+ensurePdfMakeFonts(pdfMake);
 
 function stripHtmlToText(html: string): string {
   if (!html) return '';
@@ -652,6 +617,7 @@ export async function generateMailPdfBuffer(options: {
     content
   };
 
+  ensurePdfMakeFonts(pdfMake);
   const doc = (pdfMake as any).createPdf(docDefinition);
   const buffer = await doc.getBuffer();
   return Buffer.from(buffer);

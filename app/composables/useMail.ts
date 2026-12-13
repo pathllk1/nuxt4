@@ -47,7 +47,7 @@ const composerData = ref<MailComposerData>({});
 
 export function useMail() {
   const { apiFetch } = useAuth();
-  const { isVaultUnlocked, buildEphemeralPayload } = useMailVault();
+  const { isVaultUnlocked, autoUnlockIfPossible, unlockVault, buildEphemeralPayload } = useMailVault();
   const toast = useToast();
 
   const activeFolder = computed(() => {
@@ -472,6 +472,27 @@ export function useMail() {
     isComposerOpen.value = false;
   }
 
+  // 9b. Prepare ephemeral SMTP payload for any module (Accounting Bills, Statements, Reports)
+  async function getEphemeralSmtpPayload(targetAccount?: MailAccount | null) {
+    if (accounts.value.length === 0) {
+      await fetchAccounts();
+    }
+    const account = targetAccount || activeAccount.value || accounts.value[0] || null;
+    if (!account) return null;
+
+    if (!isVaultUnlocked.value) {
+      await autoUnlockIfPossible(account.encryptedVaultBlob);
+    }
+    const ephemeral = await buildEphemeralPayload(account);
+    if (!ephemeral) return null;
+
+    return {
+      ...ephemeral,
+      displayName: account.displayName || account.emailAddress,
+      from: account.emailAddress,
+    };
+  }
+
   // 9. Send Email
   async function sendEmail(payload: {
     to: string[];
@@ -567,7 +588,11 @@ export function useMail() {
     checkAndRunDailyAutoSync,
     openComposer,
     closeComposer,
-    sendEmail
+    sendEmail,
+    getEphemeralSmtpPayload,
+    isVaultUnlocked,
+    unlockVault,
+    autoUnlockIfPossible
   };
 }
 

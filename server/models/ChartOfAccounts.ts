@@ -12,6 +12,7 @@ export interface IChartOfAccounts extends Document {
   aadhaar_number?: string | null;
   gstin?: string | null;
   phone?: string | null;
+  email?: string | null;
   hsn_sac?: string | null;
   gst_rate?: number | null;
   description?: string | null;
@@ -77,6 +78,12 @@ const chartOfAccountsSchema = new Schema<IChartOfAccounts>(
       type: String,
       default: null,
       trim: true,
+    },
+    email: {
+      type: String,
+      default: null,
+      trim: true,
+      lowercase: true,
     },
     hsn_sac: {
       type: String,

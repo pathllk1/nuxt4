@@ -4,6 +4,7 @@ import { useRouter, useRoute } from 'vue-router';
 import { useGst } from '@/composables/useGst';
 import { useApi } from '@/utils/api';
 import Gstr2aImport from '@/components/accounting/Gstr2aImport.vue';
+import EmailDocumentModal, { type EmailDocumentSendContext } from '@/components/accounting/EmailDocumentModal.vue';
 
 const router = useRouter();
 const route = useRoute();
@@ -30,6 +31,27 @@ const firmGstins = ref<any[]>([]);
 const activeMainTab = ref(route.query.tab === 'gstr2a' ? 'gstr2a' : 'gstr1');
 const activeGSTR1Tab = ref('b2b');
 const showValidationModal = ref(false);
+const showGstEmailModal = ref(false);
+
+const activeGstReportType = computed(() => (activeMainTab.value === 'gstr3b' ? 'GSTR3B' : 'GSTR1'));
+const gstAttachmentName = computed(() => {
+  const safeGstin = (firmGstin.value || 'REPORT').replace(/[^a-zA-Z0-9_-]/g, '_');
+  return `${activeGstReportType.value}_${safeGstin}.pdf`;
+});
+const sendGstReportEmail = async (ctx: EmailDocumentSendContext) => {
+  const dates = getDates();
+  return api.post('/accounting/gst/email', {
+    ...ctx.smtp,
+    reportType: activeGstReportType.value,
+    startDate: dates.startDate,
+    endDate: dates.endDate,
+    firmGstin: firmGstin.value,
+    to: ctx.to,
+    cc: ctx.cc,
+    subject: ctx.subject,
+    message: ctx.message,
+  });
+};
 
 watch(() => route.query.tab, (newTab) => {
   if (newTab === 'gstr2a' || newTab === 'gstr1' || newTab === 'gstr3b') {
@@ -299,6 +321,16 @@ const gstr1TabConfig = computed(() => {
             :disabled="!currentGSTR1 || loading"
             @click="onExportPDF"
           />
+          <UButton
+            color="info"
+            variant="outline"
+            icon="i-heroicons-envelope"
+            label="Email Report"
+            size="sm"
+            class="font-bold text-xs h-8 cursor-pointer"
+            :disabled="!currentGSTR1 || loading"
+            @click="showGstEmailModal = true"
+          />
         </template>
         
         <template v-else-if="activeMainTab === 'gstr3b'">
@@ -311,6 +343,16 @@ const gstr1TabConfig = computed(() => {
             class="font-bold text-xs h-8"
             :disabled="!currentGSTR3B || loading"
             @click="onExport3BPDF"
+          />
+          <UButton
+            color="info"
+            variant="outline"
+            icon="i-heroicons-envelope"
+            label="Email Report"
+            size="sm"
+            class="font-bold text-xs h-8 cursor-pointer"
+            :disabled="!currentGSTR3B || loading"
+            @click="showGstEmailModal = true"
           />
         </template>
       </div>
@@ -512,6 +554,18 @@ const gstr1TabConfig = computed(() => {
         </UCard>
       </div>
     </div>
+
+    <!-- Validation Modal -->
+    <EmailDocumentModal
+      v-model="showGstEmailModal"
+      :title="`Email ${activeGstReportType} Return`"
+      :subtitle="`Period ${reportMonth || 'Current'}${firmGstin ? ' • ' + firmGstin : ''}`"
+      :attachment-name="gstAttachmentName"
+      :default-subject="`${activeGstReportType} Return Summary (${reportMonth || 'Current'})`"
+      :default-message="`Please find attached the ${activeGstReportType} return summary PDF for ${reportMonth || 'the selected period'}.`"
+      :allow-contact-suggestions="true"
+      :send-handler="sendGstReportEmail"
+    />
 
     <!-- Validation Modal -->
     <UModal v-model:open="showValidationModal" title="Statutory GSTR-1 Validation Report">

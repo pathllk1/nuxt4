@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import Ledger from '../../models/Ledger';
 import { requireAuthSession } from '../../utils/auth';
 import { LedgerService } from '../../utils/accounting/ledger.service';
+import { resolveAccountEmail } from '../../utils/accounting/account-email-resolver';
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuthSession(event);
@@ -14,10 +15,16 @@ export default defineEventHandler(async (event) => {
 
   // If a specific accountHead is requested, return full statement model with starting balance & running balances
   if (accountHead) {
-    const statement = await LedgerService.getLedger(firmIdObj, String(accountHead), fDate, tDate);
+    const [statement, accountEmail] = await Promise.all([
+      LedgerService.getLedger(firmIdObj, String(accountHead), fDate, tDate),
+      resolveAccountEmail(firmIdObj, String(accountHead)),
+    ]);
     return {
       success: true,
-      data: statement
+      data: {
+        ...statement,
+        accountEmail,
+      }
     };
   }
 

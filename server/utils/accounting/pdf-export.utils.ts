@@ -6,48 +6,12 @@ import Bill from '../../models/Bill';
 import Party from '../../models/Party';
 import BankAccount from '../../models/BankAccount';
 import FirmSettings from '../../models/FirmSettings';
-import { dejavuVfs } from './vfs-dejavu-fonts';
+import { ensurePdfMakeFonts } from '../pdfmake-fonts';
 import { formatDate } from '~~/shared/utils/date-format';
 import { formatExportToday, formatExportTimestamp } from '../date-export';
 
 // Register in-memory VFS fonts for serverless (Vercel) & local environments
-if ((pdfMake as any).virtualfs) {
-  for (const [fontFile, base64Data] of Object.entries(dejavuVfs)) {
-    (pdfMake as any).virtualfs.writeFileSync(fontFile, base64Data, 'base64');
-  }
-}
-
-const fonts = {
-  DejaVuSans: {
-    normal: 'DejaVuSans.ttf',
-    bold: 'DejaVuSans-Bold.ttf',
-    italics: 'DejaVuSans-Oblique.ttf',
-    bolditalics: 'DejaVuSans-BoldOblique.ttf',
-  },
-  Helvetica: {
-    normal: 'Helvetica',
-    bold: 'Helvetica-Bold',
-    italics: 'Helvetica-Oblique',
-    bolditalics: 'Helvetica-BoldOblique',
-  }
-};
-
-if (typeof (pdfMake as any).addFonts === 'function') {
-  (pdfMake as any).addFonts(fonts);
-} else {
-  (pdfMake as any).setFonts({
-    ...((pdfMake as any).fonts || {}),
-    ...fonts,
-  });
-}
-
-// Silence pdfMake security warnings by setting explicit access policies
-if (typeof (pdfMake as any).setUrlAccessPolicy === 'function') {
-  (pdfMake as any).setUrlAccessPolicy(() => false);
-}
-if (typeof (pdfMake as any).setLocalAccessPolicy === 'function') {
-  (pdfMake as any).setLocalAccessPolicy(() => true);
-}
+ensurePdfMakeFonts(pdfMake);
 
 const C = {
   primary: '#0F172A',      // Crisp deep charcoal/black for titles & headers
@@ -180,24 +144,8 @@ export async function createPdfBufferFromDocDef(docDefinition: any): Promise<Buf
   if (!docDefinition.defaultStyle) docDefinition.defaultStyle = {};
   if (!docDefinition.defaultStyle.font) docDefinition.defaultStyle.font = 'DejaVuSans';
 
-  // Ensure VFS is populated on every invocation (fail-safe for serverless warmup / cold starts)
-  if ((pdfMake as any).virtualfs) {
-    for (const [fontFile, base64Data] of Object.entries(dejavuVfs)) {
-      if (!(pdfMake as any).virtualfs.existsSync(fontFile)) {
-        (pdfMake as any).virtualfs.writeFileSync(fontFile, base64Data, 'base64');
-      }
-    }
-  }
-
-  // Ensure DejaVuSans & Helvetica fonts are registered (fail-safe against singleton clobbering)
-  if (typeof (pdfMake as any).addFonts === 'function') {
-    (pdfMake as any).addFonts(fonts);
-  } else {
-    (pdfMake as any).setFonts({
-      ...((pdfMake as any).fonts || {}),
-      ...fonts,
-    });
-  }
+  // Ensure VFS and fonts are populated on every invocation (fail-safe for serverless warmup / cold starts)
+  ensurePdfMakeFonts(pdfMake);
 
   const doc = (pdfMake as any).createPdf(docDefinition);
   const stream = await doc.getStream();
@@ -322,10 +270,11 @@ export async function exportSingleBillToPdfBuffer(bill: any, firm: any, printCon
   const hsnSummary = buildHsnSummary(billObj, items, otherCharges, gstEnabled);
   const isPurchase = btype.toUpperCase() === 'PURCHASE';
 
-  let buyerName = (billObj.partyName || (billObj.party as any)?.name || '').trim();
+  let buyerName = (billObj.partyName || (billObj.party as any)?.name || (billObj.partyId as any)?.name || (billObj.partyId as any)?.firm || '').trim();
   if (!buyerName && billObj.partyId) {
     try {
-      const pDoc = await Party.findById(billObj.partyId).select('name firm').lean();
+      const partyRefId = (billObj.partyId as any)?._id || billObj.partyId;
+      const pDoc = await Party.findById(partyRefId).select('name firm').lean();
       if (pDoc) buyerName = ((pDoc as any).name || (pDoc as any).firm || '').trim();
     } catch {
       // ignore

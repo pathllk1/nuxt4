@@ -51,6 +51,18 @@
               <button
                 v-if="voucherData"
                 type="button"
+                @click="showEmailModal = true"
+                :disabled="loading || !canSendVoucherEmail"
+                :title="voucherEmailTooltip"
+                class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 disabled:cursor-not-allowed text-white flex items-center gap-1.5 transition-colors cursor-pointer text-xs font-bold shadow-2xs"
+              >
+                <UIcon name="i-heroicons-envelope" class="w-4 h-4" />
+                <span class="hidden sm:inline">Email</span>
+              </button>
+
+              <button
+                v-if="voucherData"
+                type="button"
                 @click="printVoucher"
                 class="px-3 py-1.5 rounded-xl bg-white dark:bg-zinc-800 hover:bg-slate-50 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-200 flex items-center gap-1.5 transition-colors cursor-pointer border border-slate-200 dark:border-zinc-700 text-xs font-bold shadow-2xs"
                 title="Print Voucher PDF"
@@ -298,6 +310,19 @@
         </div>
       </div>
     </Transition>
+
+    <EmailDocumentModal
+      v-if="voucherData"
+      v-model="showEmailModal"
+      :title="`Email ${voucherData.vtype || 'Voucher'}`"
+      :subtitle="`#${voucherData.voucherNo || voucherId}${voucherData.partyName ? ' • ' + voucherData.partyName : ''}`"
+      :attachment-name="voucherAttachmentName"
+      :default-to="voucherPartyEmail || ''"
+      :lock-recipient="true"
+      :default-subject="`${voucherData.vtype || 'Accounting'} Voucher #${voucherData.voucherNo || voucherId}`"
+      :default-message="`Please find attached ${String(voucherData.vtype || 'accounting').toLowerCase()} voucher #${voucherData.voucherNo || voucherId} for your records.`"
+      :send-handler="sendVoucherEmail"
+    />
   </Teleport>
 </template>
 
@@ -305,6 +330,9 @@
 import { ref, computed, watch } from 'vue';
 import { useAccounting } from '@/composables/useAccounting';
 import { useConfirm } from '@/composables/useConfirm';
+import { useApi } from '@/utils/api';
+import { isValidEmail, normalizeEmail } from '~~/shared/utils/email-validation';
+import EmailDocumentModal, { type EmailDocumentSendContext } from '@/components/accounting/EmailDocumentModal.vue';
 
 const props = withDefaults(defineProps<{
   modelValue: boolean;
@@ -534,5 +562,34 @@ function printVoucher() {
   if (!voucherData.value) return;
   const targetId = voucherData.value.voucherGroupId || voucherData.value.voucherNo;
   window.open(`/api/accounting/vouchers/${encodeURIComponent(targetId)}/pdf`, '_blank');
+}
+
+const api = useApi();
+const showEmailModal = ref(false);
+const voucherPartyEmail = computed(() => {
+  const normalized = normalizeEmail(voucherData.value?.partyEmail);
+  return normalized && isValidEmail(normalized) ? normalized : null;
+});
+const canSendVoucherEmail = computed(() => Boolean(voucherData.value && !voucherData.value.isReversed && voucherPartyEmail.value));
+const voucherEmailTooltip = computed(() => {
+  if (!voucherData.value) return 'Loading voucher...';
+  if (voucherData.value.isReversed) return 'Voided / reversed vouchers cannot be emailed';
+  if (!voucherPartyEmail.value) return 'Associated party has no valid email ID — add email in Party Master to enable';
+  return `Send Voucher PDF to ${voucherPartyEmail.value}`;
+});
+const voucherAttachmentName = computed(() => {
+  const safeId = String(voucherData.value?.voucherNo || props.voucherId || 'Voucher').replace(/[^a-zA-Z0-9_-]/g, '_');
+  return `Voucher_${safeId}.pdf`;
+});
+async function sendVoucherEmail(ctx: EmailDocumentSendContext) {
+  const targetId = voucherData.value?.voucherGroupId || voucherData.value?.voucherNo || props.voucherId;
+  if (!targetId) throw new Error('Voucher ID missing');
+  return api.post(`/accounting/vouchers/${encodeURIComponent(targetId)}/email`, {
+    ...ctx.smtp,
+    to: ctx.to,
+    cc: ctx.cc,
+    subject: ctx.subject,
+    message: ctx.message,
+  });
 }
 </script>

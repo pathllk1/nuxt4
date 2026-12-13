@@ -189,6 +189,15 @@
               @click="downloadCreatedPDF" 
             />
             <UButton 
+              color="info" 
+              icon="i-heroicons-envelope" 
+              label="Email Party" 
+              class="font-bold print-btn"
+              :disabled="!createdPartyEmail"
+              :title="createdPartyEmail ? `Send PDF to ${createdPartyEmail}` : 'Party has no valid email ID'"
+              @click="showCreatedEmailModal = true" 
+            />
+            <UButton 
               color="success" 
               icon="i-heroicons-table-cells" 
               label="Export Excel (E)" 
@@ -206,6 +215,20 @@
         </div>
       </template>
     </UModal>
+
+    <!-- Keyboard Shortcuts Cheatsheet Modal (F1 / ?) -->
+    <EmailDocumentModal
+      v-if="createdBill"
+      v-model="showCreatedEmailModal"
+      :title="`Email ${createdBill?.btype === 'PROFORMA' ? 'Proforma Invoice' : (createdBill?.btype === 'DELIVERY_NOTE' ? 'Delivery Challan' : 'Tax Invoice')}`"
+      :subtitle="`${createdBill?.bno || ''} • ${createdBill?.partyName || state.selectedParty?.name || ''}`"
+      :attachment-name="`Invoice_${String(createdBill?.bno || 'invoice').replace(/[^a-zA-Z0-9._-]/g, '_')}.pdf`"
+      :default-to="createdPartyEmail || ''"
+      :lock-recipient="true"
+      :default-subject="`${createdBill?.btype === 'PROFORMA' ? 'Proforma Invoice' : (createdBill?.btype === 'DELIVERY_NOTE' ? 'Delivery Challan' : 'Tax Invoice')} ${createdBill?.bno || ''}`"
+      :default-message="`Please find attached document #${createdBill?.bno || ''} for your records.`"
+      :send-handler="sendCreatedBillEmail"
+    />
 
     <!-- Keyboard Shortcuts Cheatsheet Modal (F1 / ?) -->
     <UModal v-model:open="showHelpModal" title="Sales Invoice Keyboard Cheatsheet">
@@ -329,6 +352,8 @@ import EditStockModal from '@/components/inventory/EditStockModal.vue';
 import PartyModal from '@/components/accounting/PartyModal.vue';
 import OtherChargesModal from '@/components/accounting/OtherChargesModal.vue';
 import PrintConfigModal from '@/components/accounting/PrintConfigModal.vue';
+import EmailDocumentModal, { type EmailDocumentSendContext } from '@/components/accounting/EmailDocumentModal.vue';
+import { resolveEntityEmail } from '~~/shared/utils/email-validation';
 import { api } from '@/utils/api';
 import { useKeyboardNavigation } from '@/composables/useKeyboardNavigation';
 import { useConfirm } from '@/composables/useConfirm';
@@ -629,6 +654,7 @@ function handlePartyDrawerKeydown(e: KeyboardEvent) {
 }
 
 function handlePrintModalKeydown(e: KeyboardEvent) {
+  if (showCreatedEmailModal.value) return;
   if (e.key === 'p' || e.key === 'P') {
     e.preventDefault();
     downloadCreatedPDF();
@@ -673,8 +699,24 @@ function resetFormState() {
   state.returnFromBillId = null;
   originalQtyMap.value = {};
   createdBill.value = null;
+  createdPartyEmail.value = null;
+  showCreatedEmailModal.value = false;
   fetchNextBillNo(state.meta.btype);
   fetchData();
+}
+
+const showCreatedEmailModal = ref(false);
+const createdPartyEmail = ref<string | null>(null);
+
+async function sendCreatedBillEmail(ctx: EmailDocumentSendContext) {
+  if (!createdBill.value?._id) throw new Error('Bill ID missing');
+  return api.post(`/accounting/bills/${createdBill.value._id}/email`, {
+    ...ctx.smtp,
+    to: ctx.to,
+    cc: ctx.cc,
+    subject: ctx.subject,
+    message: ctx.message,
+  });
 }
 
 async function downloadCreatedPDF() {
@@ -1250,6 +1292,7 @@ async function saveInvoice() {
 
     if (res.success) {
       createdBill.value = res.data || { _id: route.params.id, bno: state.meta.billNo };
+      createdPartyEmail.value = resolveEntityEmail(res.data) || resolveEntityEmail(state.selectedParty);
       showPrintModal.value = true;
     }
   } catch (err: any) {

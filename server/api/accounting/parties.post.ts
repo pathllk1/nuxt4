@@ -4,6 +4,7 @@ import { resolveLedgerPostingAccount } from '../../utils/accounting/ledger-accou
 import { OpeningBalanceService } from '../../utils/accounting/opening-balance.service';
 import { requireAuthSession } from '../../utils/auth';
 import { GST_STATE_CODE_MAP } from '../../utils/accounting/gst-address-helper';
+import { isValidEmail, normalizeEmail } from '~~/shared/utils/email-validation';
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuthSession(event);
@@ -12,6 +13,12 @@ export default defineEventHandler(async (event) => {
   if (!body.name) {
     throw createError({ statusCode: 400, statusMessage: 'Party name is required' });
   }
+
+  const rawEmail = body.email !== undefined ? String(body.email || '').trim() : '';
+  if (rawEmail && !isValidEmail(rawEmail)) {
+    throw createError({ statusCode: 400, statusMessage: 'Invalid email address format' });
+  }
+  const normalizedEmail = (rawEmail ? normalizeEmail(rawEmail) : undefined) ?? undefined;
 
   const firmIdObj = new mongoose.Types.ObjectId(String(user.firm_id));
 
@@ -47,6 +54,7 @@ export default defineEventHandler(async (event) => {
     name: body.name.trim(),
     gstin: rawGstin,
     contact: body.contact,
+    email: normalizedEmail,
     state: pState,
     stateCode: pStateCode,
     address: body.address,

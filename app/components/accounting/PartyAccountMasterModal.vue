@@ -138,6 +138,20 @@
                 />
               </div>
 
+              <!-- Email ID (For Party, Labor, Staff, Loans, Capital) -->
+              <div class="flex-1 min-w-[200px] space-y-1" v-if="requiresContact">
+                <label class="block text-[9px] font-black text-slate-500 dark:text-zinc-400 uppercase tracking-wider">
+                  Email ID
+                </label>
+                <input
+                  type="email"
+                  v-model="form.email"
+                  placeholder="billing@company.com"
+                  class="w-full px-3 py-2 bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-xl focus:border-emerald-500 outline-none font-bold text-xs text-slate-900 dark:text-white"
+                  @keydown.enter.prevent="onInputEnter($event)"
+                />
+              </div>
+
               <!-- PAN Number (For Party, Labor, Staff, Loans, Capital, Payees, Subcontractors) -->
               <div class="flex-1 min-w-[160px] space-y-1" v-if="requiresPan">
                 <label class="block text-[9px] font-black text-slate-500 dark:text-zinc-400 uppercase tracking-wider">
@@ -552,6 +566,7 @@
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
 import { useApi } from '@/utils/api';
 import { gstinCaptchaState, useGstinLookup } from '@/composables/useGstinLookup';
+import { isValidEmail, normalizeEmail } from '~~/shared/utils/email-validation';
 
 const props = defineProps<{
   modelValue: boolean;
@@ -639,6 +654,7 @@ const form = ref({
   account_name: '',
   account_type: 'SUNDRY_DEBTORS',
   phone: '',
+  email: '',
   pan: '',
   aadhaar_number: '',
   bank_name: '',
@@ -808,6 +824,7 @@ function resetForm() {
     account_name: '',
     account_type: initialType,
     phone: '',
+    email: '',
     pan: '',
     aadhaar_number: '',
     bank_name: '',
@@ -925,6 +942,7 @@ function hydrateInitialData(data: any) {
   }
 
   if (data.phone || data.contact) form.value.phone = data.phone || data.contact;
+  if (data.email) form.value.email = String(data.email).trim().toLowerCase();
   if (data.pan) form.value.pan = data.pan;
   if (data.aadhaar_number || data.aadhaar) form.value.aadhaar_number = data.aadhaar_number || data.aadhaar;
   if (data.bank_name || data.bankName) form.value.bank_name = data.bank_name || data.bankName;
@@ -1021,6 +1039,7 @@ async function loadAccount(id: string) {
         pincode: partyMatch?.pincode || partyMatch?.pin || match?.pincode || match?.pin || '',
         pan: match?.pan || partyMatch?.pan || '',
         phone: match?.phone || partyMatch?.contact || partyMatch?.phone || '',
+        email: match?.email || partyMatch?.email || '',
         opening_balance: match?.opening_balance ?? partyMatch?.openingBalance ?? 0,
         balance_type: match?.balance_type || partyMatch?.balanceType || 'DR',
         gstLocations: (partyMatch?.gstLocations && partyMatch.gstLocations.length > 0)
@@ -1261,6 +1280,12 @@ async function saveMasterRecord() {
     return;
   }
 
+  const normalizedEmail = normalizeEmail(form.value.email);
+  if (normalizedEmail && !isValidEmail(normalizedEmail)) {
+    toast.add({ title: 'Invalid Email ID', description: 'Please enter a valid email address or leave it blank', color: 'error' });
+    return;
+  }
+
   isSaving.value = true;
   try {
     const payload = {
@@ -1269,6 +1294,7 @@ async function saveMasterRecord() {
       account_type: form.value.account_type,
       phone: form.value.phone,
       contact: form.value.phone,
+      email: normalizedEmail,
       pan: form.value.pan ? form.value.pan.toUpperCase() : null,
       aadhaar_number: form.value.aadhaar_number || null,
       bank_name: form.value.bank_name || null,

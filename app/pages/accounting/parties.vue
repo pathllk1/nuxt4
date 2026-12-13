@@ -94,7 +94,7 @@
       <div class="flex-1 w-full max-w-xl">
         <UInput 
           v-model="searchQuery" 
-          placeholder="Search by name, GSTIN, PAN, or state..." 
+          placeholder="Search by name, GSTIN, PAN, email, or state..." 
           icon="i-heroicons-magnifying-glass"
           size="sm"
           class="w-full" 
@@ -181,6 +181,14 @@
               <p class="text-[8px] font-bold uppercase text-slate-400 mb-0.5">PAN</p>
               <p class="font-mono font-bold text-slate-800 text-[10px] truncate uppercase">{{ party.pan || '—' }}</p>
             </div>
+          </div>
+
+          <!-- Email Row -->
+          <div class="bg-slate-50 rounded-lg p-1.5 border border-slate-200/80 flex items-center justify-between gap-2">
+            <span class="text-[8px] font-bold uppercase text-slate-400 shrink-0">Email</span>
+            <span class="font-medium text-slate-700 text-[10px] truncate" :title="party.email || 'Not configured'">
+              {{ party.email || '—' }}
+            </span>
           </div>
         </div>
 
@@ -343,6 +351,7 @@ const filteredParties = computed(() => {
       p.name?.toLowerCase().includes(q) ||
       p.gstin?.toLowerCase().includes(q) ||
       p.pan?.toLowerCase().includes(q) ||
+      p.email?.toLowerCase().includes(q) ||
       p.state?.toLowerCase().includes(q);
     
     const matchesType = typeFilter.value === 'ALL' || !typeFilter.value || p.partyType === typeFilter.value;

@@ -184,6 +184,7 @@ export default defineEventHandler(async (event) => {
     const resolvedGstin = acc.gstin || (party?.gstin && party.gstin !== 'UNREGISTERED' ? party.gstin : null);
     const resolvedPan = acc.pan || party?.pan || null;
     const resolvedPhone = acc.phone || party?.contact || party?.phone || null;
+    const resolvedEmail = acc.email || party?.email || null;
     const resolvedAddress = acc.address || party?.address || null;
     const resolvedPin = acc.pin || acc.pincode || party?.pin || party?.pincode || null;
     const rawGstLocations = (acc.gstLocations && acc.gstLocations.length > 0) ? acc.gstLocations : (party?.gstLocations || []);
@@ -218,6 +219,7 @@ export default defineEventHandler(async (event) => {
       pan: resolvedPan,
       gstin: resolvedGstin,
       phone: resolvedPhone,
+      email: resolvedEmail,
       address: resolvedAddress,
       state: resolvedState,
       stateCode: resolvedStateCode,

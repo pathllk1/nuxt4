@@ -8,6 +8,7 @@ import { getCurrentFinancialYear } from '~~/shared/utils/tax-calc';
 import { classifyAccountType } from '../../types/accounting';
 import { requireAuthSession } from '../../utils/auth';
 import { getSql, connectPostgres } from '../../utils/pg.config';
+import { isValidEmail, normalizeEmail } from '~~/shared/utils/email-validation';
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuthSession(event);
@@ -19,6 +20,25 @@ export default defineEventHandler(async (event) => {
   if (!name || !rawType) {
     throw createError({ statusCode: 400, statusMessage: 'Account name and type are required' });
   }
+
+  const rawEmail = body.email !== undefined ? String(body.email || '').trim() : '';
+  if (rawEmail && !isValidEmail(rawEmail)) {
+    throw createError({ statusCode: 400, statusMessage: 'Invalid email address format' });
+  }
+  const normalizedEmail = rawEmail ? normalizeEmail(rawEmail) : null;
+
+  const cleanedGstLocations = Array.isArray(body.gstLocations)
+    ? body.gstLocations.map((loc: any) => {
+        const locEmailRaw = loc?.email ? String(loc.email).trim() : '';
+        if (locEmailRaw && !isValidEmail(locEmailRaw)) {
+          throw createError({ statusCode: 400, statusMessage: `Invalid branch email address: ${locEmailRaw}` });
+        }
+        return {
+          ...loc,
+          email: locEmailRaw ? normalizeEmail(locEmailRaw) : undefined,
+        };
+      })
+    : [];
 
   // Normalize classification type
   let accountType = rawType;
@@ -90,6 +110,7 @@ export default defineEventHandler(async (event) => {
             name: name,
             gstin: primaryLoc.gstin || body.gstin || 'UNREGISTERED',
             contact: body.phone || body.contact || null,
+            email: normalizedEmail,
             state: primaryLoc.state || body.state || null,
             stateCode: primaryLoc.stateCode || body.stateCode || null,
             address: primaryLoc.address || body.address || null,
@@ -99,7 +120,7 @@ export default defineEventHandler(async (event) => {
             accountNumber: body.account_number || body.accountNumber || null,
             ifscCode: body.ifsc_code || body.ifscCode ? String(body.ifsc_code || body.ifscCode).trim().toUpperCase() : null,
             branchName: body.branch_name || body.branchName || null,
-            gstLocations: body.gstLocations || [],
+            gstLocations: cleanedGstLocations,
             partyType: partyType,
             openingBalance: openingBalance,
             balanceType: balanceType,
@@ -127,6 +148,7 @@ export default defineEventHandler(async (event) => {
           aadhaar_number: body.aadhaar_number || body.aadhaar ? String(body.aadhaar_number || body.aadhaar).trim() : null,
           gstin: body.gstin ? String(body.gstin).trim().toUpperCase() : null,
           phone: body.phone || body.contact ? String(body.phone || body.contact).trim() : null,
+          email: normalizedEmail,
           hsn_sac: body.hsn_sac ? String(body.hsn_sac).trim() : null,
           gst_rate: body.gst_rate != null ? parseFloat(body.gst_rate) || null : null,
           description: body.description ? String(body.description).trim() : null,

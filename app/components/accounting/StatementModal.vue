@@ -5,6 +5,9 @@ import { useAccounting } from '@/composables/useAccounting';
 import { useConfirm } from '@/composables/useConfirm';
 import VoucherDetailModal from './VoucherDetailModal.vue';
 import VoucherModal from './VoucherModal.vue';
+import EmailDocumentModal, { type EmailDocumentSendContext } from './EmailDocumentModal.vue';
+import { isValidEmail, normalizeEmail } from '~~/shared/utils/email-validation';
+import { formatDate as formatDisplayDate } from '@/utils/formatters';
 
 const props = defineProps<{
   modelValue: boolean;
@@ -32,7 +35,21 @@ const totalDebits = ref(0);
 const totalCredits = ref(0);
 const finalBalance = ref(0);
 const finalBalanceType = ref('DR');
+const accountEmail = ref<string | null>(null);
 const exportLoading = ref(false);
+const showEmailModal = ref(false);
+
+const canSendEmail = computed(() => Boolean(props.accountHead && accountEmail.value && isValidEmail(accountEmail.value)));
+const emailButtonTooltip = computed(() => {
+  if (!accountEmail.value) {
+    return 'Party/Account has no valid email ID — add email in Party Master to enable';
+  }
+  return `Send Ledger Statement PDF to ${accountEmail.value}`;
+});
+const ledgerAttachmentName = computed(() => {
+  const safeHead = String(props.accountHead || 'Account').replace(/[^a-zA-Z0-9._-]/g, '_');
+  return `Ledger_${safeHead}.pdf`;
+});
 
 const toast = useToast();
 const { confirm } = useConfirm();
@@ -81,6 +98,7 @@ const isOpen = computed({
 const loadStatement = async () => {
   if (!props.accountHead) return;
   loading.value = true;
+  accountEmail.value = null;
   try {
     const params = new URLSearchParams();
     params.append('accountHead', props.accountHead);
@@ -103,6 +121,8 @@ const loadStatement = async () => {
         totalCredits.value = response.data.totalCredits || 0;
         finalBalance.value = response.data.finalBalance || 0;
         finalBalanceType.value = response.data.finalBalanceType || 'DR';
+        const resolved = normalizeEmail(response.data.accountEmail);
+        accountEmail.value = resolved && isValidEmail(resolved) ? resolved : null;
       }
     }
   } catch (err: any) {
@@ -259,6 +279,19 @@ const onDownloadExcel = async () => {
 const triggerPrint = () => {
   window.print();
 };
+
+const sendStatementEmail = async (ctx: EmailDocumentSendContext) => {
+  return api.post('/accounting/ledger/email', {
+    ...ctx.smtp,
+    accountHead: props.accountHead,
+    fromDate: fromDate.value || undefined,
+    toDate: toDate.value || undefined,
+    to: ctx.to,
+    cc: ctx.cc,
+    subject: ctx.subject,
+    message: ctx.message,
+  });
+};
 </script>
 
 <template>
@@ -284,6 +317,17 @@ const triggerPrint = () => {
         </div>
         
         <div class="flex items-center gap-2">
+          <UButton 
+            color="primary" 
+            variant="subtle" 
+            icon="i-heroicons-envelope"
+            label="Email"
+            size="xs"
+            class="font-bold text-xs h-7 shadow-2xs border border-indigo-300 dark:border-indigo-700"
+            :disabled="loading || !canSendEmail"
+            :title="emailButtonTooltip"
+            @click="showEmailModal = true"
+          />
           <UButton 
             color="success" 
             variant="subtle" 
@@ -526,6 +570,18 @@ const triggerPrint = () => {
       :voucher-group-id="editingVoucherGroupId"
       :initial-data="editingVoucherData"
       @saved="handleVoucherSaved"
+    />
+
+    <EmailDocumentModal
+      v-model="showEmailModal"
+      title="Email Ledger Statement"
+      :subtitle="accountHead"
+      :attachment-name="ledgerAttachmentName"
+      :default-to="accountEmail || ''"
+      :lock-recipient="true"
+      :default-subject="`Account Statement: ${accountHead}`"
+      :default-message="`Please find attached the account statement for ${accountHead}${fromDate || toDate ? ` (${fromDate ? formatDisplayDate(fromDate, fromDate) : 'Beginning'} to ${toDate ? formatDisplayDate(toDate, toDate) : 'Today'})` : ''}. Closing balance: ${formatINR(finalBalance)} ${finalBalanceType}.`"
+      :send-handler="sendStatementEmail"
     />
   </div>
 </template>

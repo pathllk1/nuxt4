@@ -49,6 +49,17 @@
          </div>
          <div class="flex gap-1.5 h-8">
             <UButton 
+              color="info"
+              variant="outline"
+              icon="i-heroicons-envelope"
+              label="Email"
+              size="sm"
+              class="font-bold text-xs h-8 cursor-pointer"
+              :disabled="!accountHead || !ledgerAccountEmail"
+              :title="ledgerEmailTooltip"
+              @click="showEmailModal = true"
+            />
+            <UButton 
               color="success"
               variant="outline"
               icon="i-heroicons-arrow-down-tray"
@@ -190,6 +201,18 @@
       :initial-data="editingVoucherData"
       @saved="loadLedger"
     />
+
+    <EmailDocumentModal
+      v-model="showEmailModal"
+      title="Email Account Ledger"
+      :subtitle="accountHead"
+      :attachment-name="`Ledger_${String(accountHead || 'Account').replace(/[^a-zA-Z0-9._-]/g, '_')}.pdf`"
+      :default-to="ledgerAccountEmail || ''"
+      :lock-recipient="true"
+      :default-subject="`Account Statement: ${accountHead}`"
+      :default-message="`Please find attached the account statement for ${accountHead}. Closing balance: ${formatCurrency(currentBalance.balance)} ${currentBalance.balanceType}.`"
+      :send-handler="sendLedgerViewEmail"
+    />
   </div>
 </template>
 
@@ -201,9 +224,38 @@ import { formatCurrency, formatDate } from '@/utils/formatters';
 import AccountSelectMenu from '~/components/accounting/AccountSelectMenu.vue';
 import VoucherDetailModal from '~/components/accounting/VoucherDetailModal.vue';
 import VoucherModal from '~/components/accounting/VoucherModal.vue';
+import EmailDocumentModal, { type EmailDocumentSendContext } from '~/components/accounting/EmailDocumentModal.vue';
+import { useApi } from '@/utils/api';
+import { isValidEmail, normalizeEmail } from '~~/shared/utils/email-validation';
 
 const route = useRoute();
+const api = useApi();
 const { ledgerEntries, ledgerStatement, accountBalance, fetchLedger, fetchAccountBalance, fetchCOA, chartOfAccounts, exportLedgerPdf, exportLedgerExcel, getVoucher, loading } = useAccounting();
+
+const showEmailModal = ref(false);
+const ledgerAccountEmail = computed(() => {
+  const raw = ledgerStatement.value?.accountEmail
+    || chartOfAccounts.value.find((a: any) => a.account_name === accountHead.value)?.email;
+  const normalized = normalizeEmail(raw);
+  return normalized && isValidEmail(normalized) ? normalized : null;
+});
+const ledgerEmailTooltip = computed(() => {
+  if (!accountHead.value) return 'Select an account head first';
+  if (!ledgerAccountEmail.value) return 'Account/Party has no valid email ID — add email in Party Master to enable';
+  return `Send Ledger PDF to ${ledgerAccountEmail.value}`;
+});
+const sendLedgerViewEmail = async (ctx: EmailDocumentSendContext) => {
+  return api.post('/accounting/ledger/email', {
+    ...ctx.smtp,
+    accountHead: accountHead.value,
+    fromDate: filters.fromDate || undefined,
+    toDate: filters.toDate || undefined,
+    to: ctx.to,
+    cc: ctx.cc,
+    subject: ctx.subject,
+    message: ctx.message,
+  });
+};
 
 const exportLoading = ref(false);
 

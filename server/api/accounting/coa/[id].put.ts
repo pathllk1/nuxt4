@@ -8,6 +8,7 @@ import { getCurrentFinancialYear } from '~~/shared/utils/tax-calc';
 import { classifyAccountType } from '../../../types/accounting';
 import { requireAuthSession } from '../../../utils/auth';
 import { getSql, connectPostgres } from '../../../utils/pg.config';
+import { isValidEmail, normalizeEmail } from '~~/shared/utils/email-validation';
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuthSession(event);
@@ -32,6 +33,13 @@ export default defineEventHandler(async (event) => {
   if (body.aadhaar_number !== undefined || body.aadhaar !== undefined) update.aadhaar_number = (body.aadhaar_number || body.aadhaar) ? String(body.aadhaar_number || body.aadhaar).trim() : null;
   if (body.gstin !== undefined) update.gstin = body.gstin ? String(body.gstin).trim().toUpperCase() : null;
   if (body.phone !== undefined || body.contact !== undefined) update.phone = (body.phone || body.contact) ? String(body.phone || body.contact).trim() : null;
+  if (body.email !== undefined) {
+    const rawEmail = String(body.email || '').trim();
+    if (rawEmail && !isValidEmail(rawEmail)) {
+      throw createError({ statusCode: 400, statusMessage: 'Invalid email address format' });
+    }
+    update.email = rawEmail ? normalizeEmail(rawEmail) : null;
+  }
   if (body.hsn_sac !== undefined) update.hsn_sac = body.hsn_sac ? String(body.hsn_sac).trim() : null;
   if (body.gst_rate !== undefined) update.gst_rate = body.gst_rate != null ? parseFloat(body.gst_rate) || null : null;
   if (body.bank_name !== undefined || body.bankName !== undefined) update.bank_name = (body.bank_name || body.bankName) ? String(body.bank_name || body.bankName).trim() : null;
@@ -125,13 +133,27 @@ export default defineEventHandler(async (event) => {
       branchName: account.branch_name || null,
       partyType: partyType
     };
+    if (body.email !== undefined || account.email !== undefined) {
+      partyUpdate.email = account.email || null;
+    }
 
     if (primaryLoc.gstin || body.gstin) partyUpdate.gstin = primaryLoc.gstin || body.gstin;
     if (primaryLoc.state || body.state) partyUpdate.state = primaryLoc.state || body.state;
     if (primaryLoc.stateCode || body.stateCode) partyUpdate.stateCode = primaryLoc.stateCode || body.stateCode;
     if (primaryLoc.address || body.address) partyUpdate.address = primaryLoc.address || body.address;
     if (primaryLoc.pincode || body.pin) partyUpdate.pin = primaryLoc.pincode || body.pin;
-    if (body.gstLocations && body.gstLocations.length > 0) partyUpdate.gstLocations = body.gstLocations;
+    if (body.gstLocations && body.gstLocations.length > 0) {
+      partyUpdate.gstLocations = body.gstLocations.map((loc: any) => {
+        const locEmailRaw = loc?.email ? String(loc.email).trim() : '';
+        if (locEmailRaw && !isValidEmail(locEmailRaw)) {
+          throw createError({ statusCode: 400, statusMessage: `Invalid branch email address: ${locEmailRaw}` });
+        }
+        return {
+          ...loc,
+          email: locEmailRaw ? normalizeEmail(locEmailRaw) : undefined,
+        };
+      });
+    }
 
     await (Party as any).findOneAndUpdate(
       { firmId: firmIdObj, $or: [{ name: prevAccount.account_name }, { name: finalName }] },

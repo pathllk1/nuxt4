@@ -6,6 +6,7 @@ import { useApi } from '@/utils/api';
 import StatementModal from '@/components/accounting/StatementModal.vue';
 import YearEndClosingModal from '@/components/accounting/YearEndClosingModal.vue';
 import SLGLAuditModal from '@/components/accounting/SLGLAuditModal.vue';
+import EmailDocumentModal, { type EmailDocumentSendContext } from '@/components/accounting/EmailDocumentModal.vue';
 
 const router = useRouter();
 const api = useApi();
@@ -13,8 +14,24 @@ const { trialBalance, fetchTrialBalance, exportProfitLossPdf, exportBalanceSheet
 
 const showYearEndModal = ref(false);
 const showSlglModal = ref(false);
+const showStatementEmailModal = ref(false);
 const slglReport = ref<any>(null);
 const slglLoading = ref(false);
+
+const activeStatementTitle = computed(() => (activeTab.value === 'bs' ? 'Balance Sheet' : 'Profit & Loss Statement'));
+const activeStatementAttachment = computed(() => (activeTab.value === 'bs' ? 'Balance_Sheet.pdf' : 'Profit_and_Loss.pdf'));
+const sendFinancialStatementEmail = async (ctx: EmailDocumentSendContext) => {
+  return api.post('/accounting/statements/email', {
+    ...ctx.smtp,
+    statementType: activeTab.value === 'bs' ? 'BS' : 'PL',
+    fromDate: fromDate.value || undefined,
+    toDate: toDate.value || undefined,
+    to: ctx.to,
+    cc: ctx.cc,
+    subject: ctx.subject,
+    message: ctx.message,
+  });
+};
 
 const fetchSlGlReconcile = async () => {
   slglLoading.value = true;
@@ -347,6 +364,16 @@ onMounted(loadData);
           class="font-bold text-xs h-8"
           :loading="exportLoading"
           @click="onExportExcel"
+        />
+        <UButton 
+          color="info" 
+          variant="outline" 
+          icon="i-heroicons-envelope"
+          label="Email PDF"
+          size="sm"
+          class="font-bold text-xs h-8 cursor-pointer"
+          :disabled="loading"
+          @click="showStatementEmailModal = true"
         />
         <UButton 
           color="primary" 
@@ -1045,6 +1072,17 @@ onMounted(loadData);
       :report="slglReport"
       :loading="slglLoading"
       @refresh="fetchSlGlReconcile"
+    />
+
+    <EmailDocumentModal
+      v-model="showStatementEmailModal"
+      :title="`Email ${activeStatementTitle}`"
+      :subtitle="activeTab === 'bs' ? 'Financial Position Summary' : 'Income & Expenditure Summary'"
+      :attachment-name="activeStatementAttachment"
+      :default-subject="`${activeStatementTitle} Report`"
+      :default-message="`Please find attached the ${activeStatementTitle} PDF for your review.`"
+      :allow-contact-suggestions="true"
+      :send-handler="sendFinancialStatementEmail"
     />
     </div>
   </div>

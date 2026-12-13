@@ -101,6 +101,18 @@ export interface IBill extends Document {
   fileUrl?: string;
   filePath?: string;
   fileUploadedBy?: string;
+
+  lastEmailedAt?: Date;
+  lastEmailedTo?: string;
+  emailCount?: number;
+  emailLogs?: Array<{
+    to: string;
+    cc?: string[];
+    subject: string;
+    sentAt: Date;
+    sentBy?: string;
+    messageId?: string;
+  }>;
   
   createdBy: string;
   createdAt: Date;
@@ -195,6 +207,20 @@ const BillSchema: Schema = new Schema(
     fileUrl: { type: String },
     filePath: { type: String },
     fileUploadedBy: { type: String },
+
+    lastEmailedAt: { type: Date },
+    lastEmailedTo: { type: String },
+    emailCount: { type: Number, default: 0 },
+    emailLogs: [
+      {
+        to: { type: String },
+        cc: [{ type: String }],
+        subject: { type: String },
+        sentAt: { type: Date },
+        sentBy: { type: String },
+        messageId: { type: String },
+      }
+    ],
     
     createdBy: { type: String },
   },
