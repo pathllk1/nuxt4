@@ -2,6 +2,8 @@
 import { ref, reactive, watch, onMounted, onUnmounted } from 'vue';
 import { useMail } from '@/composables/useMail';
 import { useAuth } from '@/composables/useAuth';
+import { useMailAi, MAIL_AI_DISABLED_HINT, MAIL_AI_PROVIDER_LABELS } from '@/composables/useMailAi';
+import { splitDraftAndQuotedThread, type MailAiAction } from '~~/shared/utils/mail-ai';
 import { useToast } from '#imports';
 
 const {
@@ -47,6 +49,22 @@ const form = reactive({
 const isSending = ref(false);
 const suggestions = ref<any[]>([]);
 const fileInputRef = ref<HTMLInputElement | null>(null);
+
+const {
+  configuredProviders,
+  activeAiProvider,
+  isAiConfigured,
+  aiLoading,
+  aiError,
+  refreshAiConfig,
+  selectAiProvider,
+  assistEmailDraft,
+} = useMailAi();
+
+const showAiPanel = ref(false);
+const aiInstruction = ref('');
+const aiAutoSubject = ref(true);
+const aiUndoSnapshot = ref<{ subject: string; bodyText: string } | null>(null);
 
 // Drag & Drop State
 const isDraggingOver = ref(false);
@@ -267,8 +285,86 @@ watch(isComposerOpen, (open) => {
     form.inReplyTo = composerData.value.inReplyTo;
     form.references = composerData.value.references;
     form.threadId = composerData.value.threadId;
+    showAiPanel.value = false;
+    aiInstruction.value = '';
+    aiUndoSnapshot.value = null;
+    aiError.value = '';
+    aiAutoSubject.value = !composerData.value.inReplyTo;
+    refreshAiConfig();
   }
 });
+
+const toggleAiPanel = async () => {
+  if (!isAiConfigured.value) return;
+  showAiPanel.value = !showAiPanel.value;
+  if (showAiPanel.value) {
+    await refreshAiConfig();
+  }
+};
+
+const runAiAssist = async (action: MailAiAction) => {
+  if (!isAiConfigured.value || aiLoading.value) return;
+  const { activeDraft, quotedSuffix } = splitDraftAndQuotedThread(form.bodyText);
+
+  if (action === 'draft' && !aiInstruction.value.trim() && !activeDraft) {
+    toast.add({
+      title: 'Instruction Needed',
+      description: 'Type a short instruction (e.g. "Follow up on pending invoice") or write draft notes first.',
+      color: 'warning',
+    });
+    return;
+  }
+
+  if (action !== 'draft' && action !== 'reply' && !activeDraft && !aiInstruction.value.trim()) {
+    toast.add({
+      title: 'Draft Empty',
+      description: 'Write some draft text or add an instruction for AI to transform.',
+      color: 'warning',
+    });
+    return;
+  }
+
+  try {
+    const senderAcc = accounts.value.find(a => a.id === selectedSenderAccountId.value) || activeAccount.value;
+    const result = await assistEmailDraft({
+      action,
+      instruction: aiInstruction.value,
+      subject: form.subject,
+      draftBody: form.bodyText,
+      to: form.toList,
+      senderName: senderAcc?.displayName || senderAcc?.emailAddress || '',
+      includeSubject: aiAutoSubject.value,
+    });
+
+    aiUndoSnapshot.value = {
+      subject: form.subject,
+      bodyText: form.bodyText,
+    };
+
+    if (result.body) {
+      form.bodyText = quotedSuffix
+        ? `${result.body.trimEnd()}\n\n${quotedSuffix.trimStart()}`
+        : result.body;
+    }
+
+    if (aiAutoSubject.value && result.subject) {
+      form.subject = result.subject;
+    }
+  } catch (err: any) {
+    toast.add({
+      title: 'AI Assistant Error',
+      description: err?.message || 'Could not generate email draft',
+      color: 'error',
+    });
+  }
+};
+
+const undoAiDraft = () => {
+  if (!aiUndoSnapshot.value) return;
+  form.subject = aiUndoSnapshot.value.subject;
+  form.bodyText = aiUndoSnapshot.value.bodyText;
+  aiUndoSnapshot.value = null;
+};
 
 const triggerFileSelect = () => {
   fileInputRef.value?.click();
@@ -402,10 +498,10 @@ const toggleMinimize = () => {
     :class="[
       isDraggingOver ? 'border-primary-500 ring-4 ring-primary-500/20' : 'border-slate-200 dark:border-slate-800',
       composerState === 'maximized' 
-        ? 'inset-4 sm:inset-8' 
+        ? 'inset-3 sm:inset-6' 
         : composerState === 'minimized'
-          ? 'bottom-10 right-4 sm:right-8 w-72 h-10'
-          : 'bottom-10 right-4 sm:right-8 w-[94vw] sm:w-[620px] h-[520px] max-h-[calc(100vh-5rem)]'
+          ? 'bottom-4 right-4 sm:right-6 w-80 h-11'
+          : 'bottom-4 right-4 sm:right-6 w-[95vw] sm:w-[760px] lg:w-[860px] h-[680px] max-h-[calc(100vh-3rem)]'
     ]"
     @dragenter.prevent="onDragEnter"
     @dragover.prevent="onDragOver"
@@ -414,40 +510,40 @@ const toggleMinimize = () => {
   >
     <!-- Top Window Titlebar -->
     <div
-      class="h-10 px-4 bg-slate-900 text-white flex items-center justify-between shrink-0 select-none cursor-pointer"
+      class="h-11 px-4 bg-gradient-to-r from-slate-50 via-indigo-50/75 to-sky-50/80 border-b border-indigo-100 text-slate-900 flex items-center justify-between shrink-0 select-none cursor-pointer"
       @click="composerState === 'minimized' ? (composerState = 'docked') : null"
     >
-      <div class="flex items-center gap-2 text-xs font-bold truncate">
-        <UIcon name="i-heroicons-pencil-square" class="w-4 h-4 text-primary-400 shrink-0" />
+      <div class="flex items-center gap-2 text-xs font-black uppercase tracking-tight truncate">
+        <UIcon name="i-heroicons-pencil-square" class="w-4 h-4 text-indigo-600 shrink-0" />
         <span class="truncate">{{ form.subject ? form.subject : 'New Message' }}</span>
       </div>
 
       <div class="flex items-center gap-1 shrink-0" @click.stop>
-        <UButton
-          size="xs"
-          variant="ghost"
-          color="neutral"
-          icon="i-heroicons-minus"
+        <button
+          type="button"
           title="Minimize"
           @click="toggleMinimize"
-        />
-        <UButton
+          class="w-7 h-7 rounded-lg bg-white border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer"
+        >
+          <UIcon name="i-heroicons-minus" class="w-3.5 h-3.5" />
+        </button>
+        <button
           v-if="composerState !== 'minimized'"
-          size="xs"
-          variant="ghost"
-          color="neutral"
-          :icon="composerState === 'maximized' ? 'i-heroicons-arrows-pointing-in' : 'i-heroicons-arrows-pointing-out'"
-          title="Maximize"
+          type="button"
+          :title="composerState === 'maximized' ? 'Restore Size' : 'Maximize'"
           @click="toggleMaximize"
-        />
-        <UButton
-          size="xs"
-          variant="ghost"
-          color="neutral"
-          icon="i-heroicons-x-mark"
+          class="w-7 h-7 rounded-lg bg-white border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer"
+        >
+          <UIcon :name="composerState === 'maximized' ? 'i-heroicons-arrows-pointing-in' : 'i-heroicons-arrows-pointing-out'" class="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
           title="Close"
           @click="closeComposer"
-        />
+          class="w-7 h-7 rounded-lg bg-white border border-slate-200 text-slate-600 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center transition-colors cursor-pointer"
+        >
+          <UIcon name="i-heroicons-x-mark" class="w-3.5 h-3.5" />
+        </button>
       </div>
     </div>
 
@@ -516,7 +612,8 @@ const toggleMinimize = () => {
           </div>
 
           <button
-            class="text-xs font-semibold text-slate-400 hover:text-primary-600 cursor-pointer"
+            type="button"
+            class="text-xs font-semibold text-slate-400 hover:text-primary-600 cursor-pointer shrink-0 px-1.5 whitespace-nowrap"
             @click="form.showCc = !form.showCc"
           >
             Cc
@@ -622,18 +719,136 @@ const toggleMinimize = () => {
       />
 
       <!-- Message Body Area -->
-      <div class="flex-1 p-3 flex flex-col min-h-0 overflow-y-auto">
+      <div class="flex-1 p-4 flex flex-col min-h-0 overflow-y-auto">
         <textarea
           v-model="form.bodyText"
           placeholder="Compose your message here (drag & drop files anywhere to attach, or paste screenshots)..."
-          class="flex-1 w-full resize-none border-0 outline-none text-xs sm:text-sm text-slate-800 dark:text-slate-200 bg-transparent leading-relaxed font-sans min-h-[140px]"
+          class="flex-1 w-full resize-none border-0 outline-none text-xs sm:text-sm text-slate-800 bg-transparent leading-relaxed font-sans min-h-[220px]"
           @paste="onPaste"
         />
       </div>
 
+      <!-- Inline AI Writing Assistant Panel -->
+      <div
+        v-if="showAiPanel && isAiConfigured"
+        class="px-3 py-2.5 border-t border-indigo-200 bg-indigo-50/80 space-y-2 shrink-0"
+      >
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div class="flex items-center gap-2">
+            <span class="inline-flex items-center gap-1 text-[11px] font-black uppercase tracking-wider text-indigo-800">
+              <UIcon name="i-heroicons-sparkles" class="w-3.5 h-3.5 text-indigo-600" />
+              AI Writing Assist
+            </span>
+            <select
+              v-if="configuredProviders.length > 1"
+              :value="activeAiProvider"
+              @change="selectAiProvider(($event.target as HTMLSelectElement).value)"
+              class="px-2 py-0.5 rounded-md bg-white border border-indigo-200 text-[10px] font-bold text-indigo-800 outline-none cursor-pointer"
+            >
+              <option v-for="p in configuredProviders" :key="p" :value="p">
+                {{ MAIL_AI_PROVIDER_LABELS[p] || p }}
+              </option>
+            </select>
+            <span
+              v-else-if="activeAiProvider"
+              class="px-1.5 py-0.5 rounded bg-white border border-indigo-200 text-[10px] font-bold text-indigo-700"
+            >
+              {{ MAIL_AI_PROVIDER_LABELS[activeAiProvider] || activeAiProvider }}
+            </span>
+          </div>
+
+          <div class="flex items-center gap-3">
+            <label class="inline-flex items-center gap-1 text-[10px] font-bold text-slate-600 cursor-pointer select-none">
+              <input
+                v-model="aiAutoSubject"
+                type="checkbox"
+                class="w-3 h-3 rounded border-indigo-300 text-indigo-600 focus:ring-indigo-500"
+              />
+              <span>Auto Subject</span>
+            </label>
+            <button
+              type="button"
+              @click="showAiPanel = false"
+              class="text-slate-400 hover:text-slate-700 cursor-pointer"
+              title="Hide AI Assist"
+            >
+              <UIcon name="i-heroicons-x-mark" class="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        <!-- Quick Tone / Polish Actions -->
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button
+            v-if="form.inReplyTo"
+            type="button"
+            :disabled="aiLoading"
+            @click="runAiAssist('reply')"
+            class="px-2.5 py-1 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50 text-[10px] font-bold cursor-pointer transition-colors"
+          >
+            Smart Reply
+          </button>
+          <button
+            type="button"
+            :disabled="aiLoading"
+            @click="runAiAssist('polish')"
+            class="px-2.5 py-1 rounded-lg bg-white border border-indigo-200 text-indigo-800 hover:bg-indigo-100 disabled:opacity-50 text-[10px] font-bold cursor-pointer transition-colors"
+          >
+            Polish
+          </button>
+          <button
+            type="button"
+            :disabled="aiLoading"
+            @click="runAiAssist('shorten')"
+            class="px-2.5 py-1 rounded-lg bg-white border border-indigo-200 text-indigo-800 hover:bg-indigo-100 disabled:opacity-50 text-[10px] font-bold cursor-pointer transition-colors"
+          >
+            Shorten
+          </button>
+          <button
+            type="button"
+            :disabled="aiLoading"
+            @click="runAiAssist('formal')"
+            class="px-2.5 py-1 rounded-lg bg-white border border-indigo-200 text-indigo-800 hover:bg-indigo-100 disabled:opacity-50 text-[10px] font-bold cursor-pointer transition-colors"
+          >
+            Formal
+          </button>
+          <button
+            type="button"
+            :disabled="aiLoading"
+            @click="runAiAssist('reminder')"
+            class="px-2.5 py-1 rounded-lg bg-white border border-indigo-200 text-indigo-800 hover:bg-indigo-100 disabled:opacity-50 text-[10px] font-bold cursor-pointer transition-colors"
+          >
+            Payment Reminder
+          </button>
+        </div>
+
+        <!-- Prompt Input -->
+        <div class="flex items-center gap-1.5">
+          <input
+            v-model="aiInstruction"
+            type="text"
+            :disabled="aiLoading"
+            placeholder="Tell AI what to write (e.g., ask for pending payment politely)..."
+            class="flex-1 px-2.5 py-1.5 rounded-lg bg-white border border-indigo-200 text-xs text-slate-800 outline-none focus:border-indigo-500"
+            @keydown.enter.prevent="runAiAssist(form.inReplyTo ? 'reply' : 'draft')"
+          />
+          <UButton
+            size="xs"
+            color="primary"
+            icon="i-heroicons-sparkles"
+            :label="aiLoading ? 'Writing...' : 'Draft'"
+            :loading="aiLoading"
+            class="font-bold cursor-pointer shrink-0"
+            @click="runAiAssist(form.inReplyTo ? 'reply' : 'draft')"
+          />
+        </div>
+
+        <p v-if="aiError" class="text-[10px] font-bold text-rose-600">{{ aiError }}</p>
+      </div>
+
       <!-- Footer Bar with Send Controls -->
-      <div class="p-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 flex items-center justify-between shrink-0">
-        <div class="flex items-center gap-2">
+      <div class="p-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 flex items-center justify-between gap-2 shrink-0">
+        <div class="flex items-center gap-2 flex-wrap">
           <UButton
             size="sm"
             color="primary"
@@ -653,7 +868,7 @@ const toggleMinimize = () => {
               title="Attach File (or drag & drop files)"
               @click="triggerFileSelect"
             />
-            <span class="text-[10px] text-slate-400 hidden sm:inline-block select-none">
+            <span class="text-[10px] text-slate-400 hidden md:inline-block select-none">
               Drag & drop files to attach
             </span>
           </div>
@@ -666,6 +881,41 @@ const toggleMinimize = () => {
             title="High Importance"
             @click="form.importance = form.importance === 'high' ? 'normal' : 'high'"
           />
+
+          <!-- AI Write Button (Disabled with hint when unconfigured) -->
+          <div class="inline-flex items-center gap-1.5">
+            <button
+              type="button"
+              :disabled="!isAiConfigured || aiLoading"
+              :title="isAiConfigured ? 'AI Writing Assistant' : MAIL_AI_DISABLED_HINT"
+              @click="toggleAiPanel"
+              class="px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 transition-colors border"
+              :class="isAiConfigured
+                ? (showAiPanel
+                    ? 'bg-indigo-600 text-white border-indigo-600 cursor-pointer'
+                    : 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100 cursor-pointer')
+                : 'bg-slate-100 text-slate-400 border-slate-200 opacity-75 cursor-not-allowed'"
+            >
+              <UIcon name="i-heroicons-sparkles" class="w-3.5 h-3.5" />
+              <span>AI Write</span>
+            </button>
+            <span
+              v-if="!isAiConfigured"
+              class="text-[10px] font-medium text-slate-400 hidden sm:inline-block select-none"
+              :title="MAIL_AI_DISABLED_HINT"
+            >
+              Configure AI key in AI Chat
+            </span>
+            <button
+              v-if="aiUndoSnapshot && isAiConfigured"
+              type="button"
+              @click="undoAiDraft"
+              class="px-2 py-1 rounded-lg bg-white border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100 text-[10px] font-bold cursor-pointer"
+              title="Restore previous draft"
+            >
+              Undo AI
+            </button>
+          </div>
         </div>
 
         <div class="flex items-center gap-2">
