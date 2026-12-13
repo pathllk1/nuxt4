@@ -12,15 +12,15 @@
     <div class="flex flex-1 relative w-full">
       <!-- Left Collapsible Sidebar Component -->
       <ClientOnly>
-        <AppSidebar v-if="!isAuthPage && !isSubcontractorPage" class="hidden md:block" />
+        <AppSidebar v-if="!isAuthPage && !isSubcontractorPage" class="hidden md:flex" />
       </ClientOnly>
 
       <!-- Main Content Area -->
-      <main 
-        class="relative flex-1 transition-all duration-300 overflow-x-hidden min-h-[calc(100vh-80px)]"
+      <main
+        class="relative flex-1 transition-[margin-left] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] overflow-x-hidden min-h-[calc(100vh-80px)] will-change-[margin-left]"
         :class="[
-          (!isAuthPage && !isSubcontractorPage) ? 'pt-12 pb-8' : '', 
-          (!isAuthPage && !isSubcontractorPage) && isSidebarCollapsed ? 'md:ml-16' : ((!isAuthPage && !isSubcontractorPage) ? 'md:ml-60' : '')
+          (!isAuthPage && !isSubcontractorPage) ? 'pt-12 pb-8' : '',
+          (!isAuthPage && !isSubcontractorPage) && isSidebarCollapsed ? 'md:ml-16' : ((!isAuthPage && !isSubcontractorPage) ? 'md:ml-64' : '')
         ]"
       >
         <slot />

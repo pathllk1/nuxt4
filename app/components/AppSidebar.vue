@@ -1,62 +1,79 @@
 <template>
   <aside
-    class="fixed top-0 bottom-8 left-0 z-40 flex flex-col bg-gradient-to-b from-green-400 via-blue-500 to-purple-500 text-white shadow-2xl transition-all duration-300 select-none border-r border-white/20"
+    class="fixed top-11 bottom-8 left-0 z-40 flex flex-col bg-gradient-to-b from-green-400 via-blue-500 to-purple-500 text-white shadow-2xl transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] select-none border-r border-white/20 will-change-[width]"
     :class="isSidebarCollapsed ? 'w-16' : 'w-64'"
     aria-label="Sidebar"
   >
-    <!-- Top Brand / Role Bar (below top navbar) -->
-    <div class="h-16 flex items-center px-3 border-b border-white/20 shrink-0">
-      <div v-if="!isSidebarCollapsed" class="flex items-center justify-between w-full px-1">
-        <div class="flex items-center gap-2 truncate">
-          <span class="text-xl shrink-0">{{ roleIcon }}</span>
-          <div class="truncate">
-            <p class="text-xs font-black uppercase tracking-wider text-white truncate drop-shadow-sm">
-              {{ roleTitle }}
-            </p>
-            <p class="text-[10px] text-white/80 truncate">
-              {{ currentFirmAssignment?.linkedLedgerHead ? 'Field Scoped' : 'Enterprise ERP' }}
-            </p>
-          </div>
+    <!-- Top Brand / Role Bar (cleanly below AppHeader) -->
+    <div class="h-12 flex items-center px-4 border-b border-white/20 shrink-0 overflow-hidden">
+      <div class="flex items-center gap-3 w-full min-w-0">
+        <span class="w-8 h-8 rounded-lg bg-white/15 border border-white/20 flex items-center justify-center text-base shrink-0 shadow-2xs" :title="roleTitle">
+          {{ roleIcon }}
+        </span>
+        <div
+          class="min-w-0 flex-1 overflow-hidden transition-[opacity,transform] duration-200 ease-out whitespace-nowrap"
+          :class="isSidebarCollapsed ? 'opacity-0 -translate-x-2 pointer-events-none' : 'opacity-100 translate-x-0'"
+        >
+          <p class="text-[11px] font-black uppercase tracking-wider text-white truncate drop-shadow-sm leading-tight">
+            {{ roleTitle }}
+          </p>
+          <p class="text-[10px] text-white/85 truncate leading-tight">
+            {{ currentFirmAssignment?.linkedLedgerHead ? 'Field Scoped' : 'Enterprise ERP' }}
+          </p>
         </div>
-      </div>
-      <div v-else class="w-full flex justify-center text-xl" :title="roleTitle">
-        <span>{{ roleIcon }}</span>
       </div>
     </div>
 
-    <!-- Main Navigation Scroll Container (Zero Horizontal Scrollbar) -->
+    <!-- Main Navigation Scroll Container (Adapts evenly from top header down to bottom toggle dock on any viewport height) -->
     <div
-      class="flex flex-col space-y-4 py-3 overflow-y-auto overflow-x-hidden flex-1 min-h-0"
-      :class="isSidebarCollapsed ? 'px-2 sidebar-collapsed-scroll' : 'px-3 sidebar-scroll'"
+      class="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-2 py-1.5"
+      :class="isSidebarCollapsed ? 'sidebar-collapsed-scroll' : 'sidebar-scroll'"
     >
-      <template v-for="(group, gIdx) in navigationGroups" :key="group.title">
-        <!-- Section Divider / Header -->
-        <div v-if="!isSidebarCollapsed" class="px-2 pt-2">
-          <p class="text-[10px] uppercase font-black tracking-widest text-white/80 drop-shadow-xs">
-            {{ group.title }}
-          </p>
-        </div>
-        <div v-else-if="gIdx > 0" class="w-8 mx-auto border-t border-white/20 my-1"></div>
+      <div class="min-h-full flex flex-col justify-evenly gap-0.5">
+        <template v-for="(group, gIdx) in navigationGroups" :key="group.title">
+          <!-- Group Section Header / Divider Wrapper (Expanded shows label; Collapsed shows compact hairline above groups > 0) -->
+          <template v-for="(nav, itemIdx) in group.items" :key="`${group.title}-${nav.label}`">
+            <div
+              v-if="itemIdx === 0 && (!isSidebarCollapsed || gIdx > 0)"
+              class="relative flex items-center px-2 overflow-hidden shrink-0 transition-[height,opacity] duration-200"
+              :class="
+                isSidebarCollapsed
+                  ? 'h-2'
+                  : (gIdx === 0 ? 'h-4 pt-0.5' : 'h-5 pt-1')
+              "
+            >
+              <p
+                class="text-[10px] uppercase font-black tracking-widest text-white/80 drop-shadow-xs whitespace-nowrap transition-[opacity,transform] duration-200"
+                :class="isSidebarCollapsed ? 'opacity-0 -translate-x-2 pointer-events-none' : 'opacity-100 translate-x-0'"
+              >
+                {{ group.title }}
+              </p>
+              <div
+                v-if="gIdx > 0"
+                class="absolute inset-x-2 top-1/2 -translate-y-1/2 border-t border-white/25 transition-opacity duration-200 pointer-events-none"
+                :class="isSidebarCollapsed ? 'opacity-100' : 'opacity-0'"
+              ></div>
+            </div>
 
-        <!-- Group Items -->
-        <div class="space-y-1">
-          <template v-for="nav in group.items" :key="nav.label">
             <!-- Action Button (Global Tools Launcher) -->
             <div
               v-if="nav.action === 'openTools'"
-              class="relative"
+              class="relative shrink-0"
               @mouseenter="handleItemMouseEnter(nav, $event)"
               @mouseleave="handleItemMouseLeave"
             >
               <button
+                type="button"
                 @click="openGlobalTools"
-                class="flex items-center text-white/90 hover:text-blue-100 hover:bg-white/15 transition duration-200 w-full rounded-xl cursor-pointer bg-transparent border-0 text-left"
-                :class="isSidebarCollapsed ? 'justify-center p-2.5' : 'px-3 py-2 gap-3'"
+                class="flex items-center px-3 py-1.5 gap-3 text-white/90 hover:text-blue-100 hover:bg-white/15 transition-colors duration-200 w-full rounded-xl cursor-pointer bg-transparent border-0 text-left overflow-hidden"
               >
-                <div class="w-7 h-7 flex items-center justify-center text-lg shrink-0">
-                  <span class="text-white font-bold">{{ nav.icon }}</span>
+                <div class="w-6 h-6 flex items-center justify-center text-base shrink-0">
+                  <span class="text-white font-bold leading-none">{{ nav.icon }}</span>
                 </div>
-                <span v-if="!isSidebarCollapsed" class="text-xs font-semibold truncate">
+                <span
+                  class="text-xs font-semibold truncate whitespace-nowrap transition-[opacity,transform] duration-200"
+                  :class="isSidebarCollapsed ? 'opacity-0 -translate-x-2 pointer-events-none' : 'opacity-100 translate-x-0'"
+                >
                   {{ nav.label }}
                 </span>
               </button>
@@ -65,7 +82,7 @@
             <!-- Single Route Link (No Children) -->
             <div
               v-else-if="!nav.children"
-              class="relative"
+              class="relative shrink-0"
               @mouseenter="handleItemMouseEnter(nav, $event)"
               @mouseleave="handleItemMouseLeave"
             >
@@ -73,21 +90,21 @@
                 :to="nav.to"
                 :exact="nav.exact"
                 :exact-active-class="'bg-white/25 text-white font-bold shadow-md shadow-black/10'"
-                class="flex items-center text-white/90 hover:text-white hover:bg-white/15 transition duration-200 rounded-xl cursor-pointer no-underline"
-                :class="isSidebarCollapsed ? 'justify-center p-2.5' : 'px-3 py-2 gap-3'"
-                @click="closeAllNestedMenus"
+                class="flex items-center px-3 py-1.5 gap-3 text-white/90 hover:text-white hover:bg-white/15 transition-colors duration-200 rounded-xl cursor-pointer no-underline overflow-hidden"
+                @click="closeFlyout"
               >
-                <!-- Icon -->
-                <div class="w-7 h-7 flex items-center justify-center text-lg shrink-0">
-                  <span class="text-white font-bold">{{ nav.icon }}</span>
+                <div class="w-6 h-6 flex items-center justify-center text-base shrink-0">
+                  <span class="text-white font-bold leading-none">{{ nav.icon }}</span>
                 </div>
 
-                <!-- Label & Optional Badge -->
-                <div v-if="!isSidebarCollapsed" class="flex items-center justify-between flex-1 truncate">
-                  <span class="text-xs font-semibold truncate">{{ nav.label }}</span>
+                <div
+                  class="flex items-center justify-between flex-1 min-w-0 overflow-hidden transition-[opacity,transform] duration-200"
+                  :class="isSidebarCollapsed ? 'opacity-0 -translate-x-2 pointer-events-none' : 'opacity-100 translate-x-0'"
+                >
+                  <span class="text-xs font-semibold truncate whitespace-nowrap">{{ nav.label }}</span>
                   <span
                     v-if="nav.badge"
-                    class="ml-2 px-1.5 py-0.2 rounded-full text-[9px] font-black uppercase tracking-wider"
+                    class="ml-2 px-1.5 py-0.2 rounded-full text-[9px] font-black uppercase tracking-wider shrink-0"
                     :class="nav.badgeClass || 'bg-amber-400 text-slate-950'"
                   >
                     {{ nav.badge }}
@@ -99,75 +116,89 @@
             <!-- Nested Accordion Menu (Expanded) / Flyout Trigger (Collapsed) -->
             <div
               v-else
-              class="relative"
+              class="relative shrink-0"
               @mouseenter="handleItemMouseEnter(nav, $event)"
               @mouseleave="handleItemMouseLeave"
             >
-              <div
-                @click="toggleNestedMenu(nav.label)"
-                class="flex items-center text-white/90 hover:text-white hover:bg-white/15 transition duration-200 rounded-xl cursor-pointer"
-                :class="isSidebarCollapsed ? 'justify-center p-2.5' : 'px-3 py-2 gap-3'"
+              <button
+                type="button"
+                @click="handleParentMenuClick(nav, $event)"
+                class="flex items-center px-3 py-1.5 gap-3 w-full text-left text-white/90 hover:text-white hover:bg-white/15 transition-colors duration-200 rounded-xl cursor-pointer bg-transparent border-0 overflow-hidden"
+                :class="isParentActive(nav) ? 'bg-white/20 text-white shadow-sm' : ''"
               >
-                <div class="w-7 h-7 flex items-center justify-center text-lg shrink-0">
-                  <span class="text-white font-bold">{{ nav.icon }}</span>
+                <div class="w-6 h-6 flex items-center justify-center text-base shrink-0">
+                  <span class="text-white font-bold leading-none">{{ nav.icon }}</span>
                 </div>
-                <div v-if="!isSidebarCollapsed" class="flex items-center justify-between flex-1 truncate">
-                  <span class="text-xs font-semibold truncate">{{ nav.label }}</span>
+                <div
+                  class="flex items-center justify-between flex-1 min-w-0 overflow-hidden transition-[opacity,transform] duration-200"
+                  :class="isSidebarCollapsed ? 'opacity-0 -translate-x-2 pointer-events-none' : 'opacity-100 translate-x-0'"
+                >
+                  <span class="text-xs font-semibold truncate whitespace-nowrap">{{ nav.label }}</span>
                   <svg
-                    class="h-3.5 w-3.5 transition-transform duration-200 text-white/70"
+                    class="h-3.5 w-3.5 transition-transform duration-200 text-white/75 shrink-0 ml-1"
                     :class="{ 'rotate-180': openNestedMenus.includes(nav.label) }"
                     fill="none" viewBox="0 0 24 24" stroke="currentColor"
                   >
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
                   </svg>
                 </div>
-              </div>
+              </button>
 
-              <!-- Nested Submenu in Expanded State -->
+              <!-- Smooth CSS Grid Accordion Submenu in Expanded State -->
               <div
-                v-if="!isSidebarCollapsed && openNestedMenus.includes(nav.label)"
-                class="ml-5 pl-3 border-l-2 border-white/20 space-y-1 mt-1"
+                class="grid transition-[grid-template-rows,opacity] duration-200 ease-out"
+                :class="!isSidebarCollapsed && openNestedMenus.includes(nav.label) ? 'grid-rows-[1fr] opacity-100 mt-1' : 'grid-rows-[0fr] opacity-0 pointer-events-none'"
               >
-                <NuxtLink
-                  v-for="child in nav.children"
-                  :key="child.label"
-                  :to="child.to"
-                  exact-active-class="bg-white/25 text-white font-bold"
-                  class="flex items-center text-white/90 hover:text-white hover:bg-white/15 transition duration-200 px-2.5 py-1.5 rounded-lg no-underline text-xs"
-                  @click="closeNestedMenu(nav.label)"
-                >
-                  <span class="mr-2 text-sm">{{ child.icon }}</span>
-                  <span class="truncate font-medium">{{ child.label }}</span>
-                </NuxtLink>
+                <div class="overflow-hidden">
+                  <div class="ml-5 pl-3 border-l-2 border-white/20 space-y-1 py-0.5">
+                    <NuxtLink
+                      v-for="child in nav.children"
+                      :key="child.label"
+                      :to="child.to"
+                      exact-active-class="bg-white/25 text-white font-bold"
+                      class="flex items-center text-white/90 hover:text-white hover:bg-white/15 transition-colors duration-150 px-2.5 py-1.5 rounded-lg no-underline text-xs whitespace-nowrap"
+                    >
+                      <span class="mr-2 text-sm shrink-0">{{ child.icon }}</span>
+                      <span class="truncate font-medium">{{ child.label }}</span>
+                    </NuxtLink>
+                  </div>
+                </div>
               </div>
             </div>
           </template>
-        </div>
-      </template>
+        </template>
+      </div>
     </div>
 
-    <!-- Bottom Footer Dock (Collapse Toggle + User Status) -->
-    <div class="h-10 border-t border-white/20 flex items-center justify-between px-2 shrink-0 bg-black/15">
-      <div v-if="!isSidebarCollapsed" class="flex items-center gap-2 truncate text-xs text-white/90">
-        <span class="w-2 h-2 rounded-full bg-emerald-300 animate-pulse"></span>
+    <!-- Bottom Footer Dock -->
+    <div class="h-10 border-t border-white/20 flex items-center justify-between px-2.5 shrink-0 bg-black/15 overflow-hidden">
+      <div
+        class="flex items-center gap-2 min-w-0 overflow-hidden transition-[opacity,max-width] duration-200 whitespace-nowrap text-xs text-white/90"
+        :class="isSidebarCollapsed ? 'max-w-0 opacity-0 pointer-events-none' : 'max-w-[130px] opacity-100'"
+      >
+        <span class="w-2 h-2 rounded-full bg-emerald-300 animate-pulse shrink-0"></span>
         <span class="truncate font-medium">{{ user?.name || 'Online' }}</span>
       </div>
 
       <!-- Collapse Toggle Button -->
       <button
-        @click="toggleSidebar"
-        class="p-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white transition cursor-pointer flex items-center justify-center shrink-0 border border-white/20"
-        :class="isSidebarCollapsed ? 'w-full py-1.5' : ''"
+        type="button"
+        @click="onToggleSidebar"
+        class="h-7 rounded-lg bg-white/15 hover:bg-white/25 text-white transition-[width,padding,background-color] duration-200 cursor-pointer flex items-center justify-center shrink-0 border border-white/20 overflow-hidden whitespace-nowrap"
+        :class="isSidebarCollapsed ? 'w-full px-0' : 'px-2.5'"
         :title="isSidebarCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'"
       >
         <svg
-          class="w-3.5 h-3.5 transition-transform duration-300"
+          class="w-3.5 h-3.5 transition-transform duration-300 shrink-0"
           :class="{ 'rotate-180': isSidebarCollapsed }"
           fill="none" viewBox="0 0 24 24" stroke="currentColor"
         >
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 19l-7-7 7-7m8 14l-7-7 7-7" />
         </svg>
-        <span v-if="!isSidebarCollapsed" class="ml-2 text-xs font-bold text-white">
+        <span
+          class="text-xs font-bold text-white transition-[opacity,max-width,margin] duration-200 overflow-hidden whitespace-nowrap"
+          :class="isSidebarCollapsed ? 'max-w-0 opacity-0 ml-0' : 'max-w-[70px] opacity-100 ml-1.5'"
+        >
           Collapse
         </span>
       </button>
@@ -175,8 +206,9 @@
 
     <!-- Floating Outer Toggle Tab (Centered Vertically) -->
     <button
-      @click="toggleSidebar"
-      class="absolute top-1/2 -right-3 transform -translate-y-1/2 w-6 h-6 bg-white hover:scale-110 text-gray-700 rounded-full flex items-center justify-center shadow-lg border border-gray-200 cursor-pointer z-50 transition"
+      type="button"
+      @click="onToggleSidebar"
+      class="absolute top-1/2 -right-3 -translate-y-1/2 w-6 h-6 bg-white hover:scale-110 text-gray-700 rounded-full flex items-center justify-center shadow-lg border border-gray-200 cursor-pointer z-50 transition-transform duration-200"
       :title="isSidebarCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'"
       aria-label="Toggle Sidebar"
     >
@@ -245,11 +277,13 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue';
+import { ref, computed, onBeforeUnmount, watch } from 'vue';
+import { useRoute } from '#imports';
 import { useAuth } from '~/composables/useAuth';
 import { useAppLayout } from '~/composables/useAppLayout';
 import { useGlobalTools } from '~/composables/useGlobalTools';
 
+const route = useRoute();
 const { user, isAuthenticated, isSupervisor, isSubcontractor, isChecker, currentGrade, currentFirmAssignment } = useAuth();
 const { isSidebarCollapsed, toggleSidebar } = useAppLayout();
 const { openLauncher } = useGlobalTools();
@@ -311,8 +345,31 @@ const onFlyoutLeave = () => {
 };
 
 const closeFlyout = () => {
+  if (leaveTimeout) clearTimeout(leaveTimeout);
   hoveredItem.value = null;
 };
+
+const onToggleSidebar = () => {
+  closeFlyout();
+  toggleSidebar();
+};
+
+const isParentActive = (nav: NavItem) => {
+  if (!nav.children) return false;
+  return nav.children.some(child => route.path === child.to || route.path.startsWith(`${child.to}/`));
+};
+
+const handleParentMenuClick = (nav: NavItem, event: MouseEvent) => {
+  if (isSidebarCollapsed.value) {
+    handleItemMouseEnter(nav, event);
+    return;
+  }
+  toggleNestedMenu(nav.label);
+};
+
+onBeforeUnmount(() => {
+  if (leaveTimeout) clearTimeout(leaveTimeout);
+});
 
 // Dynamic Role Title and Icon
 const roleTitle = computed(() => {
@@ -447,6 +504,21 @@ const navigationGroups = computed(() => {
   })).filter(group => group.items.length > 0);
 });
 
+// Auto-expand accordion parent matching the active route (placed after navigationGroups init)
+watch(
+  [() => route.path, navigationGroups],
+  () => {
+    navigationGroups.value.forEach((group) => {
+      group.items.forEach((item) => {
+        if (item.children && isParentActive(item) && !openNestedMenus.value.includes(item.label)) {
+          openNestedMenus.value.push(item.label);
+        }
+      });
+    });
+  },
+  { immediate: true }
+);
+
 const openGlobalTools = () => {
   openLauncher();
 };
@@ -457,14 +529,6 @@ const toggleNestedMenu = (label: string) => {
   } else {
     openNestedMenus.value.push(label);
   }
-};
-
-const closeNestedMenu = (label: string) => {
-  openNestedMenus.value = openNestedMenus.value.filter(m => m !== label);
-};
-
-const closeAllNestedMenus = () => {
-  openNestedMenus.value = [];
 };
 </script>
 
