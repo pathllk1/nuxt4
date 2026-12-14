@@ -455,12 +455,16 @@ export class SLGLReconcilerService {
     accountType: string,
     category: 'AR' | 'AP' | 'LABOR'
   ) {
-    // GL side: aggregate by partyId for the given accountType, filtering unreversed rows
+    const targetAccountTypes = category === 'AR'
+      ? ['SUNDRY_DEBTORS', 'DEBTOR']
+      : (category === 'AP' ? ['SUNDRY_CREDITORS', 'CREDITOR'] : [accountType]);
+
+    // GL side: aggregate by partyId for the given control account types, filtering unreversed rows
     const glBalances = await Ledger.aggregate([
       {
         $match: {
           $or: [{ firmId }, { firm_id: firmId }],
-          accountType,
+          accountType: { $in: targetAccountTypes },
           isReversed: { $ne: true },
           transactionDate: { $lte: toDate },
         },
@@ -491,7 +495,7 @@ export class SLGLReconcilerService {
     // SL side: query all registered parties belonging to this firm with opening balances (F-05)
     const parties = await Party.find(
       { $or: [{ firmId }, { firm_id: firmId }] },
-      'name openingBalance balanceType'
+      'name partyType openingBalance balanceType'
     ).lean();
 
     const partyMap = new Map<string, any>();
@@ -499,55 +503,94 @@ export class SLGLReconcilerService {
       partyMap.set(String(p._id), p);
     }
 
-    // Query independent operational commercial bills for this category up to cutoff (F-05)
+    // Query commercial bills for this category up to cutoff date.
+    // For historical toDate audits, a bill cancelled AFTER toDate was still active on toDate.
     const billTypes = category === 'AR' ? ['SALES', 'CREDIT_NOTE'] : ['PURCHASE', 'DEBIT_NOTE'];
-    const activeBills = await Bill.find(
+    const candidateBills = await Bill.find(
       {
         $or: [{ firmId }, { firm_id: firmId as any }],
         btype: { $in: billTypes as any },
-        status: 'ACTIVE',
+        status: { $in: ['ACTIVE', 'CANCELLED'] },
         bdate: { $lte: toDate }
       },
-      '_id bno btype netTotal partyId partyName voucherId'
+      '_id bno btype netTotal partyId partyName voucherId status'
     ).lean();
 
-    // Compute independent operational sub-ledger balances per party from Billing Register & Opening Balances
+    const cancelledBillIds = candidateBills
+      .filter((b: any) => b.status === 'CANCELLED')
+      .map((b: any) => b._id);
+
+    const cancelledOnOrBeforeCutoff = new Set<string>();
+    if (cancelledBillIds.length > 0) {
+      const cancelLegs = await Ledger.find({
+        $or: [{ firmId }, { firm_id: firmId }],
+        refType: 'BILL_CANCELLATION',
+        refId: { $in: cancelledBillIds },
+        isReversed: { $ne: true },
+        transactionDate: { $lte: toDate }
+      }, 'refId').lean();
+      for (const cl of cancelLegs) {
+        if (cl.refId) cancelledOnOrBeforeCutoff.add(String(cl.refId));
+      }
+    }
+
+    const activeBills = candidateBills.filter(
+      (b: any) => b.status === 'ACTIVE' || !cancelledOnOrBeforeCutoff.has(String(b._id))
+    );
+
+    // Compute independent operational sub-ledger balances per party from Billing Register & Opening Balances.
+    // Opening balance belongs strictly to the party's category (never double-counted into both AR and AP).
     const partyOperationalMap = new Map<string, number>();
     for (const p of parties) {
       const pid = String(p._id);
       let opBal = 0;
-      if (p.openingBalance) {
+      const rawOb = Number(p.openingBalance) || 0;
+      if (rawOb > 0) {
+        const pType = String(p.partyType || 'CUSTOMER').toUpperCase();
+        const bType = String(p.balanceType || (pType === 'SUPPLIER' ? 'CR' : 'DR')).toUpperCase();
         if (category === 'AR') {
-          opBal += p.balanceType === 'CR' ? -p.openingBalance : p.openingBalance;
-        } else {
-          opBal += p.balanceType === 'DR' ? -p.openingBalance : p.openingBalance;
+          if (pType === 'CUSTOMER' || (pType === 'BOTH' && bType === 'DR')) {
+            opBal += bType === 'CR' ? -rawOb : rawOb;
+          }
+        } else if (category === 'AP') {
+          if (pType === 'SUPPLIER' || (pType === 'BOTH' && bType === 'CR')) {
+            opBal += bType === 'DR' ? -rawOb : rawOb;
+          }
         }
       }
       partyOperationalMap.set(pid, opBal);
     }
 
+    let unknownPartyBillSlTotal = 0;
+    const unknownBillParties = new Map<string, { partyName: string; amount: number }>();
+
     for (const b of activeBills) {
       const pid = String(b.partyId);
+      const amt = Number(b.netTotal) || 0;
+      const delta = category === 'AR'
+        ? (b.btype === 'CREDIT_NOTE' ? -amt : amt)
+        : (b.btype === 'DEBIT_NOTE' ? -amt : amt);
+
       if (partyOperationalMap.has(pid)) {
-        const amt = Number(b.netTotal) || 0;
-        if (category === 'AR') {
-          const delta = b.btype === 'CREDIT_NOTE' ? -amt : amt;
-          partyOperationalMap.set(pid, (partyOperationalMap.get(pid) || 0) + delta);
-        } else {
-          const delta = b.btype === 'DEBIT_NOTE' ? -amt : amt;
-          partyOperationalMap.set(pid, (partyOperationalMap.get(pid) || 0) + delta);
-        }
+        partyOperationalMap.set(pid, (partyOperationalMap.get(pid) || 0) + delta);
+      } else {
+        unknownPartyBillSlTotal += delta;
+        const existingUnknown = unknownBillParties.get(pid);
+        unknownBillParties.set(pid, {
+          partyName: b.partyName || 'Unknown Party',
+          amount: (existingUnknown?.amount || 0) + delta,
+        });
       }
     }
 
-    // Query independent payment, receipt, and adjustment vouchers for these parties up to cutoff (F-05)
-    // CRITICAL: Exclude BILL_CANCELLATION because activeBills already excludes cancelled bills (D-01 Fix)
+    // Query payment, receipt, and adjustment vouchers for these parties up to cutoff.
+    // Exclude BILL, BILL_CANCELLATION (handled via activeBills) and OPENING_BALANCE (handled via Party.openingBalance).
     const partyIds = parties.map(p => p._id);
     const nonBillLegs = await Ledger.find({
       $or: [{ firmId }, { firm_id: firmId }],
       partyId: { $in: partyIds },
-      accountType,
-      refType: { $nin: ['BILL', 'BILL_CANCELLATION'] },
+      accountType: { $in: targetAccountTypes },
+      refType: { $nin: ['BILL', 'BILL_CANCELLATION', 'OPENING_BALANCE'] },
       isReversed: { $ne: true },
       transactionDate: { $lte: toDate }
     }, 'partyId debitAmount creditAmount voucherType').lean();
@@ -566,24 +609,46 @@ export class SLGLReconcilerService {
     }
 
     // Independent operational SL Grand Total derived strictly from operational registers (F-05)
-    let slGrandTotal = 0;
+    let slGrandTotal = unknownPartyBillSlTotal;
     for (const [_, opBal] of partyOperationalMap) {
       slGrandTotal += opBal;
     }
 
     const variances: IReconciliationVariance[] = [];
+    let partyLevelVarianceSum = 0;
+    let billLevelVarianceSum = 0;
+
+    for (const [pid, info] of unknownBillParties) {
+      const amt = Math.abs(info.amount);
+      if (amt > 0.05 && !glMap.has(pid)) {
+        partyLevelVarianceSum += amt;
+        variances.push({
+          category,
+          entityName: `${info.partyName} (${pid}) Bill Exists for Unregistered Party`,
+          entityId: pid,
+          glBalance: 0,
+          glBalanceType: category === 'AP' ? 'CR' : 'DR',
+          slBalance: Math.round(amt * 100) / 100,
+          slBalanceType: category === 'AP' ? (info.amount >= 0 ? 'CR' : 'DR') : (info.amount >= 0 ? 'DR' : 'CR'),
+          variance: Math.round(amt * 100) / 100,
+          status: 'CRITICAL',
+        });
+      }
+    }
 
     for (const [partyId, glNet] of glMap) {
       if (partyId === 'UNTAGGED') {
+        const vAmt = Math.abs(glNet);
+        partyLevelVarianceSum += vAmt;
         variances.push({
           category,
           entityName: `Untagged ${accountType} Control Account Entries (Missing partyId)`,
           entityId: 'UNTAGGED',
-          glBalance: Math.abs(glNet),
+          glBalance: vAmt,
           glBalanceType: category === 'AP' ? (glNet >= 0 ? 'CR' : 'DR') : (glNet >= 0 ? 'DR' : 'CR'),
           slBalance: 0,
           slBalanceType: category === 'AP' ? 'CR' : 'DR',
-          variance: Math.abs(glNet),
+          variance: vAmt,
           status: 'CRITICAL',
         });
         continue;
@@ -595,6 +660,8 @@ export class SLGLReconcilerService {
         const slBal = partyOperationalMap.get(partyId) || 0;
         const diff = Math.abs(glNet - slBal);
         if (diff > 0.05) {
+          const roundedDiff = Math.round(diff * 100) / 100;
+          partyLevelVarianceSum += roundedDiff;
           variances.push({
             category,
             entityName: `${partyName} (${partyId}) Operational Register Mismatch`,
@@ -603,21 +670,25 @@ export class SLGLReconcilerService {
             glBalanceType: category === 'AP' ? (glNet >= 0 ? 'CR' : 'DR') : (glNet >= 0 ? 'DR' : 'CR'),
             slBalance: Math.abs(slBal),
             slBalanceType: category === 'AP' ? (slBal >= 0 ? 'CR' : 'DR') : (slBal >= 0 ? 'DR' : 'CR'),
-            variance: Math.round(diff * 100) / 100,
+            variance: roundedDiff,
             status: 'CRITICAL',
           });
         }
       } else {
         // Orphan partyId found in Ledger that does not exist in Party registry!
+        const unknownSl = unknownBillParties.get(partyId)?.amount || 0;
+        const diff = Math.abs(glNet - unknownSl);
+        const roundedDiff = Math.round(diff * 100) / 100;
+        partyLevelVarianceSum += roundedDiff;
         variances.push({
           category,
           entityName: `Unknown Party (${partyId})`,
           entityId: partyId,
           glBalance: Math.abs(glNet),
           glBalanceType: category === 'AP' ? (glNet >= 0 ? 'CR' : 'DR') : (glNet >= 0 ? 'DR' : 'CR'),
-          slBalance: 0,
-          slBalanceType: category === 'AP' ? 'CR' : 'DR',
-          variance: Math.abs(glNet),
+          slBalance: Math.abs(unknownSl),
+          slBalanceType: category === 'AP' ? (unknownSl >= 0 ? 'CR' : 'DR') : (unknownSl >= 0 ? 'DR' : 'CR'),
+          variance: roundedDiff,
           status: 'CRITICAL',
         });
       }
@@ -629,6 +700,8 @@ export class SLGLReconcilerService {
       if (!glMap.has(pid)) {
         const slBal = partyOperationalMap.get(pid) || 0;
         if (Math.abs(slBal) > 0.05) {
+          const roundedDiff = Math.round(Math.abs(slBal) * 100) / 100;
+          partyLevelVarianceSum += roundedDiff;
           variances.push({
             category,
             entityName: `${p.name} (${pid}) Unposted Operational Register Balance`,
@@ -637,7 +710,7 @@ export class SLGLReconcilerService {
             glBalanceType: category === 'AP' ? 'CR' : 'DR',
             slBalance: Math.abs(slBal),
             slBalanceType: category === 'AP' ? (slBal >= 0 ? 'CR' : 'DR') : (slBal >= 0 ? 'DR' : 'CR'),
-            variance: Math.round(Math.abs(slBal) * 100) / 100,
+            variance: roundedDiff,
             status: 'CRITICAL',
           });
         }
@@ -645,15 +718,12 @@ export class SLGLReconcilerService {
     }
 
     // Independent Sub-Ledger Document Verification: Commercial Invoices (A-07, F-05)
+    // Note: Bill-level rows provide document-level root-cause diagnostics without double-counting party-level variance sums.
     if (category === 'AR' || category === 'AP') {
       if (activeBills.length > 0) {
         const billVoucherIds = activeBills
           .map((b: any) => b.voucherId)
           .filter((vid: any): vid is string => typeof vid === 'string' && vid.length > 0);
-
-        const targetAccountTypes = category === 'AR'
-          ? ['SUNDRY_DEBTORS', 'DEBTOR']
-          : ['SUNDRY_CREDITORS', 'CREDITOR'];
 
         const activeControlLegs = await Ledger.find({
           $or: [{ firmId }, { firm_id: firmId }],
@@ -679,16 +749,18 @@ export class SLGLReconcilerService {
         }
 
         for (const bill of activeBills) {
+          const billAmt = Number(bill.netTotal) || 0;
           if (!bill.voucherId || !voucherPartyLegMap.has(bill.voucherId)) {
+            billLevelVarianceSum += billAmt;
             variances.push({
               category,
               entityName: `${bill.partyName || 'Party'} - Missing or Unposted GL Control Leg for Bill ${bill.bno}`,
               entityId: String(bill._id),
               glBalance: 0,
               glBalanceType: category === 'AR' ? 'DR' : 'CR',
-              slBalance: Number(bill.netTotal) || 0,
+              slBalance: billAmt,
               slBalanceType: category === 'AR' ? 'DR' : 'CR',
-              variance: Number(bill.netTotal) || 0,
+              variance: billAmt,
               status: 'CRITICAL',
             });
           } else {
@@ -697,21 +769,21 @@ export class SLGLReconcilerService {
             const partyLeg = legs.find(l => String(l.partyId) === String(bill.partyId));
 
             if (!partyLeg) {
+              billLevelVarianceSum += billAmt;
               variances.push({
                 category,
                 entityName: `${bill.partyName || 'Party'} - Control Account Leg Wrong Party Tag for Bill ${bill.bno}`,
                 entityId: String(bill._id),
                 glBalance: 0,
                 glBalanceType: category === 'AR' ? 'DR' : 'CR',
-                slBalance: Number(bill.netTotal) || 0,
+                slBalance: billAmt,
                 slBalanceType: category === 'AR' ? 'DR' : 'CR',
-                variance: Number(bill.netTotal) || 0,
+                variance: billAmt,
                 status: 'CRITICAL',
               });
               continue;
             }
 
-            const billAmt = Number(bill.netTotal) || 0;
             // For AR: SALES debits debtor, CREDIT_NOTE credits debtor
             // For AP: PURCHASE credits creditor, DEBIT_NOTE debits creditor
             let controlAmt = 0;
@@ -723,6 +795,8 @@ export class SLGLReconcilerService {
 
             const diff = Math.abs(controlAmt - billAmt);
             if (diff > 0.05) {
+              const roundedDiff = Math.round(diff * 100) / 100;
+              billLevelVarianceSum += roundedDiff;
               variances.push({
                 category,
                 entityName: `${bill.partyName || 'Party'} - Bill Control Leg Amount Mismatch for ${bill.bno} (Billed: ₹${billAmt.toFixed(2)}, GL Control Leg: ₹${controlAmt.toFixed(2)})`,
@@ -731,7 +805,7 @@ export class SLGLReconcilerService {
                 glBalanceType: category === 'AR' ? 'DR' : 'CR',
                 slBalance: billAmt,
                 slBalanceType: category === 'AR' ? 'DR' : 'CR',
-                variance: diff,
+                variance: roundedDiff,
                 status: 'CRITICAL',
               });
             }
@@ -740,12 +814,9 @@ export class SLGLReconcilerService {
       }
     }
 
-    const partyMismatchVarianceSum = variances
-      .filter(v => v.category === category && v.status !== 'HEALTHY')
-      .reduce((sum, v) => sum + (v.variance || 0), 0);
-
+    const effectiveEntityVariance = partyLevelVarianceSum > 0 ? partyLevelVarianceSum : billLevelVarianceSum;
     const hasMismatches = variances.some(v => v.category === category && v.status !== 'HEALTHY');
-    const totalVariance = Math.max(Math.abs(glGrandTotal - slGrandTotal), partyMismatchVarianceSum);
+    const totalVariance = Math.round(Math.max(Math.abs(glGrandTotal - slGrandTotal), effectiveEntityVariance) * 100) / 100;
 
     return {
       summary: {
@@ -839,16 +910,17 @@ export class SLGLReconcilerService {
           status: 'CRITICAL',
         });
       } else {
-        // Valid registered bank account: verified against authorized operational disbursements
+        // Registered bank account: no independent bank statement feed is persisted in DB;
+        // do NOT fabricate SL === GL circular equality.
         variances.push({
           category: 'BANK',
           entityName: bankDoc.account_name,
           entityId: bankId,
           glBalance: Math.abs(glNet),
           glBalanceType: glNet >= 0 ? 'DR' : 'CR',
-          slBalance: Math.abs(glNet),
+          slBalance: null,
           slBalanceType: glNet >= 0 ? 'DR' : 'CR',
-          variance: 0,
+          variance: null,
           status: 'HEALTHY',
         });
       }
@@ -864,23 +936,26 @@ export class SLGLReconcilerService {
           entityId: bId,
           glBalance: 0,
           glBalanceType: 'DR',
-          slBalance: 0,
+          slBalance: null,
           slBalanceType: 'DR',
-          variance: 0,
+          variance: null,
           status: 'HEALTHY',
         });
       }
     }
 
     const hasCritical = variances.some(v => v.status === 'CRITICAL');
+    const criticalGlSum = variances
+      .filter(v => v.status === 'CRITICAL')
+      .reduce((sum, v) => sum + (v.glBalance || 0), 0);
 
     return {
       summary: {
         glTotal: Math.round(glGrandTotal * 100) / 100,
-        slTotal: Math.round(glGrandTotal * 100) / 100,
-        variance: 0,
+        slTotal: null,
+        variance: hasCritical ? Math.round(criticalGlSum * 100) / 100 : null,
         status: hasCritical ? 'CRITICAL' : 'HEALTHY',
-        available: true,
+        available: false,
       },
       variances,
     };
@@ -1091,7 +1166,7 @@ export class SLGLReconcilerService {
         {
           $or: [
             {
-              accountType: { $in: ['SUNDRY_DEBTORS', 'SUNDRY_CREDITORS'] },
+              accountType: { $in: ['SUNDRY_DEBTORS', 'DEBTOR', 'SUNDRY_CREDITORS', 'CREDITOR'] },
               partyId: null,
             },
             {

@@ -145,7 +145,7 @@ export default defineEventHandler(async (event) => {
       }
     }
 
-    await LedgerService.postSalesLedger({
+    const postResult = await LedgerService.postSalesLedger({
       firmId: firmIdObj,
       billId: salesInvoice._id as mongoose.Types.ObjectId,
       voucherId: String(voucherId),
@@ -163,6 +163,15 @@ export default defineEventHandler(async (event) => {
       createdBy: username,
       session
     } as any);
+
+    if (postResult?.voucherGroupId) {
+      salesInvoice.voucherId = postResult.voucherGroupId;
+      await Bill.updateOne(
+        { _id: salesInvoice._id },
+        { $set: { voucherId: postResult.voucherGroupId } },
+        { session }
+      );
+    }
 
     proformaBill.status = 'CONVERTED';
     await proformaBill.save({ session });

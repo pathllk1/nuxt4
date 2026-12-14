@@ -245,7 +245,7 @@ export default defineEventHandler(async (event) => {
       );
     }
 
-    await LedgerService.postSalesLedger({
+    const postResult = await LedgerService.postSalesLedger({
       firmId: firmIdObj,
       billId: existingBill._id as mongoose.Types.ObjectId,
       voucherId: String(existingBill.voucherId),
@@ -263,6 +263,15 @@ export default defineEventHandler(async (event) => {
       createdBy: username,
       session
     } as any);
+
+    if (postResult?.voucherGroupId && postResult.voucherGroupId !== existingBill.voucherId) {
+      existingBill.voucherId = postResult.voucherGroupId;
+      await Bill.updateOne(
+        { _id: existingBill._id },
+        { $set: { voucherId: postResult.voucherGroupId } },
+        session ? { session } : {}
+      );
+    }
 
     return existingBill;
   };
@@ -290,17 +299,11 @@ export default defineEventHandler(async (event) => {
       err.message?.includes('replica set') ||
       err.message?.includes('Transaction numbers')
     ) {
-      console.warn('Retrying sales invoice update without transaction session:', err.message);
-      try {
-        const updated = await executeUpdate(undefined);
-        return {
-          success: true,
-          message: 'Sales invoice updated successfully',
-          data: updated
-        };
-      } catch (retryErr: any) {
-        throw createError({ statusCode: retryErr.statusCode || 500, statusMessage: retryErr.message });
-      }
+      console.error('[Sales Invoice Update] MongoDB transaction unsupported:', err.message);
+      throw createError({
+        statusCode: 500,
+        statusMessage: 'MongoDB replica set transactions are required for sales invoice updates to guarantee atomic execution across billing, GL, and inventory.'
+      });
     }
 
     throw createError({ statusCode: err.statusCode || 500, statusMessage: err.message });

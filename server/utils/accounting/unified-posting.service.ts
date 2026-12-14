@@ -12,6 +12,7 @@ import {
   type VoucherType,
   VOUCHER_PREFIX_MAP,
   PARTY_REQUIRED_ACCOUNT_TYPES,
+  PARTY_CONTROL_ACCOUNT_TYPES,
   DOUBLE_ENTRY_TOLERANCE,
   PNL_ACCOUNT_TYPES,
   BALANCE_SHEET_ACCOUNT_TYPES,
@@ -172,18 +173,14 @@ export class UnifiedPostingService {
 
       if (payload.externalVoucherGroupId) {
         // Honor stable caller-supplied voucher group ID (F-06: works even without caller-generated voucherNo)
-        // Guard against cross-tenant collisions and active duplicate postings (A-11)
+        // Guard against active duplicate postings within the same firm (voucherGroupId is firm-scoped)
         const existing = await Ledger.findOne({
-          voucherGroupId: payload.externalVoucherGroupId
+          $or: [{ firmId: firmIdObj }, { firm_id: firmIdObj }],
+          voucherGroupId: payload.externalVoucherGroupId,
+          isReversed: { $ne: true },
         }).session(session || null).lean();
 
         if (existing) {
-          const existingFirmId = String(existing.firmId || existing.firm_id);
-          if (existingFirmId !== String(firmIdObj)) {
-            throw new Error(
-              `[ERP Security Violation] Voucher group ID "${payload.externalVoucherGroupId}" belongs to another firm.`
-            );
-          }
           if (!existing.isReversed) {
             // F-06: Check if this is an idempotent retry of the existing active voucher
             const allExisting = await Ledger.find({
@@ -801,6 +798,17 @@ export class UnifiedPostingService {
     ).lean();
 
     if (existing) {
+      const normalizedRequested = (fallbackType || '').toUpperCase().trim();
+      const existingType = String(existing.account_type || '').toUpperCase().trim();
+      // Preserve explicit AR/AP control account type (SUNDRY_DEBTORS vs SUNDRY_CREDITORS)
+      // when a registered party transacts in both Sales and Purchase roles.
+      if (PARTY_REQUIRED_ACCOUNT_TYPES.has(normalizedRequested) && PARTY_CONTROL_ACCOUNT_TYPES.has(existingType)) {
+        return {
+          accountHead: existing.account_name,
+          accountType: normalizedRequested,
+          accountCode: ACCOUNT_CODE_MAP[normalizedRequested] || existing.account_code || null,
+        };
+      }
       return {
         accountHead: existing.account_name,
         accountType: existing.account_type,

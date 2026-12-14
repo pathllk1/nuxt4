@@ -222,7 +222,7 @@ export default defineEventHandler(async (event) => {
       { session }
     );
 
-    await LedgerService.postPurchaseLedger({
+    const postResult = await LedgerService.postPurchaseLedger({
       firmId: firmIdObj,
       billId: existingBill._id as mongoose.Types.ObjectId,
       voucherId: String(existingBill.voucherId),
@@ -239,6 +239,14 @@ export default defineEventHandler(async (event) => {
       createdBy: username,
       session
     } as any);
+
+    if (postResult?.voucherGroupId && postResult.voucherGroupId !== existingBill.voucherId) {
+      await Bill.updateOne(
+        { _id: existingBill._id },
+        { $set: { voucherId: postResult.voucherGroupId } },
+        { session }
+      );
+    }
 
     await session.commitTransaction();
     session.endSession();

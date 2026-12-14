@@ -3,7 +3,13 @@ import Ledger, { type ILedger } from '../../models/Ledger';
 import ChartOfAccounts from '../../models/ChartOfAccounts';
 import Stock from '../../models/Stock';
 import { resolveLedgerPostingAccount, normalizeLedgerAccountHead } from './ledger-account-resolver';
-import { classifyAccountType } from '../../types/accounting';
+import {
+  classifyAccountType,
+  PARTY_REQUIRED_ACCOUNT_TYPES,
+  roundCurrency,
+  toPaise,
+  fromPaise,
+} from '../../types/accounting';
 
 export interface LedgerEntryParams {
   firmId: mongoose.Types.ObjectId;
@@ -29,14 +35,16 @@ export interface LedgerEntryParams {
 export class LedgerService {
   private static assertBalanced(entries: LedgerEntryParams[], voucherType: string, voucherNo: string) {
     const totals = entries.reduce((acc, entry) => {
-      acc.debit += entry.debitAmount || 0;
-      acc.credit += entry.creditAmount || 0;
+      acc.debitPaise += toPaise(entry.debitAmount || 0);
+      acc.creditPaise += toPaise(entry.creditAmount || 0);
       return acc;
-    }, { debit: 0, credit: 0 });
+    }, { debitPaise: 0, creditPaise: 0 });
 
-    const diff = Number(Math.abs(totals.debit - totals.credit).toFixed(2));
-    if (diff > 0.01) {
-      throw new Error(`Unbalanced ${voucherType} ledger for ${voucherNo}: DR ${totals.debit.toFixed(2)} vs CR ${totals.credit.toFixed(2)}`);
+    const diffPaise = Math.abs(totals.debitPaise - totals.creditPaise);
+    if (diffPaise > 0) {
+      throw new Error(
+        `Unbalanced ${voucherType} ledger for ${voucherNo}: DR ₹${fromPaise(totals.debitPaise).toFixed(2)} vs CR ₹${fromPaise(totals.creditPaise).toFixed(2)}`
+      );
     }
   }
 
@@ -165,42 +173,44 @@ export class LedgerService {
     const base = { firmId, transactionDate: billDate, voucherGroupId: voucherId, voucherType: 'PURCHASE', voucherNo: billNo, refType: 'BILL', refId: billId, createdBy };
     const docs: LedgerEntryParams[] = [];
 
-    const cessVal = parseFloat(cess) || 0;
-    const taxTotal = (cgst || 0) + (sgst || 0) + (igst || 0) + cessVal;
+    const cessVal = roundCurrency(parseFloat(cess) || 0);
+    const cgstVal = roundCurrency(cgst || 0);
+    const sgstVal = roundCurrency(sgst || 0);
+    const igstVal = roundCurrency(igst || 0);
 
     // Vendor is credited the net bill amount (under RCM, netTotal does not include GST as taxes are self-paid to Govt)
-    const partyCredit = netTotal;
+    const partyCredit = roundCurrency(netTotal);
 
     const partyL = await resolveLedgerPostingAccount({ firmId, accountHead: party.name || party.firm, fallbackType: 'SUNDRY_CREDITORS', partyId: party._id, session });
     docs.push({ ...base, accountHead: partyL.accountHead, accountType: partyL.accountType, partyId: party._id, debitAmount: 0, creditAmount: partyCredit, narration: `Purchase Bill No: ${billNo}` });
 
     if (reverseCharge) {
       // Under RCM: Firm claims ITC and also owes equal Tax Liability directly to Govt
-      if (cgst > 0) {
-        docs.push({ ...base, accountHead: 'CGST Input Credit', accountType: 'ASSET', debitAmount: cgst, creditAmount: 0, narration: `RCM CGST Input: ${billNo}` });
-        docs.push({ ...base, accountHead: 'CGST Payable (RCM)', accountType: 'LIABILITY', debitAmount: 0, creditAmount: cgst, narration: `RCM CGST Liability: ${billNo}` });
+      if (cgstVal > 0) {
+        docs.push({ ...base, accountHead: 'CGST Input Credit', accountType: 'ASSET', debitAmount: cgstVal, creditAmount: 0, narration: `RCM CGST Input: ${billNo}` });
+        docs.push({ ...base, accountHead: 'CGST Payable (RCM)', accountType: 'LIABILITY', debitAmount: 0, creditAmount: cgstVal, narration: `RCM CGST Liability: ${billNo}` });
       }
-      if (sgst > 0) {
-        docs.push({ ...base, accountHead: 'SGST Input Credit', accountType: 'ASSET', debitAmount: sgst, creditAmount: 0, narration: `RCM SGST Input: ${billNo}` });
-        docs.push({ ...base, accountHead: 'SGST Payable (RCM)', accountType: 'LIABILITY', debitAmount: 0, creditAmount: sgst, narration: `RCM SGST Liability: ${billNo}` });
+      if (sgstVal > 0) {
+        docs.push({ ...base, accountHead: 'SGST Input Credit', accountType: 'ASSET', debitAmount: sgstVal, creditAmount: 0, narration: `RCM SGST Input: ${billNo}` });
+        docs.push({ ...base, accountHead: 'SGST Payable (RCM)', accountType: 'LIABILITY', debitAmount: 0, creditAmount: sgstVal, narration: `RCM SGST Liability: ${billNo}` });
       }
-      if (igst > 0) {
-        docs.push({ ...base, accountHead: 'IGST Input Credit', accountType: 'ASSET', debitAmount: igst, creditAmount: 0, narration: `RCM IGST Input: ${billNo}` });
-        docs.push({ ...base, accountHead: 'IGST Payable (RCM)', accountType: 'LIABILITY', debitAmount: 0, creditAmount: igst, narration: `RCM IGST Liability: ${billNo}` });
+      if (igstVal > 0) {
+        docs.push({ ...base, accountHead: 'IGST Input Credit', accountType: 'ASSET', debitAmount: igstVal, creditAmount: 0, narration: `RCM IGST Input: ${billNo}` });
+        docs.push({ ...base, accountHead: 'IGST Payable (RCM)', accountType: 'LIABILITY', debitAmount: 0, creditAmount: igstVal, narration: `RCM IGST Liability: ${billNo}` });
       }
       if (cessVal > 0) {
         docs.push({ ...base, accountHead: 'Cess Input Credit', accountType: 'ASSET', debitAmount: cessVal, creditAmount: 0, narration: `RCM Cess Input: ${billNo}` });
         docs.push({ ...base, accountHead: 'Cess Payable (RCM)', accountType: 'LIABILITY', debitAmount: 0, creditAmount: cessVal, narration: `RCM Cess Liability: ${billNo}` });
       }
     } else {
-      if (cgst > 0) docs.push({ ...base, accountHead: 'CGST Input Credit', accountType: 'ASSET', debitAmount: cgst, creditAmount: 0, narration: `CGST Input on Purchase: ${billNo}` });
-      if (sgst > 0) docs.push({ ...base, accountHead: 'SGST Input Credit', accountType: 'ASSET', debitAmount: sgst, creditAmount: 0, narration: `SGST Input on Purchase: ${billNo}` });
-      if (igst > 0) docs.push({ ...base, accountHead: 'IGST Input Credit', accountType: 'ASSET', debitAmount: igst, creditAmount: 0, narration: `IGST Input on Purchase: ${billNo}` });
+      if (cgstVal > 0) docs.push({ ...base, accountHead: 'CGST Input Credit', accountType: 'ASSET', debitAmount: cgstVal, creditAmount: 0, narration: `CGST Input on Purchase: ${billNo}` });
+      if (sgstVal > 0) docs.push({ ...base, accountHead: 'SGST Input Credit', accountType: 'ASSET', debitAmount: sgstVal, creditAmount: 0, narration: `SGST Input on Purchase: ${billNo}` });
+      if (igstVal > 0) docs.push({ ...base, accountHead: 'IGST Input Credit', accountType: 'ASSET', debitAmount: igstVal, creditAmount: 0, narration: `IGST Input on Purchase: ${billNo}` });
       if (cessVal > 0) docs.push({ ...base, accountHead: 'Cess Input Credit', accountType: 'ASSET', debitAmount: cessVal, creditAmount: 0, narration: `Cess Input on Purchase: ${billNo}` });
     }
 
     for (const charge of (otherCharges || [])) {
-      const amt = parseFloat(charge.amount) || 0;
+      const amt = roundCurrency(parseFloat(charge.amount) || 0);
       if (amt > 0) {
         const cL = await resolveLedgerPostingAccount({ firmId, accountHead: normalizeLedgerAccountHead(charge.name), fallbackType: 'INDIRECT_EXPENSE', session });
         docs.push({ ...base, accountHead: cL.accountHead, accountType: cL.accountType, debitAmount: amt, creditAmount: 0, narration: `${cL.accountHead} on Purchase: ${billNo}` });
@@ -208,7 +218,7 @@ export class LedgerService {
     }
 
     for (const pi of (purchasedItems || [])) {
-      const lineVal = pi.lineValue ?? pi.total ?? 0;
+      const lineVal = roundCurrency(pi.lineValue ?? pi.total ?? 0);
       if (lineVal > 0) {
         docs.push({ ...base, accountHead: 'Inventory', accountType: 'ASSET', stockId: pi.stockId, stockRegId: pi.stockRegId, debitAmount: lineVal, creditAmount: 0, narration: `Purchase of ${pi.item} - Bill No: ${billNo}` });
       }
@@ -255,17 +265,20 @@ export class LedgerService {
     const docs: LedgerEntryParams[] = [];
 
     const partyL = await resolveLedgerPostingAccount({ firmId, accountHead: party.name || party.firm, fallbackType: 'SUNDRY_DEBTORS', partyId: party._id, session });
-    docs.push({ ...base, accountHead: partyL.accountHead, accountType: partyL.accountType, partyId: party._id, debitAmount: netTotal, creditAmount: 0, narration: `Sales Bill No: ${billNo}` });
+    docs.push({ ...base, accountHead: partyL.accountHead, accountType: partyL.accountType, partyId: party._id, debitAmount: roundCurrency(netTotal), creditAmount: 0, narration: `Sales Bill No: ${billNo}` });
 
     // In Reverse Charge (RCM), tax is payable directly by the recipient, not collected or credited by supplier
+    const cgstVal = roundCurrency(cgst || 0);
+    const sgstVal = roundCurrency(sgst || 0);
+    const igstVal = roundCurrency(igst || 0);
     if (!reverseCharge) {
-      if (cgst > 0) docs.push({ ...base, accountHead: 'CGST Payable', accountType: 'LIABILITY', debitAmount: 0, creditAmount: cgst, narration: `CGST on Sales: ${billNo}` });
-      if (sgst > 0) docs.push({ ...base, accountHead: 'SGST Payable', accountType: 'LIABILITY', debitAmount: 0, creditAmount: sgst, narration: `SGST on Sales: ${billNo}` });
-      if (igst > 0) docs.push({ ...base, accountHead: 'IGST Payable', accountType: 'LIABILITY', debitAmount: 0, creditAmount: igst, narration: `IGST on Sales: ${billNo}` });
+      if (cgstVal > 0) docs.push({ ...base, accountHead: 'CGST Payable', accountType: 'LIABILITY', debitAmount: 0, creditAmount: cgstVal, narration: `CGST on Sales: ${billNo}` });
+      if (sgstVal > 0) docs.push({ ...base, accountHead: 'SGST Payable', accountType: 'LIABILITY', debitAmount: 0, creditAmount: sgstVal, narration: `SGST on Sales: ${billNo}` });
+      if (igstVal > 0) docs.push({ ...base, accountHead: 'IGST Payable', accountType: 'LIABILITY', debitAmount: 0, creditAmount: igstVal, narration: `IGST on Sales: ${billNo}` });
     }
 
     for (const charge of (otherCharges || [])) {
-      const amt = parseFloat(charge.amount) || 0;
+      const amt = roundCurrency(parseFloat(charge.amount) || 0);
       if (amt > 0) {
         const cL = await resolveLedgerPostingAccount({ firmId, accountHead: normalizeLedgerAccountHead(charge.name), fallbackType: 'INDIRECT_INCOME', session });
         docs.push({ ...base, accountHead: cL.accountHead, accountType: cL.accountType, debitAmount: 0, creditAmount: amt, narration: `${cL.accountHead} on Sales: ${billNo}` });
@@ -273,12 +286,13 @@ export class LedgerService {
     }
 
     const salesL = await resolveLedgerPostingAccount({ firmId, accountHead: 'Sales', fallbackType: 'INCOME', session });
-    docs.push({ ...base, accountHead: salesL.accountHead, accountType: salesL.accountType, debitAmount: 0, creditAmount: taxableItemsTotal, narration: `Sales of items - Bill No: ${billNo}` });
+    docs.push({ ...base, accountHead: salesL.accountHead, accountType: salesL.accountType, debitAmount: 0, creditAmount: roundCurrency(taxableItemsTotal), narration: `Sales of items - Bill No: ${billNo}` });
 
     for (const cl of (cogsLines || [])) {
-      if (cl.cogsValue > 0) {
-        docs.push({ ...base, accountHead: 'COGS', accountType: 'EXPENSE', stockId: cl.stockId, stockRegId: cl.stockRegId, debitAmount: cl.cogsValue, creditAmount: 0, narration: `COGS: ${cl.item} - Bill No: ${billNo}` });
-        docs.push({ ...base, accountHead: 'Inventory', accountType: 'ASSET', stockId: cl.stockId, stockRegId: cl.stockRegId, debitAmount: 0, creditAmount: cl.cogsValue, narration: `Inventory out: ${cl.item} - Bill No: ${billNo}` });
+      const cogsVal = roundCurrency(cl.cogsValue || 0);
+      if (cogsVal > 0) {
+        docs.push({ ...base, accountHead: 'COGS', accountType: 'EXPENSE', stockId: cl.stockId, stockRegId: cl.stockRegId, debitAmount: cogsVal, creditAmount: 0, narration: `COGS: ${cl.item} - Bill No: ${billNo}` });
+        docs.push({ ...base, accountHead: 'Inventory', accountType: 'ASSET', stockId: cl.stockId, stockRegId: cl.stockRegId, debitAmount: 0, creditAmount: cogsVal, narration: `Inventory out: ${cl.item} - Bill No: ${billNo}` });
       }
     }
 
@@ -324,11 +338,11 @@ export class LedgerService {
 
     // Dr Party (Sundry Debtors) = netTotal
     const partyL = await resolveLedgerPostingAccount({ firmId, accountHead: party.name || party.firm, fallbackType: 'SUNDRY_DEBTORS', partyId: party._id, session });
-    docs.push({ ...base, accountHead: partyL.accountHead, accountType: partyL.accountType, partyId: party._id, debitAmount: netTotal, creditAmount: 0, narration: `Service Sales Invoice: ${billNo}` });
+    docs.push({ ...base, accountHead: partyL.accountHead, accountType: partyL.accountType, partyId: party._id, debitAmount: roundCurrency(netTotal), creditAmount: 0, narration: `Service Sales Invoice: ${billNo}` });
 
     // Cr each line item's specific Income ledger head
     for (const item of (serviceItems || [])) {
-      const lineAmount = parseFloat(item.amount) || 0;
+      const lineAmount = roundCurrency(parseFloat(item.amount) || 0);
       if (lineAmount > 0) {
         const itemL = await resolveLedgerPostingAccount({ firmId, accountHead: item.ledgerAccountHead, fallbackType: 'INCOME', session });
         docs.push({ ...base, accountHead: itemL.accountHead, accountType: itemL.accountType, debitAmount: 0, creditAmount: lineAmount, narration: `${itemL.accountHead}: ${item.description || ''} - Invoice: ${billNo}` });
@@ -336,15 +350,18 @@ export class LedgerService {
     }
 
     // Cr GST Payable (unless Reverse Charge)
+    const cgstVal = roundCurrency(cgst || 0);
+    const sgstVal = roundCurrency(sgst || 0);
+    const igstVal = roundCurrency(igst || 0);
     if (!reverseCharge) {
-      if (cgst > 0) docs.push({ ...base, accountHead: 'CGST Payable', accountType: 'LIABILITY', debitAmount: 0, creditAmount: cgst, narration: `CGST on Service Sales: ${billNo}` });
-      if (sgst > 0) docs.push({ ...base, accountHead: 'SGST Payable', accountType: 'LIABILITY', debitAmount: 0, creditAmount: sgst, narration: `SGST on Service Sales: ${billNo}` });
-      if (igst > 0) docs.push({ ...base, accountHead: 'IGST Payable', accountType: 'LIABILITY', debitAmount: 0, creditAmount: igst, narration: `IGST on Service Sales: ${billNo}` });
+      if (cgstVal > 0) docs.push({ ...base, accountHead: 'CGST Payable', accountType: 'LIABILITY', debitAmount: 0, creditAmount: cgstVal, narration: `CGST on Service Sales: ${billNo}` });
+      if (sgstVal > 0) docs.push({ ...base, accountHead: 'SGST Payable', accountType: 'LIABILITY', debitAmount: 0, creditAmount: sgstVal, narration: `SGST on Service Sales: ${billNo}` });
+      if (igstVal > 0) docs.push({ ...base, accountHead: 'IGST Payable', accountType: 'LIABILITY', debitAmount: 0, creditAmount: igstVal, narration: `IGST on Service Sales: ${billNo}` });
     }
 
     // Other Charges (Cr)
     for (const charge of (otherCharges || [])) {
-      const amt = parseFloat(charge.amount) || 0;
+      const amt = roundCurrency(parseFloat(charge.amount) || 0);
       if (amt > 0) {
         const cL = await resolveLedgerPostingAccount({ firmId, accountHead: normalizeLedgerAccountHead(charge.name), fallbackType: 'INDIRECT_INCOME', session });
         docs.push({ ...base, accountHead: cL.accountHead, accountType: cL.accountType, debitAmount: 0, creditAmount: amt, narration: `${cL.accountHead} on Service Sales: ${billNo}` });
@@ -391,11 +408,13 @@ export class LedgerService {
     const base = { firmId, transactionDate: billDate, voucherGroupId: voucherId, voucherType: 'PURCHASE', voucherNo: billNo, refType: 'BILL', refId: billId, createdBy };
     const docs: LedgerEntryParams[] = [];
 
-    const cessVal = parseFloat(cess) || 0;
-    const taxTotal = (cgst || 0) + (sgst || 0) + (igst || 0) + cessVal;
+    const cessVal = roundCurrency(parseFloat(cess) || 0);
+    const cgstVal = roundCurrency(cgst || 0);
+    const sgstVal = roundCurrency(sgst || 0);
+    const igstVal = roundCurrency(igst || 0);
 
     // Vendor is credited the net bill amount (under RCM, netTotal does not include GST as taxes are self-paid to Govt)
-    const partyCredit = netTotal;
+    const partyCredit = roundCurrency(netTotal);
 
     // Cr Party (Sundry Creditors)
     const partyL = await resolveLedgerPostingAccount({ firmId, accountHead: party.name || party.firm, fallbackType: 'SUNDRY_CREDITORS', partyId: party._id, session });
@@ -403,7 +422,7 @@ export class LedgerService {
 
     // Dr each line item's specific Expense/Asset ledger head
     for (const item of (serviceItems || [])) {
-      const lineAmount = parseFloat(item.amount) || 0;
+      const lineAmount = roundCurrency(parseFloat(item.amount) || 0);
       if (lineAmount > 0) {
         const itemL = await resolveLedgerPostingAccount({ firmId, accountHead: item.ledgerAccountHead, fallbackType: 'EXPENSE', session });
         docs.push({ ...base, accountHead: itemL.accountHead, accountType: itemL.accountType, debitAmount: lineAmount, creditAmount: 0, narration: `${itemL.accountHead}: ${item.description || ''} - Bill: ${billNo}` });
@@ -412,32 +431,32 @@ export class LedgerService {
 
     // Dr GST Input Credit (or RCM pattern)
     if (reverseCharge) {
-      if (cgst > 0) {
-        docs.push({ ...base, accountHead: 'CGST Input Credit', accountType: 'ASSET', debitAmount: cgst, creditAmount: 0, narration: `RCM CGST Input on Service: ${billNo}` });
-        docs.push({ ...base, accountHead: 'CGST Payable (RCM)', accountType: 'LIABILITY', debitAmount: 0, creditAmount: cgst, narration: `RCM CGST Liability on Service: ${billNo}` });
+      if (cgstVal > 0) {
+        docs.push({ ...base, accountHead: 'CGST Input Credit', accountType: 'ASSET', debitAmount: cgstVal, creditAmount: 0, narration: `RCM CGST Input on Service: ${billNo}` });
+        docs.push({ ...base, accountHead: 'CGST Payable (RCM)', accountType: 'LIABILITY', debitAmount: 0, creditAmount: cgstVal, narration: `RCM CGST Liability on Service: ${billNo}` });
       }
-      if (sgst > 0) {
-        docs.push({ ...base, accountHead: 'SGST Input Credit', accountType: 'ASSET', debitAmount: sgst, creditAmount: 0, narration: `RCM SGST Input on Service: ${billNo}` });
-        docs.push({ ...base, accountHead: 'SGST Payable (RCM)', accountType: 'LIABILITY', debitAmount: 0, creditAmount: sgst, narration: `RCM SGST Liability on Service: ${billNo}` });
+      if (sgstVal > 0) {
+        docs.push({ ...base, accountHead: 'SGST Input Credit', accountType: 'ASSET', debitAmount: sgstVal, creditAmount: 0, narration: `RCM SGST Input on Service: ${billNo}` });
+        docs.push({ ...base, accountHead: 'SGST Payable (RCM)', accountType: 'LIABILITY', debitAmount: 0, creditAmount: sgstVal, narration: `RCM SGST Liability on Service: ${billNo}` });
       }
-      if (igst > 0) {
-        docs.push({ ...base, accountHead: 'IGST Input Credit', accountType: 'ASSET', debitAmount: igst, creditAmount: 0, narration: `RCM IGST Input on Service: ${billNo}` });
-        docs.push({ ...base, accountHead: 'IGST Payable (RCM)', accountType: 'LIABILITY', debitAmount: 0, creditAmount: igst, narration: `RCM IGST Liability on Service: ${billNo}` });
+      if (igstVal > 0) {
+        docs.push({ ...base, accountHead: 'IGST Input Credit', accountType: 'ASSET', debitAmount: igstVal, creditAmount: 0, narration: `RCM IGST Input on Service: ${billNo}` });
+        docs.push({ ...base, accountHead: 'IGST Payable (RCM)', accountType: 'LIABILITY', debitAmount: 0, creditAmount: igstVal, narration: `RCM IGST Liability on Service: ${billNo}` });
       }
       if (cessVal > 0) {
         docs.push({ ...base, accountHead: 'Cess Input Credit', accountType: 'ASSET', debitAmount: cessVal, creditAmount: 0, narration: `RCM Cess Input on Service: ${billNo}` });
         docs.push({ ...base, accountHead: 'Cess Payable (RCM)', accountType: 'LIABILITY', debitAmount: 0, creditAmount: cessVal, narration: `RCM Cess Liability on Service: ${billNo}` });
       }
     } else {
-      if (cgst > 0) docs.push({ ...base, accountHead: 'CGST Input Credit', accountType: 'ASSET', debitAmount: cgst, creditAmount: 0, narration: `CGST Input on Service Purchase: ${billNo}` });
-      if (sgst > 0) docs.push({ ...base, accountHead: 'SGST Input Credit', accountType: 'ASSET', debitAmount: sgst, creditAmount: 0, narration: `SGST Input on Service Purchase: ${billNo}` });
-      if (igst > 0) docs.push({ ...base, accountHead: 'IGST Input Credit', accountType: 'ASSET', debitAmount: igst, creditAmount: 0, narration: `IGST Input on Service Purchase: ${billNo}` });
+      if (cgstVal > 0) docs.push({ ...base, accountHead: 'CGST Input Credit', accountType: 'ASSET', debitAmount: cgstVal, creditAmount: 0, narration: `CGST Input on Service Purchase: ${billNo}` });
+      if (sgstVal > 0) docs.push({ ...base, accountHead: 'SGST Input Credit', accountType: 'ASSET', debitAmount: sgstVal, creditAmount: 0, narration: `SGST Input on Service Purchase: ${billNo}` });
+      if (igstVal > 0) docs.push({ ...base, accountHead: 'IGST Input Credit', accountType: 'ASSET', debitAmount: igstVal, creditAmount: 0, narration: `IGST Input on Service Purchase: ${billNo}` });
       if (cessVal > 0) docs.push({ ...base, accountHead: 'Cess Input Credit', accountType: 'ASSET', debitAmount: cessVal, creditAmount: 0, narration: `Cess Input on Service Purchase: ${billNo}` });
     }
 
     // Other Charges (Dr)
     for (const charge of (otherCharges || [])) {
-      const amt = parseFloat(charge.amount) || 0;
+      const amt = roundCurrency(parseFloat(charge.amount) || 0);
       if (amt > 0) {
         const cL = await resolveLedgerPostingAccount({ firmId, accountHead: normalizeLedgerAccountHead(charge.name), fallbackType: 'INDIRECT_EXPENSE', session });
         docs.push({ ...base, accountHead: cL.accountHead, accountType: cL.accountType, debitAmount: amt, creditAmount: 0, narration: `${cL.accountHead} on Service Purchase: ${billNo}` });
@@ -484,15 +503,18 @@ export class LedgerService {
     const base = { firmId, transactionDate: billDate, voucherGroupId: voucherId, voucherType: 'DEBIT_NOTE', voucherNo: billNo, refType: 'BILL', refId: billId, createdBy };
     const docs: LedgerEntryParams[] = [];
 
-    const cessVal = parseFloat(cess) || 0;
+    const cessVal = roundCurrency(parseFloat(cess) || 0);
+    const cgstVal = roundCurrency(cgst || 0);
+    const sgstVal = roundCurrency(sgst || 0);
+    const igstVal = roundCurrency(igst || 0);
 
     // Dr Party (Sundry Creditors) = netTotal (reduces supplier liability)
     const partyL = await resolveLedgerPostingAccount({ firmId, accountHead: party.name || party.firm, fallbackType: 'SUNDRY_CREDITORS', partyId: party._id, session });
-    docs.push({ ...base, accountHead: partyL.accountHead, accountType: partyL.accountType, partyId: party._id, debitAmount: netTotal, creditAmount: 0, narration: `Purchase Return / Debit Note: ${billNo}` });
+    docs.push({ ...base, accountHead: partyL.accountHead, accountType: partyL.accountType, partyId: party._id, debitAmount: roundCurrency(netTotal), creditAmount: 0, narration: `Purchase Return / Debit Note: ${billNo}` });
 
     // Cr each line item's specific Expense ledger head (reduces expense)
     for (const item of (serviceItems || [])) {
-      const lineAmount = parseFloat(item.amount) || 0;
+      const lineAmount = roundCurrency(parseFloat(item.amount) || 0);
       if (lineAmount > 0) {
         const itemL = await resolveLedgerPostingAccount({ firmId, accountHead: item.ledgerAccountHead, fallbackType: 'EXPENSE', session });
         docs.push({ ...base, accountHead: itemL.accountHead, accountType: itemL.accountType, debitAmount: 0, creditAmount: lineAmount, narration: `Reversal of ${itemL.accountHead}: ${item.description || ''} - Note: ${billNo}` });
@@ -500,27 +522,40 @@ export class LedgerService {
     }
 
     // Cr GST Input Credit accounts (reverses claimed input tax credit)
-    if (cgst > 0) docs.push({ ...base, accountHead: 'CGST Input Credit', accountType: 'ASSET', debitAmount: 0, creditAmount: cgst, narration: `CGST Reversal on Debit Note: ${billNo}` });
-    if (sgst > 0) docs.push({ ...base, accountHead: 'SGST Input Credit', accountType: 'ASSET', debitAmount: 0, creditAmount: sgst, narration: `SGST Reversal on Debit Note: ${billNo}` });
-    if (igst > 0) docs.push({ ...base, accountHead: 'IGST Input Credit', accountType: 'ASSET', debitAmount: 0, creditAmount: igst, narration: `IGST Reversal on Debit Note: ${billNo}` });
+    if (cgstVal > 0) docs.push({ ...base, accountHead: 'CGST Input Credit', accountType: 'ASSET', debitAmount: 0, creditAmount: cgstVal, narration: `CGST Reversal on Debit Note: ${billNo}` });
+    if (sgstVal > 0) docs.push({ ...base, accountHead: 'SGST Input Credit', accountType: 'ASSET', debitAmount: 0, creditAmount: sgstVal, narration: `SGST Reversal on Debit Note: ${billNo}` });
+    if (igstVal > 0) docs.push({ ...base, accountHead: 'IGST Input Credit', accountType: 'ASSET', debitAmount: 0, creditAmount: igstVal, narration: `IGST Reversal on Debit Note: ${billNo}` });
     if (cessVal > 0) docs.push({ ...base, accountHead: 'Cess Input Credit', accountType: 'ASSET', debitAmount: 0, creditAmount: cessVal, narration: `Cess Reversal on Debit Note: ${billNo}` });
-
-    // Round Off
-    if (Math.abs(roundOff) > 0) {
-      const rofL = await resolveLedgerPostingAccount({ firmId, accountHead: 'Round Off', fallbackType: 'INDIRECT_EXPENSE', session });
-      docs.push({ ...base, accountHead: rofL.accountHead, accountType: rofL.accountType, debitAmount: roundOff < 0 ? Math.abs(roundOff) : 0, creditAmount: roundOff > 0 ? roundOff : 0, narration: `Round Off on Debit Note: ${billNo}` });
-    }
 
     // Other Charges (Cr)
     for (const charge of (otherCharges || [])) {
-      const amt = parseFloat(charge.amount) || 0;
+      const amt = roundCurrency(parseFloat(charge.amount) || 0);
       if (amt > 0) {
         const cL = await resolveLedgerPostingAccount({ firmId, accountHead: normalizeLedgerAccountHead(charge.name), fallbackType: 'INDIRECT_EXPENSE', session });
         docs.push({ ...base, accountHead: cL.accountHead, accountType: cL.accountType, debitAmount: 0, creditAmount: amt, narration: `Reversal of ${cL.accountHead} on Debit Note: ${billNo}` });
       }
     }
 
-    this.assertBalanced(docs, 'ACCOUNTING_PURCHASE', billNo);
+    // Exact Double-Entry Balance Guard:
+    // Any fractional paise difference between debits and credits is absorbed by Round Off
+    const totalDebitsPaise = docs.reduce((sum, d) => sum + toPaise(d.debitAmount || 0), 0);
+    const totalCreditsPaise = docs.reduce((sum, d) => sum + toPaise(d.creditAmount || 0), 0);
+    const diffPaise = totalDebitsPaise - totalCreditsPaise;
+
+    if (diffPaise !== 0) {
+      const rofL = await resolveLedgerPostingAccount({ firmId, accountHead: 'Round Off', fallbackType: 'INDIRECT_EXPENSE', session });
+      const rofAmount = Math.abs(diffPaise) / 100;
+      docs.push({
+        ...base,
+        accountHead: rofL.accountHead,
+        accountType: rofL.accountType,
+        debitAmount: diffPaise < 0 ? rofAmount : 0,
+        creditAmount: diffPaise > 0 ? rofAmount : 0,
+        narration: `Round Off on Debit Note: ${billNo}`
+      });
+    }
+
+    this.assertBalanced(docs, 'ACCOUNTING_DEBIT_NOTE', billNo);
     return await this.executeUnifiedPost({
       firmId,
       voucherType: 'DEBIT_NOTE',
@@ -542,21 +577,33 @@ export class LedgerService {
     const docs: LedgerEntryParams[] = [];
 
     const partyL = await resolveLedgerPostingAccount({ firmId, accountHead: party.name || party.firm, fallbackType: 'SUNDRY_DEBTORS', partyId: party._id, session });
-    docs.push({ ...base, accountHead: partyL.accountHead, accountType: partyL.accountType, partyId: party._id, debitAmount: 0, creditAmount: netTotal, narration: `Credit Note No: ${billNo}` });
+    docs.push({ ...base, accountHead: partyL.accountHead, accountType: partyL.accountType, partyId: party._id, debitAmount: 0, creditAmount: roundCurrency(netTotal), narration: `Credit Note No: ${billNo}` });
 
+    const cgstVal = roundCurrency(cgst || 0);
+    const sgstVal = roundCurrency(sgst || 0);
+    const igstVal = roundCurrency(igst || 0);
     if (!reverseCharge) {
-      if (cgst > 0) docs.push({ ...base, accountHead: 'CGST Payable', accountType: 'LIABILITY', debitAmount: cgst, creditAmount: 0, narration: `CGST Reversal on CN: ${billNo}` });
-      if (sgst > 0) docs.push({ ...base, accountHead: 'SGST Payable', accountType: 'LIABILITY', debitAmount: sgst, creditAmount: 0, narration: `SGST Reversal on CN: ${billNo}` });
-      if (igst > 0) docs.push({ ...base, accountHead: 'IGST Payable', accountType: 'LIABILITY', debitAmount: igst, creditAmount: 0, narration: `IGST Reversal on CN: ${billNo}` });
+      if (cgstVal > 0) docs.push({ ...base, accountHead: 'CGST Payable', accountType: 'LIABILITY', debitAmount: cgstVal, creditAmount: 0, narration: `CGST Reversal on CN: ${billNo}` });
+      if (sgstVal > 0) docs.push({ ...base, accountHead: 'SGST Payable', accountType: 'LIABILITY', debitAmount: sgstVal, creditAmount: 0, narration: `SGST Reversal on CN: ${billNo}` });
+      if (igstVal > 0) docs.push({ ...base, accountHead: 'IGST Payable', accountType: 'LIABILITY', debitAmount: igstVal, creditAmount: 0, narration: `IGST Reversal on CN: ${billNo}` });
+    }
+
+    for (const charge of (otherCharges || [])) {
+      const amt = roundCurrency(parseFloat(charge.amount) || 0);
+      if (amt > 0) {
+        const cL = await resolveLedgerPostingAccount({ firmId, accountHead: normalizeLedgerAccountHead(charge.name), fallbackType: 'INDIRECT_INCOME', session });
+        docs.push({ ...base, accountHead: cL.accountHead, accountType: cL.accountType, debitAmount: amt, creditAmount: 0, narration: `Reversal of ${cL.accountHead} on CN: ${billNo}` });
+      }
     }
 
     const salesL = await resolveLedgerPostingAccount({ firmId, accountHead: 'Sales', fallbackType: 'INCOME', session });
-    docs.push({ ...base, accountHead: salesL.accountHead, accountType: salesL.accountType, debitAmount: taxableItemsTotal, creditAmount: 0, narration: `Sales reversal on CN: ${billNo}` });
+    docs.push({ ...base, accountHead: salesL.accountHead, accountType: salesL.accountType, debitAmount: roundCurrency(taxableItemsTotal), creditAmount: 0, narration: `Sales reversal on CN: ${billNo}` });
 
     for (const cl of (cogsLines || [])) {
-      if (cl.cogsValue > 0) {
-        docs.push({ ...base, accountHead: 'Inventory', accountType: 'ASSET', stockId: cl.stockId, stockRegId: cl.stockRegId, debitAmount: cl.cogsValue, creditAmount: 0, narration: `Goods returned to inventory: ${cl.item} - CN No: ${billNo}` });
-        docs.push({ ...base, accountHead: 'COGS', accountType: 'EXPENSE', stockId: cl.stockId, stockRegId: cl.stockRegId, debitAmount: 0, creditAmount: cl.cogsValue, narration: `COGS reversal: ${cl.item} - CN No: ${billNo}` });
+      const cogsVal = roundCurrency(cl.cogsValue || 0);
+      if (cogsVal > 0) {
+        docs.push({ ...base, accountHead: 'Inventory', accountType: 'ASSET', stockId: cl.stockId, stockRegId: cl.stockRegId, debitAmount: cogsVal, creditAmount: 0, narration: `Goods returned to inventory: ${cl.item} - CN No: ${billNo}` });
+        docs.push({ ...base, accountHead: 'COGS', accountType: 'EXPENSE', stockId: cl.stockId, stockRegId: cl.stockRegId, debitAmount: 0, creditAmount: cogsVal, narration: `COGS reversal: ${cl.item} - CN No: ${billNo}` });
       }
     }
 
@@ -580,7 +627,7 @@ export class LedgerService {
     }
 
     this.assertBalanced(docs, 'CREDIT_NOTE', billNo);
-    await this.executeUnifiedPost({
+    return await this.executeUnifiedPost({
       firmId,
       voucherType: 'CREDIT_NOTE',
       voucherGroupId: voucherId,
@@ -601,16 +648,27 @@ export class LedgerService {
     const docs: LedgerEntryParams[] = [];
 
     const partyL = await resolveLedgerPostingAccount({ firmId, accountHead: party.name || party.firm, fallbackType: 'SUNDRY_CREDITORS', partyId: party._id, session });
-    docs.push({ ...base, accountHead: partyL.accountHead, accountType: partyL.accountType, partyId: party._id, debitAmount: netTotal, creditAmount: 0, narration: `Debit Note No: ${billNo}` });
+    docs.push({ ...base, accountHead: partyL.accountHead, accountType: partyL.accountType, partyId: party._id, debitAmount: roundCurrency(netTotal), creditAmount: 0, narration: `Debit Note No: ${billNo}` });
 
-    if (cgst > 0) docs.push({ ...base, accountHead: 'CGST Input Credit', accountType: 'ASSET', debitAmount: 0, creditAmount: cgst, narration: `CGST Input Reversal on DN: ${billNo}` });
-    if (sgst > 0) docs.push({ ...base, accountHead: 'SGST Input Credit', accountType: 'ASSET', debitAmount: 0, creditAmount: sgst, narration: `SGST Input Reversal on DN: ${billNo}` });
-    if (igst > 0) docs.push({ ...base, accountHead: 'IGST Input Credit', accountType: 'ASSET', debitAmount: 0, creditAmount: igst, narration: `IGST Input Reversal on DN: ${billNo}` });
+    const cgstVal = roundCurrency(cgst || 0);
+    const sgstVal = roundCurrency(sgst || 0);
+    const igstVal = roundCurrency(igst || 0);
+    if (cgstVal > 0) docs.push({ ...base, accountHead: 'CGST Input Credit', accountType: 'ASSET', debitAmount: 0, creditAmount: cgstVal, narration: `CGST Input Reversal on DN: ${billNo}` });
+    if (sgstVal > 0) docs.push({ ...base, accountHead: 'SGST Input Credit', accountType: 'ASSET', debitAmount: 0, creditAmount: sgstVal, narration: `SGST Input Reversal on DN: ${billNo}` });
+    if (igstVal > 0) docs.push({ ...base, accountHead: 'IGST Input Credit', accountType: 'ASSET', debitAmount: 0, creditAmount: igstVal, narration: `IGST Input Reversal on DN: ${billNo}` });
 
     for (const pi of (purchasedItems || [])) {
-      const lineVal = pi.lineValue ?? pi.total ?? 0;
+      const lineVal = roundCurrency(pi.lineValue ?? pi.total ?? 0);
       if (lineVal > 0) {
         docs.push({ ...base, accountHead: 'Inventory', accountType: 'ASSET', stockId: pi.stockId, stockRegId: pi.stockRegId, debitAmount: 0, creditAmount: lineVal, narration: `Goods returned to supplier: ${pi.item} - DN No: ${billNo}` });
+      }
+    }
+
+    for (const charge of (otherCharges || [])) {
+      const amt = roundCurrency(parseFloat(charge.amount) || 0);
+      if (amt > 0) {
+        const cL = await resolveLedgerPostingAccount({ firmId, accountHead: normalizeLedgerAccountHead(charge.name), fallbackType: 'INDIRECT_EXPENSE', session });
+        docs.push({ ...base, accountHead: cL.accountHead, accountType: cL.accountType, debitAmount: 0, creditAmount: amt, narration: `Reversal of ${cL.accountHead} on DN: ${billNo}` });
       }
     }
 
@@ -634,7 +692,7 @@ export class LedgerService {
     }
 
     this.assertBalanced(docs, 'DEBIT_NOTE', billNo);
-    await this.executeUnifiedPost({
+    return await this.executeUnifiedPost({
       firmId,
       voucherType: 'DEBIT_NOTE',
       voucherGroupId: voucherId,
@@ -750,25 +808,31 @@ export class LedgerService {
       { $match: query },
       {
         $group: {
-          _id: '$accountHead',
-          accountType: { $first: '$accountType' },
+          _id: { accountHead: '$accountHead', accountType: '$accountType' },
           totalDebit: { $sum: '$debitAmount' },
           totalCredit: { $sum: '$creditAmount' },
         },
       },
-      { $sort: { _id: 1 } },
+      { $sort: { '_id.accountHead': 1, '_id.accountType': 1 } },
     ]);
     if (session) agg.session(session);
     const balances = await agg;
 
     return balances.map(b => {
+      const accountHead = String(b._id?.accountHead || '');
+      const legType = String(b._id?.accountType || '').toUpperCase();
       const balance = b.totalDebit - b.totalCredit;
-      // Resolve canonical accountType & bsClassification from Chart of Accounts master
-      const coaEntry = canonicalCoaMap.get(b._id.toLowerCase().trim());
-      const canonicalType = coaEntry?.accountType || b.accountType;
-      const bsClassification = coaEntry?.bsClassification || classifyAccountType(canonicalType);
+      // Resolve canonical accountType & bsClassification from Chart of Accounts master,
+      // while preserving explicit AR/AP party control separation (SUNDRY_DEBTORS vs SUNDRY_CREDITORS).
+      const coaEntry = canonicalCoaMap.get(accountHead.toLowerCase().trim());
+      const canonicalType = PARTY_REQUIRED_ACCOUNT_TYPES.has(legType)
+        ? legType
+        : (coaEntry?.accountType || legType);
+      const bsClassification = PARTY_REQUIRED_ACCOUNT_TYPES.has(legType)
+        ? classifyAccountType(legType)
+        : (coaEntry?.bsClassification || classifyAccountType(canonicalType));
       return {
-        accountHead: b._id,
+        accountHead,
         accountType: canonicalType,
         bsClassification,
         totalDebit: b.totalDebit,

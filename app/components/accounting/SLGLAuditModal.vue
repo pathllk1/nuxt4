@@ -21,13 +21,16 @@ const emit = defineEmits<{
   (e: 'refresh'): void;
 }>();
 
+const getVarianceKey = (v: any) => `${v?.category || 'OTHER'}-${v?.entityId || ''}`;
+
 const toggleDetail = async (entityId: string, category?: string) => {
-  if (expandedEntityId.value === entityId) {
+  const key = `${category || 'OTHER'}-${entityId}`;
+  if (expandedEntityId.value === key) {
     expandedEntityId.value = null;
     detailData.value = null;
     return;
   }
-  expandedEntityId.value = entityId;
+  expandedEntityId.value = key;
   detailLoading.value = true;
   detailData.value = null;
   try {
@@ -109,11 +112,12 @@ const reconcileVariance = async (v: any) => {
         }
       }
       emit('refresh');
-      if (expandedEntityId.value === v.entityId) {
+      if (expandedEntityId.value === getVarianceKey(v)) {
         // Re-fetch detail inspection
         try {
           const toDateParam = props.report?.toDate ? `&toDate=${props.report.toDate}` : '';
-          const detailRes = await api.get(`/accounting/audit/sl-gl-detail?id=${v.entityId}${toDateParam}`);
+          const categoryParam = v.category ? `&category=${v.category}` : '';
+          const detailRes = await api.get(`/accounting/audit/sl-gl-detail?id=${v.entityId}${toDateParam}${categoryParam}`);
           if (detailRes.success && detailRes.data) {
             detailData.value = detailRes.data;
           }
@@ -352,7 +356,11 @@ const formatINR = (n: number | null | undefined) => {
                 <h4 class="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white">
                   Specific Discrepancies ({{ report.variances.length }})
                 </h4>
-                <span class="text-[10px] text-slate-400 font-medium">Click Strict Reconcile to eliminate drift without fallbacks</span>
+                <span class="text-[10px] text-slate-400 font-medium">
+                  {{ report.variances.some((v: any) => v.category === 'ADVANCE')
+                    ? 'Click Inspect to view GL vs Sub-Ledger records, or Strict Reconcile for Employee Advances'
+                    : 'Click Inspect to compare General Ledger vs Sub-Ledger records' }}
+                </span>
               </div>
               <div class="border rounded-2xl overflow-hidden dark:border-zinc-800">
                 <table class="w-full text-left text-xs">
@@ -368,7 +376,7 @@ const formatINR = (n: number | null | undefined) => {
                     </tr>
                   </thead>
                   <tbody class="divide-y dark:divide-zinc-800">
-                    <template v-for="v in report.variances" :key="v.entityId">
+                    <template v-for="v in report.variances" :key="getVarianceKey(v)">
                       <tr class="hover:bg-slate-50/50 dark:hover:bg-zinc-800/20">
                         <td class="p-2.5 font-bold text-slate-600 dark:text-zinc-400">{{ v.category }}</td>
                         <td class="p-2.5">
@@ -389,8 +397,8 @@ const formatINR = (n: number | null | undefined) => {
                               size="xs"
                               color="neutral"
                               variant="ghost"
-                              :icon="expandedEntityId === v.entityId ? 'i-heroicons-chevron-up' : 'i-heroicons-magnifying-glass'"
-                              :label="expandedEntityId === v.entityId ? 'Hide' : 'Inspect'"
+                              :icon="expandedEntityId === getVarianceKey(v) ? 'i-heroicons-chevron-up' : 'i-heroicons-magnifying-glass'"
+                              :label="expandedEntityId === getVarianceKey(v) ? 'Hide' : 'Inspect'"
                               @click="toggleDetail(v.entityId, v.category)"
                             />
                             <UButton
@@ -407,7 +415,7 @@ const formatINR = (n: number | null | undefined) => {
                         </td>
                       </tr>
                       <!-- Expandable Inspection Drill-Down -->
-                      <tr v-if="expandedEntityId === v.entityId" class="bg-slate-50/80 dark:bg-zinc-950/40">
+                      <tr v-if="expandedEntityId === getVarianceKey(v)" class="bg-slate-50/80 dark:bg-zinc-950/40">
                         <td colspan="7" class="p-4 border-t border-b dark:border-zinc-800">
                           <div v-if="detailLoading" class="py-4 text-center text-xs text-slate-400">
                             <UIcon name="i-heroicons-arrow-path" class="w-4 h-4 animate-spin inline-block mr-1" />

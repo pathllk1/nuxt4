@@ -63,7 +63,7 @@ export default defineEventHandler(async (event) => {
     gstLocations: cleanGstLocations,
     partyType,
     openingBalance: parseFloat(body.openingBalance) || 0,
-    balanceType: body.balanceType || 'DR',
+    balanceType: body.balanceType || (partyType === 'SUPPLIER' ? 'CR' : 'DR'),
     createdBy: user.username || user.email || 'system'
   });
 

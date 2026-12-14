@@ -47,16 +47,37 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 403, statusMessage: 'Owner, Admin, or Manager privileges are required.' });
   }
 
-  const firmFilter = { $or: [{ firmId: firmIdObj }, { firm_id: firmIdObj }] };
+  const targetObjId = new mongoose.Types.ObjectId(entityId);
+  const firmFilter = { $or: [{ firmId: firmIdObj }, { firm_id: firmIdObj }, { firmId: String(firmIdObj) }, { firm_id: String(firmIdObj) }] };
   const ledgerFilter: Record<string, any> = {
     ...firmFilter,
-    masterRollId: new mongoose.Types.ObjectId(entityId),
+    $and: [
+      {
+        $or: [
+          { masterRollId: targetObjId },
+          { masterRollId: entityId },
+          { master_roll_id: targetObjId },
+          { master_roll_id: entityId },
+          { 'tags.masterRollId': targetObjId },
+          { 'tags.masterRollId': entityId },
+        ]
+      }
+    ],
     accountHead: 'Advance to Employees',
     isReversed: { $ne: true }
   };
   const advanceFilter: Record<string, any> = {
-    $or: [{ firm_id: firmIdObj }, { firmId: firmIdObj }],
-    master_roll_id: new mongoose.Types.ObjectId(entityId)
+    $or: [{ firm_id: firmIdObj }, { firmId: firmIdObj }, { firm_id: String(firmIdObj) }, { firmId: String(firmIdObj) }],
+    $and: [
+      {
+        $or: [
+          { master_roll_id: targetObjId },
+          { master_roll_id: entityId },
+          { masterRollId: targetObjId },
+          { masterRollId: entityId },
+        ]
+      }
+    ]
   };
   if (toDate) {
     ledgerFilter.transactionDate = { $lte: toDate };

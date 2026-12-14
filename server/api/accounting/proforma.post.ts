@@ -137,17 +137,11 @@ export default defineEventHandler(async (event) => {
       err.message?.includes('replica set') ||
       err.message?.includes('Transaction numbers')
     ) {
-      console.warn('Retrying proforma post without transaction session:', err.message);
-      try {
-        const createdBill = await executeSave(undefined);
-        return {
-          success: true,
-          message: 'Proforma invoice created successfully',
-          data: createdBill
-        };
-      } catch (retryErr: any) {
-        throw createError({ statusCode: retryErr.statusCode || 500, statusMessage: retryErr.message });
-      }
+      console.error('[Proforma] MongoDB transaction unsupported:', err.message);
+      throw createError({
+        statusCode: 500,
+        statusMessage: 'MongoDB replica set transactions are required for proforma invoice posting.'
+      });
     }
 
     throw createError({ statusCode: err.statusCode || 500, statusMessage: err.message });

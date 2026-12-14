@@ -174,10 +174,13 @@ export function convertVoucherInputToLegs(params: {
 
         if (amt > 0) {
           // Normal payment/expense/party line -> DEBIT
+          const resolvedAcctType = String(entry.accountType || '').toUpperCase() === 'BOTH'
+            ? 'SUNDRY_CREDITORS'
+            : (entry.accountType || 'EXPENSE');
           totalDebit += amt;
           legs.push({
             accountHead: entry.accountHead,
-            accountType: entry.accountType || 'EXPENSE',
+            accountType: resolvedAcctType,
             debitAmount: amt,
             creditAmount: 0,
             partyId: entry.partyId || null,
@@ -234,10 +237,13 @@ export function convertVoucherInputToLegs(params: {
 
         if (amt > 0) {
           // Normal receipt from customer/income -> CREDIT
+          const resolvedAcctType = String(entry.accountType || '').toUpperCase() === 'BOTH'
+            ? 'SUNDRY_DEBTORS'
+            : (entry.accountType || 'SUNDRY_DEBTORS');
           totalCredit += amt;
           legs.push({
             accountHead: entry.accountHead,
-            accountType: entry.accountType || 'SUNDRY_DEBTORS',
+            accountType: resolvedAcctType,
             debitAmount: 0,
             creditAmount: amt,
             partyId: entry.partyId || null,

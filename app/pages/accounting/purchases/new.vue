@@ -162,8 +162,11 @@
         <CartManager
           :state="state"
           mode="purchase"
-          @add-item="showStockModal = true"
+          @add-item="onAddCartItem"
           @remove-item="removeCartItem"
+          @replace-item="onReplaceCartItem"
+          @backspace-out="onCartBackspaceOut"
+          @cart-complete="onCartComplete"
           @qty-change="onCartQtyChange"
         />
         <InvoiceSummary :state="state" :totals="totals" />
@@ -258,8 +261,8 @@
               <p class="text-[10px] text-slate-400">Quick create Party or Stock</p>
             </div>
           </div>
-          <div class="pt-2 border-t border-slate-200 dark:border-zinc-700 text-slate-500 text-[11px] flex justify-between items-center">
-            <span><kbd class="font-bold">Enter</kbd> Next Field • <kbd class="font-bold">Backspace</kbd> Prev Field • <kbd class="font-bold">Del</kbd> Remove Row</span>
+          <div class="pt-2 border-t border-slate-200 dark:border-zinc-700 text-slate-500 text-[11px] flex justify-between items-center gap-2">
+            <span><kbd class="font-bold">Enter</kbd> Next • <kbd class="font-bold">Backspace</kbd> Prev • <kbd class="font-bold">Shift+F2</kbd> / <kbd class="font-bold">Alt+⌫</kbd> Replace Item • <kbd class="font-bold">Ctrl+D</kbd> / <kbd class="font-bold">Del</kbd> Remove Row</span>
             <UButton size="xs" color="neutral" variant="outline" label="Got it (ESC)" class="cursor-pointer" @click="showHelpModal = false" />
           </div>
         </div>
@@ -360,6 +363,7 @@ const printModalContainerRef = ref<HTMLElement | null>(null);
 const partySelectedIndex = ref(0);
 
 const showStockModal = ref(false);
+const replacingRowIndex = ref<number | null>(null);
 const showPartyModal = ref(false);
 const partySearchQuery = ref('');
 const showPrintModal = ref(false);
@@ -400,11 +404,20 @@ watch(showPrintModal, (isOpen) => {
   }
 });
 
+function restoreFocusIfUnfocused() {
+  setTimeout(() => {
+    const active = document.activeElement;
+    if (!active || active.tagName === 'BODY' || active.closest('.drawer-backdrop, .fixed, [role="dialog"]')) {
+      restoreFocus();
+    }
+  }, 60);
+}
+
 watch(showHelpModal, (isOpen) => {
   if (isOpen) {
     saveFocus();
   } else {
-    restoreFocus();
+    restoreFocusIfUnfocused();
   }
 });
 
@@ -412,12 +425,8 @@ watch(showStockModal, (isOpen) => {
   if (isOpen) {
     saveFocus();
   } else {
-    setTimeout(() => {
-      const active = document.activeElement;
-      if (!active || active.tagName === 'BODY' || active.closest('.drawer-backdrop, .fixed, [role="dialog"]')) {
-        restoreFocus();
-      }
-    }, 60);
+    replacingRowIndex.value = null;
+    restoreFocusIfUnfocused();
   }
 });
 
@@ -810,7 +819,7 @@ watch(showOtherChargesModal, (isOpen) => {
   if (isOpen) {
     saveFocus();
   } else {
-    restoreFocus();
+    restoreFocusIfUnfocused();
   }
 });
 
@@ -818,7 +827,7 @@ watch(showCreatePartyModal, (isOpen) => {
   if (isOpen) {
     saveFocus();
   } else {
-    restoreFocus();
+    restoreFocusIfUnfocused();
   }
 });
 
@@ -826,7 +835,7 @@ watch(showEditPartyModal, (isOpen) => {
   if (isOpen) {
     saveFocus();
   } else {
-    restoreFocus();
+    restoreFocusIfUnfocused();
   }
 });
 
@@ -850,7 +859,7 @@ watch(showCreateStockModal, (isOpen) => {
   if (isOpen) {
     saveFocus();
   } else {
-    restoreFocus();
+    restoreFocusIfUnfocused();
   }
 });
 
@@ -858,7 +867,7 @@ watch(showEditStockModal, (isOpen) => {
   if (isOpen) {
     saveFocus();
   } else {
-    restoreFocus();
+    restoreFocusIfUnfocused();
   }
 });
 
@@ -901,9 +910,10 @@ const handleKeydown = (e: KeyboardEvent) => {
     } else if (createdBill.value) {
       showPrintConfigModal.value = true;
     }
-  } else if (e.key === 'F2') {
+  } else if (e.key === 'F2' && !e.shiftKey) {
     e.preventDefault();
     if (state.isReturnMode) return;
+    replacingRowIndex.value = null;
     saveFocus();
     showStockModal.value = true;
   } else if (e.key === 'F3') {
@@ -1153,32 +1163,79 @@ function onCartQtyChange(index: number) {
   }
 }
 
+function onAddCartItem() {
+  if (state.isReturnMode) return;
+  replacingRowIndex.value = null;
+  saveFocus();
+  showStockModal.value = true;
+}
+
+function onReplaceCartItem(index: number) {
+  if (state.isReturnMode || index < 0 || index >= state.cart.length) return;
+  saveFocus();
+  replacingRowIndex.value = index;
+  showStockModal.value = true;
+}
+
+function onCartBackspaceOut() {
+  if (narrationInputRef.value) {
+    narrationInputRef.value.focus();
+    const len = narrationInputRef.value.value.length;
+    narrationInputRef.value.setSelectionRange?.(len, len);
+  }
+}
+
+function onCartComplete() {
+  const saveBtn = document.querySelector('.header-actions .primary-btn') as HTMLElement;
+  saveBtn?.focus();
+}
+
 function onStockSelect(stock: any) {
   const selectedBatch = stock.selectedBatch;
   const batchNo = selectedBatch?.batch || '';
-  const existing = state.cart.find(item => item.stockId === stock._id && (item.batch || '') === batchNo);
+  const replaceIdx = replacingRowIndex.value;
+  replacingRowIndex.value = null;
+
+  const newLine = {
+    stockId: stock._id,
+    item: stock.item,
+    hsn: stock.hsn,
+    batch: batchNo,
+    qty: 1,
+    uom: selectedBatch?.uom || stock.uom || 'PCS',
+    rate: selectedBatch?.rate || stock.rate || 0,
+    grate: selectedBatch?.grate || stock.grate || 18,
+    disc: 0,
+    itemType: 'GOODS',
+    mrp: selectedBatch?.mrp || stock.mrp || 0,
+    pno: stock.pno,
+    oem: stock.oem
+  };
+
   let targetIndex = 0;
-  if (existing) {
-    existing.qty++;
-    targetIndex = state.cart.indexOf(existing);
+  if (replaceIdx !== null && state.cart[replaceIdx]) {
+    const existingOther = state.cart.find((item, idx) =>
+      idx !== replaceIdx && item.stockId === stock._id && (item.batch || '') === batchNo
+    );
+    if (existingOther) {
+      existingOther.qty++;
+      state.cart.splice(replaceIdx, 1);
+      targetIndex = state.cart.indexOf(existingOther);
+    } else {
+      state.cart.splice(replaceIdx, 1, newLine);
+      targetIndex = replaceIdx;
+    }
   } else {
-    state.cart.push({
-      stockId: stock._id,
-      item: stock.item,
-      hsn: stock.hsn,
-      batch: batchNo,
-      qty: 1,
-      uom: selectedBatch?.uom || stock.uom || 'PCS',
-      rate: selectedBatch?.rate || stock.rate || 0,
-      grate: selectedBatch?.grate || stock.grate || 18,
-      disc: 0,
-      itemType: 'GOODS',
-      mrp: selectedBatch?.mrp || stock.mrp || 0,
-      pno: stock.pno,
-      oem: stock.oem
-    });
-    targetIndex = state.cart.length - 1;
+    const existing = state.cart.find(item => item.stockId === stock._id && (item.batch || '') === batchNo);
+    if (existing) {
+      existing.qty++;
+      targetIndex = state.cart.indexOf(existing);
+    } else {
+      state.cart.push(newLine);
+      targetIndex = state.cart.length - 1;
+    }
   }
+
   showStockModal.value = false;
   nextTick(() => {
     const targetRow = document.querySelector(`tr[data-row="${targetIndex}"]`);
@@ -1199,7 +1256,7 @@ function removeCartItem(index: number) {
       const targetIndex = Math.min(index, state.cart.length - 1);
       const targetRow = document.querySelector(`tr[data-row="${targetIndex}"]`);
       if (targetRow) {
-        const input = (targetRow.querySelector('input.item-name-input') || targetRow.querySelector('input.qty-input')) as HTMLElement;
+        const input = (targetRow.querySelector('input.qty-input') || targetRow.querySelector('input.item-name-input')) as HTMLElement;
         if (input) {
           input.focus();
           if (input instanceof HTMLInputElement) input.select();

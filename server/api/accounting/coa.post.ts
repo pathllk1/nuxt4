@@ -44,6 +44,7 @@ export default defineEventHandler(async (event) => {
   let accountType = rawType;
   if (rawType === 'CUSTOMER') accountType = 'SUNDRY_DEBTORS';
   else if (rawType === 'SUPPLIER') accountType = 'SUNDRY_CREDITORS';
+  else if (rawType === 'BOTH') accountType = 'SUNDRY_DEBTORS';
 
   const firmIdStr = String(user.firm_id);
   const firmIdObj = new mongoose.Types.ObjectId(firmIdStr);
@@ -98,8 +99,10 @@ export default defineEventHandler(async (event) => {
     }
 
     // 2. Dual-Sync Parties collection if Customer / Supplier / Transporter
-    if (['SUNDRY_DEBTORS', 'SUNDRY_CREDITORS', 'TRANSPORTER', 'BOTH'].includes(accountType) || (body.gstLocations && body.gstLocations.length > 0)) {
-      const partyType = accountType === 'SUNDRY_DEBTORS' ? 'CUSTOMER' : (accountType === 'SUNDRY_CREDITORS' || accountType === 'TRANSPORTER' ? 'SUPPLIER' : 'BOTH');
+    if (['SUNDRY_DEBTORS', 'SUNDRY_CREDITORS', 'TRANSPORTER', 'BOTH'].includes(rawType) || ['SUNDRY_DEBTORS', 'SUNDRY_CREDITORS', 'TRANSPORTER'].includes(accountType) || (body.gstLocations && body.gstLocations.length > 0)) {
+      const partyType = rawType === 'BOTH'
+        ? 'BOTH'
+        : (accountType === 'SUNDRY_DEBTORS' ? 'CUSTOMER' : (accountType === 'SUNDRY_CREDITORS' || accountType === 'TRANSPORTER' ? 'SUPPLIER' : 'BOTH'));
       const primaryLoc = (body.gstLocations || []).find((l: any) => l.isPrimary) || (body.gstLocations || [])[0] || {};
 
       await (Party as any).findOneAndUpdate(

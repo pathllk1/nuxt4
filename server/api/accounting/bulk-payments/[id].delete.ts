@@ -32,28 +32,20 @@ export default defineEventHandler(async (event) => {
     .map(item => item.voucherGroupId)
     .filter((vId): vId is string => typeof vId === 'string' && vId.length > 0);
 
-  const executeCancel = async (session?: mongoose.ClientSession) => {
-    // Reversal vouchers for each voucher in batch instead of hard delete
+  const executeCancel = async (session: mongoose.ClientSession) => {
+    // Reversal vouchers for each voucher in batch instead of hard delete (fail loudly if any reversal fails)
     for (const vGroupId of voucherGroupIds) {
-      try {
-        await UnifiedPostingService.reverseVoucher({
-          originalVoucherGroupId: vGroupId,
-          firmId: firmIdObj,
-          reason: `Bulk payment batch cancellation (${batch.batchNo})`,
-          createdBy: user.username || user.email || 'system',
-          session
-        });
-      } catch (revErr: any) {
-        console.warn(`[BulkPayment Cancel] Reversal note for ${vGroupId}:`, revErr.message);
-      }
+      await UnifiedPostingService.reverseVoucher({
+        originalVoucherGroupId: vGroupId,
+        firmId: firmIdObj,
+        reason: `Bulk payment batch cancellation (${batch.batchNo})`,
+        createdBy: user.username || user.email || 'system',
+        session
+      });
     }
 
     batch.status = 'CANCELLED';
-    if (session) {
-      await batch.save({ session });
-    } else {
-      await batch.save();
-    }
+    await batch.save({ session });
   };
 
   let session: mongoose.ClientSession | null = null;
@@ -72,12 +64,11 @@ export default defineEventHandler(async (event) => {
       err.message?.includes('replica set') ||
       err.message?.includes('Transaction numbers')
     ) {
-      console.warn('[BulkPayment Cancel] Retrying without transaction session:', err.message);
-      try {
-        await executeCancel(undefined);
-      } catch (retryErr: any) {
-        throw createError({ statusCode: 500, statusMessage: retryErr.message || 'Failed to cancel bulk payment batch' });
-      }
+      console.error('[BulkPayment Cancel] MongoDB transaction unsupported:', err.message);
+      throw createError({
+        statusCode: 500,
+        statusMessage: 'MongoDB replica set transactions are required for bulk payment cancellation to guarantee atomic reversal.'
+      });
     } else {
       console.error('Error cancelling bulk payment batch:', err);
       throw createError({ statusCode: 500, statusMessage: err.message || 'Failed to cancel bulk payment batch' });

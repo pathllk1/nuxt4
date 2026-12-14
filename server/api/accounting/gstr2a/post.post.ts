@@ -62,9 +62,13 @@ export default defineEventHandler(async (event) => {
   let successCount = 0;
   let failureCount = 0;
 
-  // 3. Process each invoice sequentially
+  // 3. Process each invoice sequentially inside an atomic MongoDB transaction
   for (const inv of invoices) {
+    let session: mongoose.ClientSession | null = null;
     try {
+      session = await mongoose.connection.startSession();
+      session.startTransaction();
+
       const normGstin = (inv.gstin || '').toUpperCase().trim();
       const normInvNo = (inv.invoiceNo || '').trim();
 
@@ -78,7 +82,7 @@ export default defineEventHandler(async (event) => {
       let partyDoc: any = null;
 
       if (inv.partyId && mongoose.Types.ObjectId.isValid(inv.partyId)) {
-        partyDoc = await Party.findOne({ _id: new mongoose.Types.ObjectId(inv.partyId), firmId: firmIdObj }).lean();
+        partyDoc = await Party.findOne({ _id: new mongoose.Types.ObjectId(inv.partyId), firmId: firmIdObj }).session(session).lean();
       }
 
       if (!partyDoc) {
@@ -89,7 +93,7 @@ export default defineEventHandler(async (event) => {
             { gstin: normGstin },
             { 'gstLocations.gstin': normGstin }
           ]
-        }).lean();
+        }).session(session).lean();
       }
 
       if (!partyDoc && pan && pan.length === 10) {
@@ -97,7 +101,7 @@ export default defineEventHandler(async (event) => {
         partyDoc = await Party.findOne({
           firmId: firmIdObj,
           pan: pan.toUpperCase()
-        }).lean();
+        }).session(session).lean();
       }
 
       if (!partyDoc) {
@@ -106,7 +110,7 @@ export default defineEventHandler(async (event) => {
         partyDoc = await Party.findOne({
           firmId: firmIdObj,
           name: partyNameCandidate
-        }).lean();
+        }).session(session).lean();
       }
 
       if (partyDoc) {
@@ -128,13 +132,14 @@ export default defineEventHandler(async (event) => {
                   isPrimary: false
                 }
               }
-            }
+            },
+            { session }
           );
         }
       } else {
         // Create new Party in Party Master
         const partyNameCandidate = (inv.partyName || `Vendor ${normGstin}`).trim();
-        const newParty = await Party.create({
+        const createdParty = (await Party.create([{
           firmId: firmIdObj,
           name: partyNameCandidate,
           gstin: normGstin,
@@ -158,17 +163,18 @@ export default defineEventHandler(async (event) => {
           openingBalance: 0,
           balanceType: 'CR',
           createdBy: username
-        });
+        }], { session }))[0]!;
 
         // Provision in Chart of Accounts
         await resolveLedgerPostingAccount({
           firmId: firmIdObj,
-          accountHead: newParty.name,
+          accountHead: createdParty.name,
           fallbackType: 'SUNDRY_CREDITORS',
-          partyId: newParty._id
+          partyId: createdParty._id,
+          session
         });
 
-        partyDoc = newParty.toObject ? newParty.toObject() : newParty;
+        partyDoc = createdParty.toObject ? createdParty.toObject() : createdParty;
       }
 
       const isCreditNote = inv.docType === 'CREDIT_NOTE' || inv.invoiceType === 'C';
@@ -191,7 +197,7 @@ export default defineEventHandler(async (event) => {
         ];
       }
 
-      const existingBill = await Bill.findOne(dupQuery).select('_id bno btype').lean();
+      const existingBill = await Bill.findOne(dupQuery).select('_id bno btype').session(session).lean();
 
       if (existingBill) {
         throw new Error(`Already posted in this firm as ${existingBill.btype} voucher ${existingBill.bno}`);
@@ -283,7 +289,7 @@ export default defineEventHandler(async (event) => {
         status: 'ACTIVE' as const
       };
 
-      const newBill = await Bill.create(billData);
+      const newBill = (await Bill.create([billData], { session }))[0]!;
 
       // Step G: Post to Double-Entry Ledger
       const ledgerParams = {
@@ -302,14 +308,24 @@ export default defineEventHandler(async (event) => {
         otherCharges: [],
         serviceItems,
         reverseCharge: billData.reverseCharge,
-        createdBy: username
+        createdBy: username,
+        session
       };
 
-      if (isCreditNote) {
-        await LedgerService.postAccountingDebitNoteLedger(ledgerParams);
-      } else {
-        await LedgerService.postAccountingPurchaseLedger(ledgerParams);
+      const postResult = isCreditNote
+        ? await LedgerService.postAccountingDebitNoteLedger(ledgerParams)
+        : await LedgerService.postAccountingPurchaseLedger(ledgerParams);
+
+      if (postResult?.voucherGroupId) {
+        newBill.voucherId = postResult.voucherGroupId;
+        await Bill.updateOne(
+          { _id: newBill._id },
+          { $set: { voucherId: postResult.voucherGroupId } },
+          { session }
+        );
       }
+
+      await session.commitTransaction();
 
       successCount++;
       results.push({
@@ -321,6 +337,9 @@ export default defineEventHandler(async (event) => {
         partyName: partyDoc.name
       });
     } catch (err: any) {
+      if (session?.inTransaction()) {
+        try { await session.abortTransaction(); } catch (_) {}
+      }
       failureCount++;
       results.push({
         invoiceNo: inv.invoiceNo || 'UNKNOWN',
@@ -328,6 +347,10 @@ export default defineEventHandler(async (event) => {
         success: false,
         error: err.message || 'Failed to post purchase bill'
       });
+    } finally {
+      if (session) {
+        try { await session.endSession(); } catch (_) {}
+      }
     }
   }
 

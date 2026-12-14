@@ -5,14 +5,14 @@
         <thead>
           <tr>
             <th class="index-col">#</th>
-            <th>{{ mode === 'purchase' ? 'Item / Batch' : 'Description' }}</th>
-            <th v-if="state.gstEnabled">HSN/SAC</th>
-            <th v-if="state.isReturnMode" class="num">Orig</th>
-            <th class="num">{{ state.isReturnMode ? 'Return' : 'Qty' }}</th>
-            <th>Unit</th>
-            <th class="num">{{ mode === 'purchase' ? 'Cost' : 'Rate' }}</th>
-            <th class="num">Disc %</th>
-            <th v-if="state.gstEnabled" class="num">GST %</th>
+            <th class="desc-col">{{ mode === 'purchase' ? 'Item / Batch' : 'Description' }}</th>
+            <th v-if="state.gstEnabled" class="hsn-col">HSN/SAC</th>
+            <th v-if="state.isReturnMode" class="num orig-col">Orig</th>
+            <th class="num qty-col">{{ state.isReturnMode ? 'Return' : 'Qty' }}</th>
+            <th class="unit-col">Unit</th>
+            <th class="num rate-col">{{ mode === 'purchase' ? 'Cost' : 'Rate' }}</th>
+            <th class="num disc-col">Disc %</th>
+            <th v-if="state.gstEnabled" class="num gst-col">GST %</th>
             <th class="num total-col">Amount</th>
             <th class="action-col"></th>
           </tr>
@@ -30,12 +30,12 @@
                   :placeholder="mode === 'purchase' ? 'Item name' : 'Service name'"
                   @input="$emit('service-input', { index, value: item.item })"
                   @keydown.enter.prevent="onCellEnter($event, index, 'item')"
-                  @keydown.backspace="onCellBackspace($event)"
+                  @keydown.backspace="onCellBackspace($event, index)"
                   @focus="($event.target as HTMLInputElement).select()"
                 />
                 <div v-else class="item-name">{{ item.item }}</div>
                 <div class="sub-fields">
-                  <input v-if="mode === 'purchase'" v-model="item.batch" class="pill-input" type="text" placeholder="Batch" @keydown.enter.prevent="onCellEnter($event, index, 'batch')" @keydown.backspace="onCellBackspace($event)" @focus="($event.target as HTMLInputElement).select()" />
+                  <input v-if="mode === 'purchase' && !state.isReturnMode" v-model="item.batch" class="pill-input" type="text" placeholder="Batch" @keydown.enter.prevent="onCellEnter($event, index, 'batch')" @keydown.backspace="onCellBackspace($event, index)" @focus="($event.target as HTMLInputElement).select()" />
                   <span v-else-if="item.batch" class="data-pill">Batch {{ item.batch }}</span>
                   <span v-if="item.itemType === 'SERVICE'" class="data-pill service">Service</span>
                   <span v-if="item.mrp" class="data-pill">MRP {{ item.mrp }}</span>
@@ -65,7 +65,7 @@
                   type="text"
                   placeholder="HSN"
                   @keydown.enter.prevent="onCellEnter($event, index, 'hsn')"
-                  @keydown.backspace="onCellBackspace($event)"
+                  @keydown.backspace="onCellBackspace($event, index)"
                   @focus="($event.target as HTMLInputElement).select()"
                 />
                 <span v-else class="mono muted-text">{{ item.hsn || '-' }}</span>
@@ -81,7 +81,7 @@
                   :max="state.isReturnMode ? item.qty : undefined"
                   @change="$emit('qty-change', index)"
                   @keydown.enter.prevent="onCellEnter($event, index, 'qty')"
-                  @keydown.backspace="onCellBackspace($event)"
+                  @keydown.backspace="onCellBackspace($event, index)"
                   @focus="($event.target as HTMLInputElement).select()"
                 />
               </td>
@@ -91,7 +91,7 @@
                   v-model="item.uom"
                   class="line-input unit-input bg-transparent"
                   @keydown.enter.prevent="onCellEnter($event, index, 'uom')"
-                  @keydown.backspace="onCellBackspace($event)"
+                  @keydown.backspace="onCellBackspace($event, index)"
                 >
                   <option value="PCS">PCS</option>
                   <option value="NOS">NOS</option>
@@ -112,7 +112,7 @@
                   step="0.01" 
                   :readonly="state.isReturnMode" 
                   @keydown.enter.prevent="onCellEnter($event, index, 'rate')"
-                  @keydown.backspace="onCellBackspace($event)"
+                  @keydown.backspace="onCellBackspace($event, index)"
                   @focus="($event.target as HTMLInputElement).select()"
                 />
               </td>
@@ -126,7 +126,7 @@
                   step="0.01" 
                   :readonly="state.isReturnMode" 
                   @keydown.enter.prevent="onCellEnter($event, index, state.gstEnabled && isEditableDescription(item) ? 'disc' : 'last')"
-                  @keydown.backspace="onCellBackspace($event)"
+                  @keydown.backspace="onCellBackspace($event, index)"
                   @focus="($event.target as HTMLInputElement).select()"
                 />
               </td>
@@ -141,7 +141,7 @@
                   step="0.01"
                   :readonly="state.isReturnMode" 
                   @keydown.enter.prevent="onCellEnter($event, index, 'last')"
-                  @keydown.backspace="onCellBackspace($event)"
+                  @keydown.backspace="onCellBackspace($event, index)"
                   @focus="($event.target as HTMLInputElement).select()"
                 />
                 <span v-else class="mono muted-text">{{ item.grate || 0 }}%</span>
@@ -154,7 +154,7 @@
               </td>
             </tr>
             <tr class="note-row" :data-note-row="index" @keydown="onRowKeydown($event, index)">
-              <td></td>
+              <td class="index-col"></td>
               <td :colspan="noteRowColspan">
                 <input 
                   v-model="item.narration" 
@@ -162,7 +162,7 @@
                   type="text" 
                   placeholder="Line note (Optional)" 
                   @keydown.enter.prevent="onNoteEnter($event, index)"
-                  @keydown.backspace="onCellBackspace($event)"
+                  @keydown.backspace="onCellBackspace($event, index)"
                   @focus="($event.target as HTMLInputElement).select()"
                 />
               </td>
@@ -174,7 +174,12 @@
             <td :colspan="totalColspan">
               <div class="empty-state">
                 <p>No line items yet.</p>
-                <button v-if="!state.isReturnMode" type="button" @click="$emit('add-item')">{{ mode === 'purchase' ? '+ Add first row (F2)' : '+ Add stock item (F2)' }}</button>
+                <button
+                  v-if="!state.isReturnMode"
+                  type="button"
+                  @click="$emit('add-item')"
+                  @keydown.backspace.prevent="emit('backspace-out')"
+                >{{ mode === 'purchase' ? '+ Add first row (F2)' : '+ Add stock item (F2)' }}</button>
               </div>
             </td>
           </tr>
@@ -192,8 +197,11 @@
         </button>
         <span class="divider"></span>
         <span class="info-text"><kbd>Alt+H</kbd> Party History</span>
-        <span class="info-text"><kbd>Del</kbd> Remove Row</span>
+        <span v-if="!state.isReturnMode" class="info-text"><kbd>Shift+F2</kbd> / <kbd>Alt+⌫</kbd> Replace Item</span>
+        <span v-if="!state.isReturnMode" class="info-text"><kbd>Ctrl+D</kbd> / <kbd>Del</kbd> Remove Row</span>
+        <span v-else class="info-text"><kbd>Ctrl+D</kbd> Clear Return Qty</span>
         <span class="info-text"><kbd>Enter</kbd> Next Cell</span>
+        <span class="info-text"><kbd>Backspace</kbd> Prev Cell</span>
         <span class="info-text"><kbd>F4</kbd> Charges</span>
         <span class="info-text"><kbd>F8</kbd> Save Bill</span>
       </div>
@@ -229,8 +237,17 @@ const props = withDefaults(defineProps<{
   originalQtyMap: () => ({})
 });
 
-const emit = defineEmits(['remove-item', 'add-item', 'add-service', 'service-input', 'qty-change']);
-const { handleEnterKey, handleBackspaceKey } = useKeyboardNavigation();
+const emit = defineEmits([
+  'remove-item',
+  'add-item',
+  'add-service',
+  'service-input',
+  'qty-change',
+  'replace-item',
+  'backspace-out',
+  'cart-complete'
+]);
+const { getFocusableInputs, handleEnterKey, handleBackspaceKey } = useKeyboardNavigation();
 
 const showHistoryModal = ref(false);
 const activeHistoryItem = ref<any>(null);
@@ -261,13 +278,28 @@ function onRowKeydown(e: KeyboardEvent, index: number) {
     openHistoryModal(index);
     return;
   }
+  if (!props.state.isReturnMode && ((e.shiftKey && e.key === 'F2') || (e.altKey && e.key === 'Backspace'))) {
+    e.preventDefault();
+    e.stopPropagation();
+    emit('replace-item', index);
+    return;
+  }
   if (e.key === 'Delete' || (e.ctrlKey && e.key.toLowerCase() === 'd')) {
     const target = e.target as HTMLElement;
-    // Only delete row if input is empty or if explicitly Ctrl+D
+    // Only act if input is empty or if explicitly Ctrl+D
     if (target instanceof HTMLInputElement && target.value !== '' && e.key === 'Delete' && !e.ctrlKey) {
       return; // Allow standard character deletion inside text
     }
     e.preventDefault();
+    e.stopPropagation();
+    if (props.state.isReturnMode) {
+      const row = props.state.cart[index];
+      if (row) {
+        row.returnQty = 0;
+        emit('qty-change', index);
+      }
+      return;
+    }
     emit('remove-item', index);
   }
 }
@@ -299,21 +331,52 @@ function onNoteEnter(e: KeyboardEvent, rowIndex: number) {
 function focusNextRowOrAddItem(container: HTMLElement, rowIndex: number) {
   const nextRow = container.querySelector(`tr[data-row="${rowIndex + 1}"]`) as HTMLElement;
   if (nextRow) {
-    const targetInput = (nextRow.querySelector('input.item-name-input') || nextRow.querySelector('input.qty-input')) as HTMLElement;
+    const nextItem = props.state.cart[rowIndex + 1];
+    const preferredSelector = nextItem?.itemType === 'SERVICE' ? 'input.item-name-input' : 'input.qty-input';
+    const targetInput = (nextRow.querySelector(preferredSelector) || nextRow.querySelector('input.qty-input, input.item-name-input')) as HTMLElement;
     if (targetInput) {
       targetInput.focus();
       if (targetInput instanceof HTMLInputElement) targetInput.select();
       return;
     }
   }
+  if (props.state.isReturnMode) {
+    emit('cart-complete');
+    return;
+  }
   emit('add-item');
 }
 
-function onCellBackspace(e: KeyboardEvent) {
-  const container = (e.target as HTMLElement).closest('.table-wrap') as HTMLElement;
-  if (container) {
-    handleBackspaceKey(e, container);
+function onCellBackspace(e: KeyboardEvent, rowIndex: number) {
+  if (e.altKey) {
+    if (!props.state.isReturnMode) {
+      e.preventDefault();
+      e.stopPropagation();
+      emit('replace-item', rowIndex);
+    }
+    return;
   }
+  const target = e.target as HTMLElement;
+  const container = target.closest('.table-wrap') as HTMLElement;
+  if (!container) return;
+
+  const isInput = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
+  const isSelect = target instanceof HTMLSelectElement;
+  const isEmptyOrAtStart =
+    isSelect ||
+    (isInput && (target.value === '' || (target.selectionStart === 0 && target.selectionEnd === 0)));
+
+  if (isEmptyOrAtStart) {
+    const focusable = getFocusableInputs(container);
+    if (focusable[0] === target) {
+      e.preventDefault();
+      e.stopPropagation();
+      emit('backspace-out');
+      return;
+    }
+  }
+
+  handleBackspaceKey(e, container);
 }
 
 const totalQuantity = computed(() => {
@@ -347,7 +410,7 @@ function getRowStockWarning(item: any) {
 }
 
 function isEditableDescription(item: any) {
-  return props.mode === 'purchase' || item.itemType === 'SERVICE';
+  return !props.state.isReturnMode && (props.mode === 'purchase' || item.itemType === 'SERVICE');
 }
 
 function calculateRowTotal(item: any) {
@@ -421,8 +484,37 @@ tbody tr:focus-within td {
   color: #94a3b8;
   font-weight: 800;
 }
-.description-cell {
-  min-width: 260px;
+.description-cell,
+.desc-col {
+  min-width: 240px;
+}
+.hsn-col {
+  width: 100px;
+}
+.orig-col,
+.qty-col {
+  width: 84px;
+}
+.unit-col {
+  width: 72px;
+}
+.rate-col {
+  width: 104px;
+}
+.disc-col,
+.gst-col {
+  width: 78px;
+}
+.total-col {
+  width: 120px;
+  white-space: nowrap;
+}
+.action-col {
+  width: 40px;
+  text-align: center;
+}
+th.num {
+  text-align: right;
 }
 .item-name {
   font-weight: 800;
@@ -433,6 +525,23 @@ tbody tr:focus-within td {
   gap: 6px;
   margin-top: 3px;
   align-items: center;
+  flex-wrap: wrap;
+}
+.pill-input {
+  width: 110px;
+  padding: 1px 6px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #334155;
+  background: #f8fafc;
+  border: 1px dashed #cbd5e1;
+  border-radius: 4px;
+  outline: none;
+}
+.pill-input:focus {
+  border-style: solid;
+  border-color: #2563eb;
+  background: white;
 }
 .data-pill {
   display: inline-flex;
@@ -472,7 +581,9 @@ tbody tr:focus-within td {
   border-color: #2563eb;
 }
 .line-input {
-  width: 100%;
+  box-sizing: border-box;
+  width: calc(100% + 12px);
+  margin: 0 -6px;
   border: 1px solid transparent;
   background: transparent;
   padding: 4px 6px;
@@ -505,11 +616,18 @@ tbody tr:focus-within td {
   text-align: right;
   font-family: monospace;
   font-weight: 700;
+  -moz-appearance: textfield;
+}
+.num-input::-webkit-inner-spin-button,
+.num-input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
 .amount-cell {
   font-family: monospace;
   font-weight: 800;
   color: #0f172a;
+  white-space: nowrap;
 }
 .remove-btn {
   background: transparent;
@@ -529,12 +647,14 @@ tbody tr:focus-within td {
   border-bottom: 1px dashed #e2e8f0;
 }
 .note-input {
-  width: 100%;
+  box-sizing: border-box;
+  width: calc(100% + 12px);
+  margin: 0 -6px;
   border: none;
   background: transparent;
   font-size: 11px;
   color: #64748b;
-  padding: 2px 4px;
+  padding: 2px 6px;
   outline: none;
 }
 .note-input:focus {

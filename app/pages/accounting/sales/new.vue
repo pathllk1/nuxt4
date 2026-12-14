@@ -144,9 +144,12 @@
           :state="state"
           mode="sales"
           :original-qty-map="originalQtyMap"
-          @add-item="showStockModal = true"
+          @add-item="onAddCartItem"
           @add-service="addServiceLine"
           @remove-item="removeCartItem"
+          @replace-item="onReplaceCartItem"
+          @backspace-out="onCartBackspaceOut"
+          @cart-complete="onCartComplete"
           @service-input="handleServiceInput"
           @qty-change="onCartQtyChange"
         />
@@ -271,8 +274,8 @@
               <p class="text-[10px] text-slate-400">Quick create Party or Stock</p>
             </div>
           </div>
-          <div class="pt-2 border-t border-slate-200 text-slate-500 text-[11px] flex justify-between items-center">
-            <span><kbd>Enter</kbd> Next Field • <kbd>Backspace</kbd> Prev Field • <kbd>Del</kbd> Remove Line</span>
+          <div class="pt-2 border-t border-slate-200 text-slate-500 text-[11px] flex justify-between items-center gap-2">
+            <span><kbd>Enter</kbd> Next • <kbd>Backspace</kbd> Prev • <kbd>Shift+F2</kbd> / <kbd>Alt+⌫</kbd> Replace Item • <kbd>Ctrl+D</kbd> / <kbd>Del</kbd> Remove Line</span>
             <UButton size="xs" color="neutral" variant="outline" label="Got it (ESC)" @click="showHelpModal = false" />
           </div>
         </div>
@@ -399,6 +402,7 @@ function focusInitialInput() {
 }
 
 const showStockModal = ref(false);
+const replacingRowIndex = ref<number | null>(null);
 const showPartyModal = ref(false);
 const partySearchQuery = ref('');
 const showPrintModal = ref(false);
@@ -458,8 +462,11 @@ function onDateEnter() {
 }
 
 function onDateBackspace(e: KeyboardEvent) {
-  e.preventDefault();
-  docTypeSelectRef.value?.focus();
+  const target = e.target as HTMLInputElement;
+  if (docTypeSelectRef.value && (!target.value || e.ctrlKey || e.altKey)) {
+    e.preventDefault();
+    docTypeSelectRef.value.focus();
+  }
 }
 
 function advanceToFirmOrParty() {
@@ -779,11 +786,20 @@ const showOtherChargesModal = ref(false);
 const selectedStockToEdit = ref<any>(null);
 const loading = ref(false);
 
+function restoreFocusIfUnfocused() {
+  setTimeout(() => {
+    const active = document.activeElement;
+    if (!active || active.tagName === 'BODY' || active.closest('.drawer-backdrop, .fixed, [role="dialog"]')) {
+      restoreFocus();
+    }
+  }, 60);
+}
+
 watch(showOtherChargesModal, (isOpen) => {
   if (isOpen) {
     saveFocus();
   } else {
-    restoreFocus();
+    restoreFocusIfUnfocused();
   }
 });
 
@@ -791,7 +807,8 @@ watch(showStockModal, (isOpen) => {
   if (isOpen) {
     saveFocus();
   } else {
-    restoreFocus();
+    replacingRowIndex.value = null;
+    restoreFocusIfUnfocused();
   }
 });
 
@@ -799,7 +816,7 @@ watch(showCreatePartyModal, (isOpen) => {
   if (isOpen) {
     saveFocus();
   } else {
-    restoreFocus();
+    restoreFocusIfUnfocused();
   }
 });
 
@@ -807,7 +824,7 @@ watch(showEditPartyModal, (isOpen) => {
   if (isOpen) {
     saveFocus();
   } else {
-    restoreFocus();
+    restoreFocusIfUnfocused();
   }
 });
 
@@ -831,7 +848,7 @@ watch(showCreateStockModal, (isOpen) => {
   if (isOpen) {
     saveFocus();
   } else {
-    restoreFocus();
+    restoreFocusIfUnfocused();
   }
 });
 
@@ -839,7 +856,7 @@ watch(showEditStockModal, (isOpen) => {
   if (isOpen) {
     saveFocus();
   } else {
-    restoreFocus();
+    restoreFocusIfUnfocused();
   }
 });
 
@@ -847,7 +864,7 @@ watch(showHelpModal, (isOpen) => {
   if (isOpen) {
     saveFocus();
   } else {
-    restoreFocus();
+    restoreFocusIfUnfocused();
   }
 });
 
@@ -891,9 +908,10 @@ const handleKeydown = (e: KeyboardEvent) => {
     } else if (createdBill.value) {
       showPrintConfigModal.value = true;
     }
-  } else if (e.key === 'F2') {
+  } else if (e.key === 'F2' && !e.shiftKey) {
     e.preventDefault();
     if (state.isReturnMode) return;
+    replacingRowIndex.value = null;
     saveFocus();
     showStockModal.value = true;
   } else if (e.key === 'F3') {
@@ -1147,33 +1165,84 @@ function onCartQtyChange(index: number) {
   }
 }
 
+function onAddCartItem() {
+  if (state.isReturnMode) return;
+  replacingRowIndex.value = null;
+  saveFocus();
+  showStockModal.value = true;
+}
+
+function onReplaceCartItem(index: number) {
+  if (state.isReturnMode || index < 0 || index >= state.cart.length) return;
+  saveFocus();
+  replacingRowIndex.value = index;
+  showStockModal.value = true;
+}
+
+function onCartBackspaceOut() {
+  const narration = document.querySelector('.detail-panel textarea') as HTMLTextAreaElement;
+  if (narration) {
+    narration.focus();
+    const len = narration.value.length;
+    narration.setSelectionRange?.(len, len);
+  }
+}
+
+function onCartComplete() {
+  const saveBtn = document.querySelector('.header-actions .primary-btn') as HTMLElement;
+  saveBtn?.focus();
+}
+
 function onStockSelect(stock: any) {
   const selectedBatch = stock.selectedBatch;
   const batchNo = selectedBatch?.batch || '';
-  const existing = state.cart.find(item => item.stockId === stock._id && (item.batch || '') === batchNo);
+  const replaceIdx = replacingRowIndex.value;
+  replacingRowIndex.value = null;
+
+  const newLine = {
+    stockId: stock._id,
+    item: stock.item,
+    hsn: stock.hsn,
+    qty: 1,
+    uom: selectedBatch?.uom || stock.uom,
+    rate: selectedBatch?.rate || stock.rate,
+    grate: selectedBatch?.grate || stock.grate,
+    disc: 0,
+    itemType: 'GOODS',
+    batch: batchNo,
+    mrp: selectedBatch?.mrp || stock.mrp
+  };
+
   let targetIndex = 0;
   let targetRow: any;
-  if (existing) {
-    existing.qty++;
-    targetRow = existing;
-    targetIndex = state.cart.indexOf(existing);
+
+  if (replaceIdx !== null && state.cart[replaceIdx]) {
+    const existingOther = state.cart.find((item, idx) =>
+      idx !== replaceIdx && item.stockId === stock._id && (item.batch || '') === batchNo
+    );
+    if (existingOther) {
+      existingOther.qty++;
+      state.cart.splice(replaceIdx, 1);
+      targetRow = existingOther;
+      targetIndex = state.cart.indexOf(existingOther);
+    } else {
+      state.cart.splice(replaceIdx, 1, newLine);
+      targetRow = newLine;
+      targetIndex = replaceIdx;
+    }
   } else {
-    targetRow = {
-      stockId: stock._id,
-      item: stock.item,
-      hsn: stock.hsn,
-      qty: 1,
-      uom: selectedBatch?.uom || stock.uom,
-      rate: selectedBatch?.rate || stock.rate,
-      grate: selectedBatch?.grate || stock.grate,
-      disc: 0,
-      itemType: 'GOODS',
-      batch: batchNo,
-      mrp: selectedBatch?.mrp || stock.mrp
-    };
-    state.cart.push(targetRow);
-    targetIndex = state.cart.length - 1;
+    const existing = state.cart.find(item => item.stockId === stock._id && (item.batch || '') === batchNo);
+    if (existing) {
+      existing.qty++;
+      targetRow = existing;
+      targetIndex = state.cart.indexOf(existing);
+    } else {
+      state.cart.push(newLine);
+      targetRow = newLine;
+      targetIndex = state.cart.length - 1;
+    }
   }
+
   notifyStockWarningForItem(targetRow);
   showStockModal.value = false;
   nextTick(() => {
@@ -1213,7 +1282,7 @@ function removeCartItem(index: number) {
       const targetIndex = Math.min(index, state.cart.length - 1);
       const targetRow = document.querySelector(`tr[data-row="${targetIndex}"]`);
       if (targetRow) {
-        const input = (targetRow.querySelector('input.item-name-input') || targetRow.querySelector('input.qty-input')) as HTMLElement;
+        const input = (targetRow.querySelector('input.qty-input') || targetRow.querySelector('input.item-name-input')) as HTMLElement;
         if (input) {
           input.focus();
           if (input instanceof HTMLInputElement) input.select();
@@ -1370,8 +1439,8 @@ h1 {
 .header-fields {
   flex: 1 1 auto;
   display: flex;
-  align-items: center;
-  gap: 8px;
+  align-items: flex-end;
+  gap: 10px;
   flex-wrap: wrap;
   padding-left: 12px;
 }
@@ -1413,16 +1482,20 @@ h1 {
 .inline-toggle {
   flex-direction: row !important;
   align-items: center;
-  gap: 4px !important;
-  margin-top: 14px;
+  gap: 6px !important;
+  height: 28px;
+  margin-top: 0;
   cursor: pointer;
 }
 .inline-toggle input {
   height: auto;
 }
 .gst-status {
-  margin-top: 14px;
-  padding: 2px 6px;
+  margin-top: 0;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 8px;
   border-radius: 4px;
   background: #dcfce7;
   color: #166534;

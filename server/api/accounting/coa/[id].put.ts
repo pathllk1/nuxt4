@@ -24,10 +24,12 @@ export default defineEventHandler(async (event) => {
   const update: any = { updated_by: new mongoose.Types.ObjectId(String(user._id)) };
 
   if (body.account_name || body.name) update.account_name = String(body.account_name || body.name).trim();
+  let requestedRawType = '';
   if (body.account_type || body.accountType) {
-    const rawType = String(body.account_type || body.accountType).toUpperCase();
-    update.account_type = rawType;
-    update.bs_classification = classifyAccountType(rawType);
+    requestedRawType = String(body.account_type || body.accountType).toUpperCase();
+    const coaNormalizedType = requestedRawType === 'BOTH' ? 'SUNDRY_DEBTORS' : requestedRawType;
+    update.account_type = coaNormalizedType;
+    update.bs_classification = classifyAccountType(coaNormalizedType);
   }
   if (body.pan !== undefined) update.pan = body.pan ? String(body.pan).trim().toUpperCase() : null;
   if (body.aadhaar_number !== undefined || body.aadhaar !== undefined) update.aadhaar_number = (body.aadhaar_number || body.aadhaar) ? String(body.aadhaar_number || body.aadhaar).trim() : null;
@@ -119,8 +121,10 @@ export default defineEventHandler(async (event) => {
   }
 
   // 2. Dual-Sync MongoDB Parties
-  if (['SUNDRY_DEBTORS', 'SUNDRY_CREDITORS', 'TRANSPORTER', 'BOTH'].includes(finalType) || body.gstLocations) {
-    const partyType = finalType === 'SUNDRY_DEBTORS' ? 'CUSTOMER' : (finalType === 'SUNDRY_CREDITORS' || finalType === 'TRANSPORTER' ? 'SUPPLIER' : 'BOTH');
+  if (['SUNDRY_DEBTORS', 'SUNDRY_CREDITORS', 'TRANSPORTER', 'BOTH'].includes(requestedRawType) || ['SUNDRY_DEBTORS', 'SUNDRY_CREDITORS', 'TRANSPORTER'].includes(finalType) || body.gstLocations) {
+    const partyType = requestedRawType === 'BOTH'
+      ? 'BOTH'
+      : (finalType === 'SUNDRY_DEBTORS' ? 'CUSTOMER' : (finalType === 'SUNDRY_CREDITORS' || finalType === 'TRANSPORTER' ? 'SUPPLIER' : 'BOTH'));
     const primaryLoc = (body.gstLocations || []).find((l: any) => l.isPrimary) || (body.gstLocations || [])[0] || {};
 
     const partyUpdate: any = {

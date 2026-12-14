@@ -426,7 +426,15 @@ export default defineEventHandler(async (event) => {
         session
       };
 
-      await LedgerService.postSalesLedger(ledgerParams as any);
+      const postResult = await LedgerService.postSalesLedger(ledgerParams as any);
+      if (postResult?.voucherGroupId) {
+        newBill.voucherId = postResult.voucherGroupId;
+        await (Bill as any).updateOne(
+          { _id: newBill._id },
+          { $set: { voucherId: postResult.voucherGroupId } },
+          session ? { session } : {}
+        );
+      }
 
       return {
         status: 'POSTED' as const,
@@ -436,7 +444,7 @@ export default defineEventHandler(async (event) => {
       };
     };
 
-    // Execute with ClientSession transaction
+    // Execute with mandatory ClientSession transaction (never fall back to non-transactional writes)
     let session: mongoose.ClientSession | null = null;
     try {
       session = await mongoose.connection.startSession();
@@ -462,47 +470,15 @@ export default defineEventHandler(async (event) => {
         try { await session.abortTransaction(); } catch (_) {}
       }
 
-      // Handle standalone MongoDB retry without transaction session if transactions not supported
-      if (
-        err.message?.includes('ClientSession must be from the same MongoClient') ||
-        err.message?.includes('replica set') ||
-        err.message?.includes('Transaction numbers')
-      ) {
-        try {
-          const outcome = await executeVoucherPost(undefined);
-          results.push({
-            voucherNumber: voucherNo,
-            status: outcome.status,
-            billId: outcome.billId,
-            billNo: outcome.billNo,
-            partyName: v.partyName,
-            netTotal: v.grandTotal,
-            message: outcome.message
-          });
-          if (outcome.status === 'POSTED') postedCount++;
-          else if (outcome.status === 'SKIPPED') skippedCount++;
-        } catch (retryErr: any) {
-          results.push({
-            voucherNumber: voucherNo,
-            status: 'FAILED',
-            billNo: voucherNo,
-            partyName: v.partyName,
-            netTotal: v.grandTotal,
-            message: retryErr.message
-          });
-          failedCount++;
-        }
-      } else {
-        results.push({
-          voucherNumber: voucherNo,
-          status: 'FAILED',
-          billNo: voucherNo,
-          partyName: v.partyName,
-          netTotal: v.grandTotal,
-          message: err.message
-        });
-        failedCount++;
-      }
+      results.push({
+        voucherNumber: voucherNo,
+        status: 'FAILED',
+        billNo: voucherNo,
+        partyName: v.partyName,
+        netTotal: v.grandTotal,
+        message: err.message
+      });
+      failedCount++;
     } finally {
       if (session) {
         try { session.endSession(); } catch (_) {}

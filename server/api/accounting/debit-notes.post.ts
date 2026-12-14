@@ -34,6 +34,9 @@ export default defineEventHandler(async (event) => {
     if (!originalBill || originalBill.btype !== 'PURCHASE') {
       throw createError({ statusCode: 400, statusMessage: 'Invalid original purchase bill' });
     }
+    if (originalBill.status === 'CANCELLED') {
+      throw createError({ statusCode: 400, statusMessage: 'Cannot create a debit note against a cancelled purchase bill' });
+    }
 
     const effectiveBdate = typeof bdate === 'string' && bdate.trim() ? bdate.trim() : getTodayIstDate();
     const billNo = await getNextBillNumber(firmIdObj, 'DEBIT_NOTE', effectiveBdate);
@@ -87,6 +90,7 @@ export default defineEventHandler(async (event) => {
       : await (Bill as any).create(dnBillData);
 
     const purchasedItems: any[] = [];
+    const serviceItems: any[] = [];
     for (const item of processedItems) {
       const isService = isServiceItem(item);
       if (isService) {
@@ -115,6 +119,11 @@ export default defineEventHandler(async (event) => {
         } else {
           await StockReg.create(sRegData);
         }
+        serviceItems.push({
+          ledgerAccountHead: item.ledgerAccountHead || 'Purchases',
+          description: item.narration || item.item || '',
+          amount: item.total,
+        });
       } else {
         const stockMove = await StockService.updateStockOutward({
           firmId: firmIdObj,
@@ -138,32 +147,66 @@ export default defineEventHandler(async (event) => {
           user: username,
           session
         });
+        const reg = await StockReg.findOne({ bill_id: dnBill._id, stock_id: stockMove.stock?._id || item.stockId })
+          .sort({ createdAt: -1 })
+          .session(session || null)
+          .lean();
         purchasedItems.push({
           item: item.item,
           total: item.total,
+          lineValue: item.total,
           grate: item.grate,
-          stockId: stockMove.stock?._id || item.stockId
+          stockId: stockMove.stock?._id || item.stockId,
+          stockRegId: reg?._id,
         });
       }
     }
 
-    await LedgerService.postDebitNoteLedger({
-      firmId: firmIdObj,
-      billId: dnBill._id,
-      voucherId: String(voucherId),
-      billNo,
-      billDate: dnBill.bdate,
-      party: { name: originalBill.partyName, _id: originalBill.partyId },
-      netTotal: totals.netTotal,
-      cgst: totals.cgst,
-      sgst: totals.sgst,
-      igst: totals.igst,
-      roundOff: totals.roundOff,
-      otherCharges: [],
-      purchasedItems,
-      createdBy: username,
-      session
-    } as any);
+    const postResult = (serviceItems.length > 0 && purchasedItems.length === 0)
+      ? await LedgerService.postAccountingDebitNoteLedger({
+          firmId: firmIdObj,
+          billId: dnBill._id,
+          voucherId: String(voucherId),
+          billNo,
+          billDate: dnBill.bdate,
+          party: { name: originalBill.partyName, _id: originalBill.partyId },
+          netTotal: totals.netTotal,
+          cgst: totals.cgst,
+          sgst: totals.sgst,
+          igst: totals.igst,
+          cess: 0,
+          roundOff: totals.roundOff,
+          otherCharges: [],
+          serviceItems,
+          createdBy: username,
+          session
+        } as any)
+      : await LedgerService.postDebitNoteLedger({
+          firmId: firmIdObj,
+          billId: dnBill._id,
+          voucherId: String(voucherId),
+          billNo,
+          billDate: dnBill.bdate,
+          party: { name: originalBill.partyName, _id: originalBill.partyId },
+          netTotal: totals.netTotal,
+          cgst: totals.cgst,
+          sgst: totals.sgst,
+          igst: totals.igst,
+          roundOff: totals.roundOff,
+          otherCharges: [],
+          purchasedItems,
+          createdBy: username,
+          session
+        } as any);
+
+    if (postResult?.voucherGroupId) {
+      dnBill.voucherId = postResult.voucherGroupId;
+      await Bill.updateOne(
+        { _id: dnBill._id },
+        { $set: { voucherId: postResult.voucherGroupId } },
+        session ? { session } : {}
+      );
+    }
 
     return dnBill;
   };
@@ -186,15 +229,13 @@ export default defineEventHandler(async (event) => {
       err.message?.includes('replica set') ||
       err.message?.includes('Transaction numbers')
     ) {
-      console.warn('[Debit Note Post] Retrying without transaction session:', err.message);
-      try {
-        dnBill = await executeDebitNote(undefined);
-      } catch (retryErr: any) {
-        throw createError({ statusCode: retryErr.statusCode || 500, statusMessage: retryErr.message || 'Failed to create debit note' });
-      }
-    } else {
-      throw createError({ statusCode: err.statusCode || 500, statusMessage: err.message || 'Failed to create debit note' });
+      console.error('[Debit Note Post] MongoDB transaction unsupported:', err.message);
+      throw createError({
+        statusCode: 500,
+        statusMessage: 'MongoDB replica set transactions are required for debit note posting to guarantee atomic execution across billing, GL, and inventory.'
+      });
     }
+    throw createError({ statusCode: err.statusCode || 500, statusMessage: err.message || 'Failed to create debit note' });
   } finally {
     if (session) {
       try { session.endSession(); } catch (_) {}

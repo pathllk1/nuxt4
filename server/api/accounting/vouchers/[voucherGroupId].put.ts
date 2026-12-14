@@ -284,8 +284,11 @@ export default defineEventHandler(async (event) => {
       err.message?.includes('replica set') ||
       err.message?.includes('Transaction numbers')
     ) {
-      console.warn('[Vouchers Put] Retrying update without transaction session:', err.message);
-      updateResult = await executeUpdate(undefined);
+      console.error('[Vouchers Put] MongoDB transaction unsupported:', err.message);
+      throw createError({
+        statusCode: 500,
+        statusMessage: 'MongoDB replica set transactions are required for voucher updates to guarantee atomic ledger replacement.'
+      });
     } else {
       console.error('[Vouchers Put] Error:', err);
       throw createError({

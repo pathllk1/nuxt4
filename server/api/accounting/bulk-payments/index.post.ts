@@ -172,12 +172,11 @@ export default defineEventHandler(async (event) => {
       err.message?.includes('replica set') ||
       err.message?.includes('Transaction numbers')
     ) {
-      console.warn('[Bulk Payments Post] Retrying without transaction session:', err.message);
-      try {
-        result = await executeBulkPayment(undefined);
-      } catch (retryErr: any) {
-        throw createError({ statusCode: 500, statusMessage: retryErr.message || 'Failed to post bulk payment' });
-      }
+      console.error('[Bulk Payments Post] MongoDB transaction unsupported:', err.message);
+      throw createError({
+        statusCode: 500,
+        statusMessage: 'MongoDB replica set transactions are required for bulk payment posting to guarantee atomic ledger and batch creation.'
+      });
     } else {
       console.error('Error posting bulk payment batch:', err);
       throw createError({ statusCode: 500, statusMessage: err.message || 'Failed to post bulk payment' });

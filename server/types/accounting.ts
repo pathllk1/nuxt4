@@ -308,6 +308,28 @@ export const PARTY_REQUIRED_ACCOUNT_TYPES = new Set([
   'CREDITOR',
 ]);
 
+export const AR_CONTROL_ACCOUNT_TYPES = new Set([
+  'SUNDRY_DEBTORS',
+  'DEBTOR',
+]);
+
+export const AP_CONTROL_ACCOUNT_TYPES = new Set([
+  'SUNDRY_CREDITORS',
+  'CREDITOR',
+]);
+
+export const PARTY_CONTROL_ACCOUNT_TYPES = new Set([
+  'SUNDRY_DEBTORS',
+  'SUNDRY_CREDITORS',
+  'DEBTOR',
+  'CREDITOR',
+  'TRANSPORTER',
+]);
+
+export const roundCurrency = (value: number | string | null | undefined): number => {
+  return fromPaise(toPaise(value));
+};
+
 // ─────────────────────────────────────────────────────────────────────────
 // INTEGER-PAISE ARITHMETIC UTILITIES (ELIMINATING IEEE-754 FLOATING POINT DRIFT)
 // ─────────────────────────────────────────────────────────────────────────

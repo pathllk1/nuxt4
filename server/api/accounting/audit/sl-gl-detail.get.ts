@@ -171,35 +171,77 @@ export default defineEventHandler(async (event) => {
   const targetIdObj = new mongoose.Types.ObjectId(targetId);
 
   // ─────────────────────────────────────────────────────────────────────────
-  // 1. Check if targetId is a Party (Trade Creditor / Debtor)
+  // 1. Check if targetId is a Party (Trade Creditor / Debtor) OR a Bill ID
   // ─────────────────────────────────────────────────────────────────────────
   let party = null;
+  let inspectedBill: any = null;
   if (category === 'AP' || category === 'AR' || !category) {
     party = await Party.findOne({
       _id: targetIdObj,
       $or: [{ firmId: firmIdObj }, { firm_id: firmIdObj }]
     }, 'name partyType openingBalance balanceType').lean();
+
+    if (!party) {
+      inspectedBill = await Bill.findOne({
+        _id: targetIdObj,
+        $or: [{ firmId: firmIdObj }, { firm_id: firmIdObj }]
+      }).lean();
+      if (inspectedBill?.partyId) {
+        party = await Party.findOne({
+          _id: inspectedBill.partyId,
+          $or: [{ firmId: firmIdObj }, { firm_id: firmIdObj }]
+        }, 'name partyType openingBalance balanceType').lean();
+      }
+    }
   }
 
-  if (party || category === 'AP' || category === 'AR') {
-    if (!party) throw createError({ statusCode: 404, statusMessage: 'Party not found in current firm' });
-    const partyCategory = category === 'AR' || party?.partyType === 'CUSTOMER' ? 'AR' : 'AP';
+  if (party || inspectedBill || category === 'AP' || category === 'AR') {
+    if (!party && !inspectedBill) {
+      throw createError({ statusCode: 404, statusMessage: 'Party or bill not found in current firm' });
+    }
+    const partyCategory = category === 'AR' || category === 'AP'
+      ? category
+      : (inspectedBill
+          ? (['SALES', 'CREDIT_NOTE'].includes(String(inspectedBill.btype)) ? 'AR' : 'AP')
+          : (party?.partyType === 'SUPPLIER' ? 'AP' : 'AR'));
     const targetAccountTypes = partyCategory === 'AR'
       ? ['SUNDRY_DEBTORS', 'DEBTOR']
       : ['SUNDRY_CREDITORS', 'CREDITOR'];
 
-    // Query GL ledger entries for this party
-    const ledgerFilter: any = {
-      $or: [
-        { firmId: firmIdObj },
-        { firm_id: firmIdObj },
-        { firmId: firmIdStr },
-        { firm_id: firmIdStr }
-      ],
-      partyId: targetIdObj,
-      accountType: { $in: targetAccountTypes },
-      isReversed: { $ne: true }
-    };
+    const partyIdForQuery = party?._id || inspectedBill?.partyId;
+
+    // Query GL ledger entries: when inspecting a specific Bill, show all party-control legs for that voucher/bill
+    // across BOTH SUNDRY_DEBTORS & SUNDRY_CREDITORS so cross-posted legs (e.g. SALES posted to SUNDRY_CREDITORS) are visible!
+    const ledgerFilter: any = inspectedBill
+      ? {
+          $or: [
+            { firmId: firmIdObj },
+            { firm_id: firmIdObj },
+            { firmId: firmIdStr },
+            { firm_id: firmIdStr }
+          ],
+          $and: [
+            {
+              $or: [
+                ...(inspectedBill.voucherId ? [{ voucherGroupId: inspectedBill.voucherId }] : []),
+                { refId: inspectedBill._id }
+              ]
+            }
+          ],
+          accountType: { $in: ['SUNDRY_DEBTORS', 'DEBTOR', 'SUNDRY_CREDITORS', 'CREDITOR'] },
+          isReversed: { $ne: true }
+        }
+      : {
+          $or: [
+            { firmId: firmIdObj },
+            { firm_id: firmIdObj },
+            { firmId: firmIdStr },
+            { firm_id: firmIdStr }
+          ],
+          partyId: partyIdForQuery,
+          accountType: { $in: targetAccountTypes },
+          isReversed: { $ne: true }
+        };
     if (toDate) {
       ledgerFilter.transactionDate = { $lte: toDate };
     }
@@ -213,73 +255,167 @@ export default defineEventHandler(async (event) => {
       if (!Number.isFinite(debit) || !Number.isFinite(credit) || debit < 0 || credit < 0) {
         throw createError({ statusCode: 409, statusMessage: `Ledger record ${l._id} has invalid debit or credit amounts.` });
       }
-      glDebit += debit;
-      glCredit += credit;
+      if (inspectedBill) {
+        // Only count legs in the expected control category toward glNet for that category
+        if (targetAccountTypes.includes(String(l.accountType || '').toUpperCase())) {
+          glDebit += debit;
+          glCredit += credit;
+        }
+      } else {
+        glDebit += debit;
+        glCredit += credit;
+      }
     }
     // For AP (Creditors): Net balance is Credit. For AR (Debtors): Net balance is Debit.
     const glNet = partyCategory === 'AP' ? (glCredit - glDebit) : (glDebit - glCredit);
 
-    // Independent source records are shown for inspection; totals remain unavailable
-    // until receipt/payment registers exist.
     const subledgerEntries: any[] = [];
+    let slNet = 0;
 
-    if (party.openingBalance != null) {
-      const opBal = Number(party.openingBalance);
-      if (!Number.isFinite(opBal)) {
+    if (inspectedBill) {
+      const amt = Number(inspectedBill.netTotal);
+      if (!Number.isFinite(amt)) {
+        throw createError({ statusCode: 409, statusMessage: `Bill ${inspectedBill.bno} has an invalid net total.` });
+      }
+      const billDelta = partyCategory === 'AR'
+        ? (inspectedBill.btype === 'CREDIT_NOTE' ? -amt : amt)
+        : (inspectedBill.btype === 'DEBIT_NOTE' ? -amt : amt);
+      slNet = billDelta;
+      subledgerEntries.push({
+        _id: String(inspectedBill._id),
+        date: inspectedBill.bdate,
+        type: inspectedBill.btype,
+        remarks: `Bill #${inspectedBill.bno} (Voucher: ${inspectedBill.voucherId || 'None'})`,
+        amount: amt,
+        bno: inspectedBill.bno,
+        voucherId: inspectedBill.voucherId
+      });
+    } else if (party) {
+      const rawOb = Number(party.openingBalance || 0);
+      if (!Number.isFinite(rawOb)) {
         throw createError({ statusCode: 409, statusMessage: 'Party opening balance is invalid.' });
       }
-      const balType = party.balanceType || 'UNKNOWN';
-      subledgerEntries.push({
-        _id: 'OPENING',
-        date: 'Opening',
-        type: `OPENING (${balType})`,
-        remarks: `Party Opening Balance (${balType})`,
-        amount: opBal,
-        bno: 'OPENING'
-      });
-    }
+      if (rawOb > 0) {
+        const pType = String(party.partyType || 'CUSTOMER').toUpperCase();
+        const balType = String(party.balanceType || (pType === 'SUPPLIER' ? 'CR' : 'DR')).toUpperCase();
+        const appliesToCategory = partyCategory === 'AR'
+          ? (pType === 'CUSTOMER' || (pType === 'BOTH' && balType === 'DR'))
+          : (pType === 'SUPPLIER' || (pType === 'BOTH' && balType === 'CR'));
 
-    // Active bills
-    const billTypes = partyCategory === 'AR' ? ['SALES', 'CREDIT_NOTE'] : ['PURCHASE', 'DEBIT_NOTE'];
-    const billFilter: any = {
-      $or: [
-        { firmId: firmIdObj },
-        { firm_id: firmIdObj },
-        { firmId: firmIdStr },
-        { firm_id: firmIdStr }
-      ],
-      partyId: targetIdObj,
-      btype: { $in: billTypes },
-      status: 'ACTIVE'
-    };
-    if (toDate) {
-      billFilter.bdate = { $lte: toDate };
-    }
-    const bills = await Bill.find(billFilter).sort({ bdate: 1 }).lean();
-
-    for (const b of bills) {
-      const amt = Number(b.netTotal);
-      if (!Number.isFinite(amt)) {
-        throw createError({ statusCode: 409, statusMessage: `Bill ${b.bno} has an invalid net total.` });
+        if (appliesToCategory) {
+          const obDelta = partyCategory === 'AR'
+            ? (balType === 'CR' ? -rawOb : rawOb)
+            : (balType === 'DR' ? -rawOb : rawOb);
+          slNet += obDelta;
+          subledgerEntries.push({
+            _id: 'OPENING',
+            date: 'Opening',
+            type: `OPENING (${balType})`,
+            remarks: `Party Opening Balance (${balType})`,
+            amount: rawOb,
+            bno: 'OPENING'
+          });
+        }
       }
-      subledgerEntries.push({
-        _id: String(b._id),
-        date: b.bdate,
-        type: b.btype,
-        remarks: `Bill #${b.bno} (Voucher: ${b.voucherId || 'None'})`,
-        amount: amt,
-        bno: b.bno,
-        voucherId: b.voucherId
-      });
+
+      // Commercial bills (including bills cancelled after toDate when toDate is historical)
+      const billTypes = partyCategory === 'AR' ? ['SALES', 'CREDIT_NOTE'] : ['PURCHASE', 'DEBIT_NOTE'];
+      const billFilter: any = {
+        $or: [
+          { firmId: firmIdObj },
+          { firm_id: firmIdObj },
+          { firmId: firmIdStr },
+          { firm_id: firmIdStr }
+        ],
+        partyId: partyIdForQuery,
+        btype: { $in: billTypes },
+        status: { $in: ['ACTIVE', 'CANCELLED'] }
+      };
+      if (toDate) {
+        billFilter.bdate = { $lte: toDate };
+      }
+      const candidateBills = await Bill.find(billFilter).sort({ bdate: 1 }).lean();
+      const cancelledIds = candidateBills.filter((b: any) => b.status === 'CANCELLED').map((b: any) => b._id);
+      const cancelledSet = new Set<string>();
+      if (cancelledIds.length > 0) {
+        const cancelQuery: any = {
+          $or: [{ firmId: firmIdObj }, { firm_id: firmIdObj }],
+          refType: 'BILL_CANCELLATION',
+          refId: { $in: cancelledIds },
+          isReversed: { $ne: true }
+        };
+        if (toDate) cancelQuery.transactionDate = { $lte: toDate };
+        const cancelDocs = await Ledger.find(cancelQuery, 'refId').lean();
+        for (const c of cancelDocs) {
+          if (c.refId) cancelledSet.add(String(c.refId));
+        }
+      }
+      const bills = candidateBills.filter((b: any) => b.status === 'ACTIVE' || !cancelledSet.has(String(b._id)));
+
+      for (const b of bills) {
+        const amt = Number(b.netTotal);
+        if (!Number.isFinite(amt)) {
+          throw createError({ statusCode: 409, statusMessage: `Bill ${b.bno} has an invalid net total.` });
+        }
+        const delta = partyCategory === 'AR'
+          ? (b.btype === 'CREDIT_NOTE' ? -amt : amt)
+          : (b.btype === 'DEBIT_NOTE' ? -amt : amt);
+        slNet += delta;
+        subledgerEntries.push({
+          _id: String(b._id),
+          date: b.bdate,
+          type: b.btype,
+          remarks: `Bill #${b.bno} (Voucher: ${b.voucherId || 'None'})`,
+          amount: amt,
+          bno: b.bno,
+          voucherId: b.voucherId
+        });
+      }
+
+      // Non-bill vouchers (Payments / Receipts / Journals excluding BILL, BILL_CANCELLATION, OPENING_BALANCE)
+      const nonBillFilter: any = {
+        $or: [
+          { firmId: firmIdObj },
+          { firm_id: firmIdObj },
+          { firmId: firmIdStr },
+          { firm_id: firmIdStr }
+        ],
+        partyId: partyIdForQuery,
+        accountType: { $in: targetAccountTypes },
+        refType: { $nin: ['BILL', 'BILL_CANCELLATION', 'OPENING_BALANCE'] },
+        isReversed: { $ne: true }
+      };
+      if (toDate) nonBillFilter.transactionDate = { $lte: toDate };
+      const nonBillLegs = await Ledger.find(nonBillFilter).sort({ transactionDate: 1 }).lean();
+      for (const leg of nonBillLegs) {
+        const dr = Number(leg.debitAmount || 0);
+        const cr = Number(leg.creditAmount || 0);
+        const delta = partyCategory === 'AR' ? (dr - cr) : (cr - dr);
+        slNet += delta;
+        subledgerEntries.push({
+          _id: String(leg._id),
+          date: leg.transactionDate,
+          type: leg.voucherType || leg.refType || 'VOUCHER',
+          remarks: leg.narration || `Voucher ${leg.voucherNo || leg.voucherGroupId || ''}`,
+          amount: dr > 0 ? dr : cr,
+          bno: leg.voucherNo || leg.voucherGroupId || 'VOUCHER',
+          voucherId: leg.voucherGroupId
+        });
+      }
     }
+
+    const variance = Math.round(Math.abs(glNet - slNet) * 100) / 100;
 
     return {
       success: true,
       data: {
-        entityType: 'PARTY',
+        entityType: inspectedBill ? 'BILL' : 'PARTY',
         category: partyCategory,
-        entityName: party?.name || 'Party Account',
+        entityName: inspectedBill
+          ? `${party?.name || inspectedBill.partyName || 'Party'} — Bill ${inspectedBill.bno}`
+          : (party?.name || 'Party Account'),
         party,
+        bill: inspectedBill,
         employee: null,
         glSummary: {
           totalDebit: glDebit,
@@ -289,13 +425,13 @@ export default defineEventHandler(async (event) => {
           entryCount: ledgerEntries.length
         },
         slSummary: {
-          available: false,
-          reason: 'Independent receipt, payment, and allocation registers are not available for this firm.',
-          netBalance: null,
-          balanceType: null,
-          entryCount: null
+          available: true,
+          reason: null,
+          netBalance: Math.abs(slNet),
+          balanceType: partyCategory === 'AP' ? (slNet >= 0 ? 'CR' : 'DR') : (slNet >= 0 ? 'DR' : 'CR'),
+          entryCount: subledgerEntries.length
         },
-        variance: null,
+        variance,
         ledgerEntries,
         subledgerEntries,
         advanceEntries: subledgerEntries // Alias for template compatibility
@@ -411,13 +547,13 @@ export default defineEventHandler(async (event) => {
           entryCount: ledgerEntries.length
         },
         slSummary: {
-          available: true,
-          reason: null,
-          netBalance: Math.abs(glNet),
-          balanceType: glNet >= 0 ? 'DR' : 'CR',
+          available: false,
+          reason: 'No independent bank statement feed is available for comparison against GL bank entries.',
+          netBalance: null,
+          balanceType: null,
           entryCount: subledgerEntries.length
         },
-        variance: 0,
+        variance: null,
         ledgerEntries,
         subledgerEntries,
         advanceEntries: subledgerEntries
