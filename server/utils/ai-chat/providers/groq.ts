@@ -1,7 +1,6 @@
 import {
-  parseOpenAIStream,
-  parseRateLimitError,
   sortModelsByPreference,
+  streamOpenAICompatibleChat,
   type AIProvider,
   type ChatParams,
   type ChatChunk,
@@ -59,88 +58,46 @@ export class GroqProvider implements AIProvider {
   async listModels(apiKey: string): Promise<ModelInfo[]> {
     if (!apiKey?.trim()) return this.getDefaultModels();
 
-    try {
-      const res = await fetch(`${this.baseUrl}/models`, {
-        method: 'GET',
-        headers: { Authorization: `Bearer ${apiKey}` },
-        signal: AbortSignal.timeout(15000),
-      });
+    const res = await fetch(`${this.baseUrl}/models`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${apiKey}` },
+      signal: AbortSignal.timeout(15000),
+    });
 
-      if (!res.ok) return this.getDefaultModels();
-
-      const data = await res.json();
-      const models: ModelInfo[] = [];
-
-      for (const m of data.data || []) {
-        const id = m.id || '';
-        if (!id || !this.isChatModel(id)) continue;
-
-        models.push({
-          id,
-          name: this.formatModelName(id),
-          provider: this.name,
-          isFree: true,
-          contextWindow: m.context_window,
-        });
-      }
-
-      if (models.length === 0) return this.getDefaultModels();
-      return sortModelsByPreference(models, PREFERRED_GROQ_MODELS);
-    } catch {
-      return this.getDefaultModels();
+    if (!res.ok) {
+      throw new Error(`Groq models request failed (${res.status})`);
     }
+
+    const data = await res.json();
+    const models: ModelInfo[] = [];
+
+    for (const m of data.data || []) {
+      const id = m.id || '';
+      if (!id || !this.isChatModel(id)) continue;
+
+      models.push({
+        id,
+        name: this.formatModelName(id),
+        provider: this.name,
+        isFree: true,
+        contextWindow: m.context_window,
+      });
+    }
+
+    if (models.length === 0) {
+      throw new Error('No supported chat models returned by Groq');
+    }
+    return sortModelsByPreference(models, PREFERRED_GROQ_MODELS);
   }
 
   async *chat(params: ChatParams): AsyncGenerator<ChatChunk, void, unknown> {
-    const { apiKey, model, messages, signal } = params;
-
-    const body = JSON.stringify({
-      model,
-      messages: messages.map(m => ({ role: m.role, content: m.content })),
-      temperature: params.temperature ?? 0.7,
-      max_tokens: params.maxTokens || undefined,
-      stream: true,
+    yield* streamOpenAICompatibleChat({
+      providerId: this.name,
+      displayName: this.displayName,
+      endpointUrl: `${this.baseUrl}/chat/completions`,
+      apiKey: params.apiKey,
+      params,
     });
-
-    let response: Response;
-    try {
-      response = await fetch(`${this.baseUrl}/chat/completions`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${apiKey}`,
-        },
-        body,
-        signal,
-      });
-    } catch (err: any) {
-      if (err.name === 'AbortError') {
-        yield { content: '', done: true };
-        return;
-      }
-      throw err;
-    }
-
-    if (!response.ok) {
-      const errorBody = await response.json().catch(() => ({}));
-      const retryAfter = parseRateLimitError(response.status, Object.fromEntries(response.headers.entries()), errorBody);
-      if (retryAfter !== null) {
-        yield {
-          content: '',
-          done: true,
-          error: JSON.stringify({
-            type: 'RATE_LIMITED',
-            provider: this.name,
-            retryAfter,
-            message: `Groq rate limit reached. Try again in ${retryAfter}s or switch to another provider.`,
-          }),
-        };
-        return;
-      }
-      throw new Error(errorBody?.error?.message || `Groq API error: ${response.status}`);
-    }
-
-    yield* parseOpenAIStream(response, this.displayName);
   }
 
   private isChatModel(id: string): boolean {

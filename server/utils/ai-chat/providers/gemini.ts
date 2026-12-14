@@ -67,38 +67,38 @@ export class GeminiProvider implements AIProvider {
   async listModels(apiKey: string): Promise<ModelInfo[]> {
     if (!apiKey?.trim()) return this.getDefaultModels();
 
-    try {
-      const res = await fetch(`${this.baseUrl}/models`, {
-        method: 'GET',
-        headers: { 'x-goog-api-key': apiKey },
-        signal: AbortSignal.timeout(15000),
-      });
-      if (!res.ok) return this.getDefaultModels();
-
-      const data = await res.json();
-      const models: ModelInfo[] = [];
-
-      for (const m of data.models || []) {
-        if (!m.supportedGenerationMethods?.includes('generateContent')) continue;
-
-        const id = m.name?.replace('models/', '') || '';
-        if (!id || this.isNonChatOrRetired(id)) continue;
-
-        models.push({
-          id,
-          name: m.displayName || id,
-          provider: this.name,
-          isFree: this.isFreeModel(id),
-          contextWindow: m.inputTokenLimit,
-          description: m.description?.substring(0, 200),
-        });
-      }
-
-      if (models.length === 0) return this.getDefaultModels();
-      return sortModelsByPreference(models, PREFERRED_GEMINI_MODELS);
-    } catch {
-      return this.getDefaultModels();
+    const res = await fetch(`${this.baseUrl}/models`, {
+      method: 'GET',
+      headers: { 'x-goog-api-key': apiKey },
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!res.ok) {
+      throw new Error(`Gemini models request failed (${res.status})`);
     }
+
+    const data = await res.json();
+    const models: ModelInfo[] = [];
+
+    for (const m of data.models || []) {
+      if (!m.supportedGenerationMethods?.includes('generateContent')) continue;
+
+      const id = m.name?.replace('models/', '') || '';
+      if (!id || this.isNonChatOrRetired(id)) continue;
+
+      models.push({
+        id,
+        name: m.displayName || id,
+        provider: this.name,
+        isFree: this.isFreeModel(id),
+        contextWindow: m.inputTokenLimit,
+        description: m.description?.substring(0, 200),
+      });
+    }
+
+    if (models.length === 0) {
+      throw new Error('No supported Gemini chat models returned');
+    }
+    return sortModelsByPreference(models, PREFERRED_GEMINI_MODELS);
   }
 
   async *chat(params: ChatParams): AsyncGenerator<ChatChunk, void, unknown> {
@@ -218,11 +218,21 @@ export class GeminiProvider implements AIProvider {
       if (msg.role === 'system') {
         if (msg.content?.trim()) systemParts.push(msg.content);
       } else {
-        contents.push({
-          role: msg.role === 'assistant' ? 'model' : 'user',
-          parts: [{ text: msg.content }],
-        });
+        const geminiRole = msg.role === 'assistant' ? 'model' : 'user';
+        const prev = contents[contents.length - 1];
+        if (prev && prev.role === geminiRole && prev.parts[0]) {
+          prev.parts[0].text = `${prev.parts[0].text}\n\n${msg.content}`;
+        } else {
+          contents.push({
+            role: geminiRole,
+            parts: [{ text: msg.content }],
+          });
+        }
       }
+    }
+
+    while (contents.length > 1 && contents[0]!.role === 'model') {
+      contents.shift();
     }
 
     if (contents.length === 0) {

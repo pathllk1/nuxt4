@@ -1,7 +1,6 @@
 import {
-  parseOpenAIStream,
-  parseRateLimitError,
   sortModelsByPreference,
+  streamOpenAICompatibleChat,
   type AIProvider,
   type ChatParams,
   type ChatChunk,
@@ -42,19 +41,23 @@ export class OpenRouterProvider implements AIProvider {
   }
 
   async listModels(apiKey: string): Promise<ModelInfo[]> {
-    try {
-      const headers: Record<string, string> = {};
-      if (apiKey?.trim()) {
-        headers.Authorization = `Bearer ${apiKey}`;
-      }
+    const hasKey = Boolean(apiKey?.trim());
+    const headers: Record<string, string> = {};
+    if (hasKey) {
+      headers.Authorization = `Bearer ${apiKey}`;
+    }
 
+    try {
       const res = await fetch(`${this.baseUrl}/models`, {
         method: 'GET',
         headers,
         signal: AbortSignal.timeout(15000),
       });
 
-      if (!res.ok) return this.getDefaultModels();
+      if (!res.ok) {
+        if (!hasKey) return this.getDefaultModels();
+        throw new Error(`OpenRouter models request failed (${res.status})`);
+      }
 
       const data = await res.json();
       const models: ModelInfo[] = [];
@@ -84,66 +87,25 @@ export class OpenRouterProvider implements AIProvider {
         });
       }
 
-      return models.length > 0
-        ? sortModelsByPreference(models, PREFERRED_OPENROUTER_MODELS)
-        : this.getDefaultModels();
-    } catch {
-      return this.getDefaultModels();
+      return sortModelsByPreference(models, PREFERRED_OPENROUTER_MODELS);
+    } catch (err) {
+      if (!hasKey) return this.getDefaultModels();
+      throw err;
     }
   }
 
   async *chat(params: ChatParams): AsyncGenerator<ChatChunk, void, unknown> {
-    const { apiKey, model, messages, signal } = params;
-
-    const body = JSON.stringify({
-      model,
-      messages: messages.map(m => ({ role: m.role, content: m.content })),
-      temperature: params.temperature ?? 0.7,
-      max_tokens: params.maxTokens || undefined,
-      stream: true,
+    yield* streamOpenAICompatibleChat({
+      providerId: this.name,
+      displayName: this.displayName,
+      endpointUrl: `${this.baseUrl}/chat/completions`,
+      apiKey: params.apiKey,
+      extraHeaders: {
+        'HTTP-Referer': 'https://erp-app.local',
+        'X-Title': 'ERP AI Chat',
+      },
+      params,
     });
-
-    let response: Response;
-    try {
-      response = await fetch(`${this.baseUrl}/chat/completions`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${apiKey}`,
-          'HTTP-Referer': 'https://erp-app.local',
-          'X-Title': 'ERP AI Chat',
-        },
-        body,
-        signal,
-      });
-    } catch (err: any) {
-      if (err.name === 'AbortError') {
-        yield { content: '', done: true };
-        return;
-      }
-      throw err;
-    }
-
-    if (!response.ok) {
-      const errorBody = await response.json().catch(() => ({}));
-      const retryAfter = parseRateLimitError(response.status, Object.fromEntries(response.headers.entries()), errorBody);
-      if (retryAfter !== null) {
-        yield {
-          content: '',
-          done: true,
-          error: JSON.stringify({
-            type: 'RATE_LIMITED',
-            provider: this.name,
-            retryAfter,
-            message: `OpenRouter rate limit reached. Try again in ${retryAfter}s or switch to another provider.`,
-          }),
-        };
-        return;
-      }
-      throw new Error(errorBody?.error?.message || `OpenRouter API error: ${response.status}`);
-    }
-
-    yield* parseOpenAIStream(response, this.displayName);
   }
 
   private isFreeModel(m: any): boolean {

@@ -127,6 +127,7 @@
             :web-search-used="msg.webSearchUsed"
             :search-sources="msg.searchSources"
             @regenerate="aiChat.regenerateLastResponse"
+            @remember-event="(c) => handleRememberContent(c)"
           />
         </div>
 
@@ -181,7 +182,10 @@
         :provider="aiChat.selectedProvider.value"
         :model="aiChat.selectedModel.value"
         :search-mode="aiChat.searchMode.value"
+        :memory-enabled="aiChat.memoryEnabled.value"
+        :memory-count="aiChat.memories.value.length"
         @update:search-mode="(m) => aiChat.searchMode.value = m"
+        @update:memory-enabled="(v) => aiChat.setMemoryEnabled(v)"
         @send-event="aiChat.sendMessage"
         @stop-event="aiChat.stopGeneration"
       />
@@ -191,8 +195,12 @@
     <SettingsDialog
       :open="showSettings"
       :providers="aiChat.providers.value"
+      :memories="aiChat.memories.value"
       @close-event="showSettings = false"
       @keys-changed="handleKeysChanged"
+      @add-memory-event="(m) => aiChat.saveMemory(m.content, m.category)"
+      @delete-memory-event="(id) => aiChat.deleteMemory(id)"
+      @clear-memories-event="aiChat.clearMemories"
     />
   </div>
 </template>
@@ -292,6 +300,14 @@ const handleSwitchProvider = async (provider: string) => {
   await handleSelectProvider(provider);
 };
 
+const handleRememberContent = async (content: string) => {
+  try {
+    await aiChat.saveMemory(content.slice(0, 1000), 'fact');
+  } catch (err: any) {
+    aiChat.error.value = err?.message || 'Failed to save memory';
+  }
+};
+
 watch(() => aiChat.messages.value.length, () => {
   nextTick(() => scrollToBottom());
 });
@@ -299,7 +315,17 @@ watch(() => aiChat.messages.value.length, () => {
 onMounted(async () => {
   await aiChat.fetchProviders();
   await refreshKeyStatus();
-  await aiChat.fetchConversations();
+  await Promise.all([
+    aiChat.fetchConversations().catch((err: any) => {
+      aiChat.error.value = err?.message || 'Failed to load conversations';
+    }),
+    aiChat.fetchMemories(),
+  ]);
+
+  const savedMemoryEnabled = await aiChat.getSetting('memoryEnabled');
+  if (typeof savedMemoryEnabled === 'boolean') {
+    aiChat.memoryEnabled.value = savedMemoryEnabled;
+  }
 
   const savedProvider = await aiChat.getSetting('selectedProvider');
   if (savedProvider && aiChat.providers.value.some(p => p.id === savedProvider)) {

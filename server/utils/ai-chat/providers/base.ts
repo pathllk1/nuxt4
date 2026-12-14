@@ -144,3 +144,85 @@ export async function* parseOpenAIStream(
 
   yield { content: '', done: true, tokensUsed };
 }
+
+export interface OpenAICompatibleRequest {
+  providerId: string;
+  displayName: string;
+  endpointUrl: string;
+  apiKey: string;
+  extraHeaders?: Record<string, string>;
+  rateLimitMessage?: (retryAfter: number) => string;
+  extractErrorMessage?: (errorBody: any, status: number) => string | undefined;
+  params: ChatParams;
+}
+
+/**
+ * Shared request + rate-limit + SSE streaming runner for OpenAI-compatible providers
+ * (Groq, OpenRouter, Cloudflare Workers AI).
+ */
+export async function* streamOpenAICompatibleChat(
+  config: OpenAICompatibleRequest
+): AsyncGenerator<ChatChunk, void, unknown> {
+  const { params } = config;
+  if (!isValidModelId(params.model)) {
+    throw new Error(`Invalid ${config.displayName} model ID: "${params.model}"`);
+  }
+
+  const body = JSON.stringify({
+    model: params.model,
+    messages: params.messages.map(m => ({ role: m.role, content: m.content })),
+    temperature: params.temperature ?? 0.7,
+    max_tokens: params.maxTokens || undefined,
+    stream: true,
+  });
+
+  let response: Response;
+  try {
+    response = await fetch(config.endpointUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${config.apiKey}`,
+        ...(config.extraHeaders || {}),
+      },
+      body,
+      signal: params.signal,
+    });
+  } catch (err: any) {
+    if (err?.name === 'AbortError') {
+      yield { content: '', done: true };
+      return;
+    }
+    throw err;
+  }
+
+  if (!response.ok) {
+    const errorBody = await response.json().catch(() => ({}));
+    const retryAfter = parseRateLimitError(
+      response.status,
+      Object.fromEntries(response.headers.entries()),
+      errorBody
+    );
+    if (retryAfter !== null) {
+      const msg = config.rateLimitMessage
+        ? config.rateLimitMessage(retryAfter)
+        : `${config.displayName} rate limit reached. Try again in ${retryAfter}s or switch to another provider.`;
+      yield {
+        content: '',
+        done: true,
+        error: JSON.stringify({
+          type: 'RATE_LIMITED',
+          provider: config.providerId,
+          retryAfter,
+          message: msg,
+        }),
+      };
+      return;
+    }
+
+    const customMsg = config.extractErrorMessage?.(errorBody, response.status);
+    throw new Error(customMsg || errorBody?.error?.message || `${config.displayName} API error: ${response.status}`);
+  }
+
+  yield* parseOpenAIStream(response, config.displayName);
+}

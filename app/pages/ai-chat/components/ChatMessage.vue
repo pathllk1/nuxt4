@@ -68,8 +68,9 @@
           <a
             v-for="(source, idx) in searchSources"
             :key="idx"
-            :href="source.url"
+            :href="sanitizeExternalHref(source.url)"
             target="_blank"
+            rel="noopener noreferrer"
             class="inline-flex items-center gap-1 max-w-[250px] px-2.5 py-1.5 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-xs hover:border-indigo-300 dark:hover:border-indigo-700 hover:shadow-sm transition-all"
           >
             <span class="truncate text-gray-700 dark:text-gray-300">{{ source.title || source.url }}</span>
@@ -77,12 +78,13 @@
         </div>
       </div>
 
-      <!-- Actions (assistant only) -->
+      <!-- Actions -->
       <div
-        v-if="role === 'assistant' && content && !isStreaming"
+        v-if="content && !isStreaming && role !== 'system'"
         class="flex items-center gap-2 mt-3 opacity-0 group-hover:opacity-100 transition-opacity"
       >
         <UButton
+          v-if="role === 'assistant'"
           color="neutral"
           variant="ghost"
           size="xs"
@@ -91,12 +93,21 @@
           @click="copyResponse"
         />
         <UButton
+          v-if="role === 'assistant'"
           color="neutral"
           variant="ghost"
           size="xs"
           icon="i-heroicons-arrow-path"
           label="Regenerate"
           @click="emit('regenerate')"
+        />
+        <UButton
+          color="neutral"
+          variant="ghost"
+          size="xs"
+          :icon="savedToMemory ? 'i-heroicons-check' : 'i-heroicons-bookmark'"
+          :label="savedToMemory ? 'Saved to Memory' : 'Remember'"
+          @click="handleRemember"
         />
       </div>
     </div>
@@ -123,10 +134,21 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
   (e: 'copyEvent'): void;
   (e: 'regenerate'): void;
+  (e: 'rememberEvent', content: string): void;
 }>();
 
 const copiedIndex = ref<number | null>(null);
 const copiedResponse = ref(false);
+const savedToMemory = ref(false);
+
+const handleRemember = () => {
+  if (!props.content.trim()) return;
+  emit('rememberEvent', props.content);
+  savedToMemory.value = true;
+  setTimeout(() => {
+    savedToMemory.value = false;
+  }, 2000);
+};
 
 const formattedTime = computed(() => {
   if (!props.timestamp) return '';
@@ -178,12 +200,24 @@ const segments = computed(() => {
   return parts.length > 0 ? parts : [{ type: 'text', content: text, language: undefined }];
 });
 
-const sanitizeUrl = (url: string): string => {
-  const trimmed = url.trim();
-  if (trimmed.toLowerCase().startsWith('javascript:') || trimmed.toLowerCase().startsWith('data:')) {
+const sanitizeExternalHref = (url: string): string => {
+  const trimmed = String(url || '').trim();
+  const isSafeProtocol =
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('mailto:') ||
+    trimmed.startsWith('/') ||
+    trimmed.startsWith('#');
+  if (!isSafeProtocol) {
     return '#';
   }
   return trimmed;
+};
+
+const sanitizeUrl = (url: string): string => {
+  return sanitizeExternalHref(url)
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 };
 
 const formatInline = (text: string): string => {
@@ -193,9 +227,9 @@ const formatInline = (text: string): string => {
     .replace(/\*(.*?)\*/g, '<em>$1</em>')
     .replace(/_(.*?)_/g, '<em>$1</em>')
     .replace(/`([^`]+)`/g, '<code class="bg-gray-200 dark:bg-gray-700 px-1.5 py-0.5 rounded text-sm font-mono">$1</code>')
-    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, (match, label, url) => {
+    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_match, label, url) => {
       const safeUrl = sanitizeUrl(url);
-      return `<a href="${safeUrl}" target="_blank" class="text-indigo-500 hover:underline">${label}</a>`;
+      return `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="text-indigo-500 hover:underline">${label}</a>`;
     });
 };
 

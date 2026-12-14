@@ -1,6 +1,6 @@
 /**
  * Redis Hot-Context Chat Cache Manager
- * Provides sub-millisecond memory for active LLM conversations with Mongo fallback
+ * Provides fast active-conversation caching backed by MongoDB as source of truth.
  */
 
 export interface CachedChatMessage {
@@ -17,14 +17,17 @@ export interface CachedChatMessage {
 const CHAT_CACHE_PREFIX = 'ai:chat:';
 const DEFAULT_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days rolling TTL
 
+function cacheKey(conversationId: string): string {
+  return `${CHAT_CACHE_PREFIX}conv:${conversationId}:messages`;
+}
+
 /**
- * Retrieve hot chat message history from Redis
+ * Retrieve cached chat message history from Redis
  */
 export async function getCachedChatMessages(conversationId: string): Promise<CachedChatMessage[] | null> {
   try {
     const storage = useStorage('cache');
-    const key = `${CHAT_CACHE_PREFIX}conv:${conversationId}:messages`;
-    const cached = await storage.getItem<CachedChatMessage[]>(key);
+    const cached = await storage.getItem<CachedChatMessage[]>(cacheKey(conversationId));
     if (Array.isArray(cached) && cached.length > 0) {
       return cached;
     }
@@ -45,15 +48,14 @@ export async function setCachedChatMessages(
 ): Promise<void> {
   try {
     const storage = useStorage('cache');
-    const key = `${CHAT_CACHE_PREFIX}conv:${conversationId}:messages`;
-    await storage.setItem(key, messages, { ttl: ttlSeconds });
+    await storage.setItem(cacheKey(conversationId), messages.slice(-100), { ttl: ttlSeconds });
   } catch (error) {
     console.warn(`[ChatCache] Error setting cache for ${conversationId}:`, error);
   }
 }
 
 /**
- * Append a single turn (user or assistant) to Redis hot cache
+ * Append a single turn (user or assistant) to Redis cache if cache is already warm
  */
 export async function appendCachedChatMessage(
   conversationId: string,
@@ -62,16 +64,17 @@ export async function appendCachedChatMessage(
 ): Promise<void> {
   try {
     const storage = useStorage('cache');
-    const key = `${CHAT_CACHE_PREFIX}conv:${conversationId}:messages`;
-    const existing = (await storage.getItem<CachedChatMessage[]>(key)) || [];
-    
-    // Check if already in list to avoid duplicates
-    const exists = existing.some(m => m.id === message.id || (m.role === message.role && m.content === message.content && m.created_at === message.created_at));
+    const key = cacheKey(conversationId);
+    const existing = await storage.getItem<CachedChatMessage[]>(key);
+    if (!Array.isArray(existing)) {
+      // Cache is cold; leave cold so next read hydrates complete ordered history from MongoDB
+      return;
+    }
+
+    const exists = existing.some(m => m.id === message.id);
     if (!exists) {
-      existing.push(message);
-      // Keep last 100 turns in hot memory
-      const trimmed = existing.slice(-100);
-      await storage.setItem(key, trimmed, { ttl: ttlSeconds });
+      const updated = [...existing, message].slice(-100);
+      await storage.setItem(key, updated, { ttl: ttlSeconds });
     }
   } catch (error) {
     console.warn(`[ChatCache] Error appending to cache for ${conversationId}:`, error);
@@ -79,13 +82,32 @@ export async function appendCachedChatMessage(
 }
 
 /**
- * Invalidate Redis cache for a conversation (e.g. on delete or clear)
+ * Remove a specific message ID from cached history (used on failed-turn rollback)
+ */
+export async function removeCachedChatMessage(conversationId: string, messageId: string): Promise<void> {
+  try {
+    const storage = useStorage('cache');
+    const key = cacheKey(conversationId);
+    const existing = await storage.getItem<CachedChatMessage[]>(key);
+    if (!Array.isArray(existing)) return;
+    const filtered = existing.filter(m => m.id !== messageId);
+    if (filtered.length === 0) {
+      await storage.removeItem(key);
+    } else {
+      await storage.setItem(key, filtered, { ttl: DEFAULT_TTL_SECONDS });
+    }
+  } catch (error) {
+    console.warn(`[ChatCache] Error removing message from cache for ${conversationId}:`, error);
+  }
+}
+
+/**
+ * Invalidate Redis cache for a conversation (e.g. on delete or truncate)
  */
 export async function invalidateConversationCache(conversationId: string): Promise<void> {
   try {
     const storage = useStorage('cache');
-    const key = `${CHAT_CACHE_PREFIX}conv:${conversationId}:messages`;
-    await storage.removeItem(key);
+    await storage.removeItem(cacheKey(conversationId));
   } catch (error) {
     console.warn(`[ChatCache] Error invalidating cache for ${conversationId}:`, error);
   }
@@ -98,7 +120,7 @@ export async function invalidateManyConversationsCache(conversationIds: string[]
   try {
     const storage = useStorage('cache');
     for (const id of conversationIds) {
-      await storage.removeItem(`${CHAT_CACHE_PREFIX}conv:${id}:messages`);
+      await storage.removeItem(cacheKey(id));
     }
   } catch (error) {
     console.warn('[ChatCache] Error invalidating multiple caches:', error);

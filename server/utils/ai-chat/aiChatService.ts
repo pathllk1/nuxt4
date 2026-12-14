@@ -1,19 +1,19 @@
+import mongoose from 'mongoose';
 import AiConversation from '../../models/AiConversation';
-import type { IAiConversation } from '../../models/AiConversation';
 import AiMessage from '../../models/AiMessage';
-import type { IAiMessage } from '../../models/AiMessage';
 import { getProvider, listProviders } from './providers';
-import type { ChatMessage, ChatParams, ChatChunk, ModelInfo } from './providers/base';
+import { isValidModelId, type ChatMessage, type ChatParams, type ChatChunk, type ModelInfo } from './providers/base';
 import { executeWebSearch, validateTavilyKey } from './webSearch';
 import type { SearchMode } from './webSearch';
-import { randomUUID } from 'crypto';
 import {
   getCachedChatMessages,
   setCachedChatMessages,
   appendCachedChatMessage,
+  removeCachedChatMessage,
   invalidateConversationCache,
-  invalidateManyConversationsCache
+  invalidateManyConversationsCache,
 } from './chatCache';
+import { getUserMemories, buildMemorySystemPrompt } from './memoryService';
 
 const PROVIDER_CHAR_BUDGETS: Record<string, number> = {
   groq: 18000, // Free tier 8K TPM cap (~24K-28K chars combined input+output)
@@ -22,19 +22,90 @@ const PROVIDER_CHAR_BUDGETS: Record<string, number> = {
   gemini: 120000,
 };
 
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function formatConversationDoc(c: any) {
+  return {
+    id: c._id.toString(),
+    user_id: c.user_id,
+    title: c.title,
+    provider: c.provider,
+    model: c.model,
+    is_pinned: Boolean(c.is_pinned),
+    message_count: Number(c.message_count || 0),
+    created_at: c.created_at ? new Date(c.created_at).toISOString() : new Date().toISOString(),
+    updated_at: c.updated_at ? new Date(c.updated_at).toISOString() : new Date().toISOString(),
+  };
+}
+
+function formatMessageDoc(m: any) {
+  return {
+    id: m._id.toString(),
+    conversation_id: m.conversation_id,
+    role: m.role,
+    content: m.content,
+    provider: m.provider,
+    model: m.model,
+    tokens_used: m.tokens_used,
+    created_at: m.created_at ? new Date(m.created_at).toISOString() : undefined,
+  };
+}
+
 /**
- * Keeps system messages and the most recent turns within a safe character budget
- * so free-tier TPM caps (e.g., Groq 8K TPM) don't immediately reject long histories.
+ * Ensures non-system history never begins with an orphan assistant turn and
+ * collapses consecutive same-role messages (e.g. legacy failed turns).
  */
-export function trimMessagesForProvider(messages: ChatMessage[], providerName: string): ChatMessage[] {
-  const maxChars = PROVIDER_CHAR_BUDGETS[providerName.toLowerCase()] ?? 48000;
-  const totalChars = messages.reduce((sum, m) => sum + (m.content?.length || 0), 0);
-  if (totalChars <= maxChars || messages.length <= 2) {
-    return messages;
+export function normalizeTurnSequence(messages: ChatMessage[]): ChatMessage[] {
+  const systemMessages = messages.filter(m => m.role === 'system');
+  const rawNonSystem = messages.filter(m => m.role !== 'system');
+
+  const merged: ChatMessage[] = [];
+  for (const msg of rawNonSystem) {
+    const prev = merged[merged.length - 1];
+    if (prev && prev.role === msg.role) {
+      merged[merged.length - 1] = {
+        role: prev.role,
+        content: `${prev.content}\n\n${msg.content}`,
+      };
+    } else {
+      merged.push({ role: msg.role, content: msg.content });
+    }
   }
 
-  const systemMessages = messages.filter(m => m.role === 'system');
-  const nonSystem = messages.filter(m => m.role !== 'system');
+  while (merged.length > 0 && merged[0]!.role === 'assistant') {
+    merged.shift();
+  }
+
+  return [...systemMessages, ...merged];
+}
+
+/**
+ * Keeps system messages and the most recent turns within a safe character budget
+ * so free-tier TPM caps (e.g., Groq 8K TPM) don't reject long histories, while
+ * guaranteeing the returned sequence starts on a `user` turn after system prompts.
+ */
+export function trimMessagesForProvider(
+  messages: ChatMessage[],
+  providerName: string,
+  modelContextWindow?: number
+): ChatMessage[] {
+  const providerCap = PROVIDER_CHAR_BUDGETS[providerName.toLowerCase()] ?? 48000;
+  const modelCap =
+    typeof modelContextWindow === 'number' && modelContextWindow > 0
+      ? Math.max(4000, Math.floor(modelContextWindow * 3))
+      : providerCap;
+  const maxChars = Math.min(providerCap, modelCap);
+
+  const normalized = normalizeTurnSequence(messages);
+  const totalChars = normalized.reduce((sum, m) => sum + (m.content?.length || 0), 0);
+  if (totalChars <= maxChars || normalized.length <= 2) {
+    return normalized;
+  }
+
+  const systemMessages = normalized.filter(m => m.role === 'system');
+  const nonSystem = normalized.filter(m => m.role !== 'system');
   const systemChars = systemMessages.reduce((sum, m) => sum + (m.content?.length || 0), 0);
 
   let remainingBudget = Math.max(2000, maxChars - systemChars);
@@ -51,6 +122,10 @@ export function trimMessagesForProvider(messages: ChatMessage[], providerName: s
     }
   }
 
+  while (keptNonSystem.length > 1 && keptNonSystem[0]!.role === 'assistant') {
+    keptNonSystem.shift();
+  }
+
   return [...systemMessages, ...keptNonSystem];
 }
 
@@ -63,6 +138,8 @@ export interface ChatRequest {
   title?: string;
   tavilyApiKey?: string;
   searchMode?: SearchMode;
+  memoryEnabled?: boolean;
+  contextWindow?: number;
 }
 
 export function getAvailableProviders() {
@@ -84,165 +161,104 @@ export async function validateTavilyApiKey(apiKey: string): Promise<boolean> {
 }
 
 export async function createConversation(userId: string, title: string, provider: string, model: string): Promise<any> {
-  try {
-    const conv: any = await AiConversation.create({
-      user_id: userId,
-      title: title || 'New Chat',
-      provider,
-      model,
-      is_pinned: false,
-      message_count: 0
-    });
-    return {
-      id: conv._id.toString(),
-      user_id: conv.user_id,
-      title: conv.title,
-      provider: conv.provider,
-      model: conv.model,
-      is_pinned: conv.is_pinned,
-      message_count: conv.message_count,
-      created_at: conv.created_at ? new Date(conv.created_at).toISOString() : new Date().toISOString(),
-      updated_at: conv.updated_at ? new Date(conv.updated_at).toISOString() : new Date().toISOString()
-    };
-  } catch (err) {
-    return {
-      id: randomUUID(),
-      user_id: userId,
-      title: title || 'New Chat',
-      provider,
-      model,
-      is_pinned: false,
-      message_count: 0,
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString()
-    };
-  }
+  const conv: any = await AiConversation.create({
+    user_id: userId,
+    title: (title || 'New Chat').trim() || 'New Chat',
+    provider,
+    model,
+    is_pinned: false,
+    message_count: 0,
+  });
+  return formatConversationDoc(conv);
 }
 
 export async function getConversations(userId: string, search?: string): Promise<any[]> {
-  try {
-    const query: any = { user_id: userId };
-    if (search) {
-      query.title = { $regex: search, $options: 'i' };
-    }
-    const convs: any[] = await AiConversation.find(query).sort({ is_pinned: -1, updated_at: -1 }).lean();
-    return convs.map(c => ({
-      id: c._id.toString(),
-      user_id: c.user_id,
-      title: c.title,
-      provider: c.provider,
-      model: c.model,
-      is_pinned: c.is_pinned,
-      message_count: c.message_count,
-      created_at: c.created_at ? new Date(c.created_at).toISOString() : new Date().toISOString(),
-      updated_at: c.updated_at ? new Date(c.updated_at).toISOString() : new Date().toISOString()
-    }));
-  } catch {
-    return [];
+  const query: any = { user_id: userId };
+  if (search && search.trim()) {
+    query.title = { $regex: escapeRegex(search.trim()), $options: 'i' };
   }
+  const convs: any[] = await AiConversation.find(query)
+    .sort({ is_pinned: -1, updated_at: -1 })
+    .lean();
+  return convs.map(formatConversationDoc);
 }
 
 export async function getConversation(id: string, userId: string): Promise<{ conversation: any; messages: any[] } | null> {
-  try {
-    const conv: any = await AiConversation.findOne({ _id: id, user_id: userId }).lean();
-    if (!conv) return null;
+  if (!id || !mongoose.Types.ObjectId.isValid(id)) return null;
 
-    // Check Redis Hot Cache first
-    let messagesList: any[] = [];
-    const cachedMsgs = await getCachedChatMessages(id);
-    if (cachedMsgs && cachedMsgs.length > 0) {
-      messagesList = cachedMsgs;
-    } else {
-      const msgs: any[] = await AiMessage.find({ conversation_id: id }).sort({ created_at: 1 }).lean();
-      messagesList = msgs.map(m => ({
-        id: m._id.toString(),
-        conversation_id: m.conversation_id,
-        role: m.role,
-        content: m.content,
-        provider: m.provider,
-        model: m.model,
-        tokens_used: m.tokens_used,
-        created_at: m.created_at ? new Date(m.created_at).toISOString() : undefined
-      }));
-      // Warm Redis cache
+  const conv: any = await AiConversation.findOne({ _id: id, user_id: userId }).lean();
+  if (!conv) return null;
+
+  let messagesList: any[] = [];
+  const cachedMsgs = await getCachedChatMessages(id);
+  if (cachedMsgs && cachedMsgs.length > 0) {
+    messagesList = cachedMsgs;
+  } else {
+    const msgs: any[] = await AiMessage.find({ conversation_id: id }).sort({ created_at: 1 }).lean();
+    messagesList = msgs.map(formatMessageDoc);
+    if (messagesList.length > 0) {
       await setCachedChatMessages(id, messagesList);
     }
-
-    return {
-      conversation: {
-        id: conv._id.toString(),
-        user_id: conv.user_id,
-        title: conv.title,
-        provider: conv.provider,
-        model: conv.model,
-        is_pinned: conv.is_pinned,
-        message_count: conv.message_count,
-        created_at: conv.created_at ? new Date(conv.created_at).toISOString() : undefined,
-        updated_at: conv.updated_at ? new Date(conv.updated_at).toISOString() : undefined
-      },
-      messages: messagesList
-    };
-  } catch {
-    return null;
   }
+
+  return {
+    conversation: formatConversationDoc(conv),
+    messages: messagesList,
+  };
 }
 
-export async function updateConversation(id: string, userId: string, updates: { title?: string; is_pinned?: boolean }): Promise<any | null> {
-  try {
-    const updateFields: any = {};
-    if (updates.title !== undefined) updateFields.title = updates.title;
-    if (updates.is_pinned !== undefined) updateFields.is_pinned = updates.is_pinned;
+export async function updateConversation(
+  id: string,
+  userId: string,
+  updates: { title?: string; is_pinned?: boolean }
+): Promise<any | null> {
+  if (!id || !mongoose.Types.ObjectId.isValid(id)) return null;
 
-    const conv: any = await AiConversation.findOneAndUpdate(
-      { _id: id, user_id: userId },
-      { $set: updateFields },
-      { returnDocument: 'after' }
-    ).lean();
-
-    if (!conv) return null;
-
-    return {
-      id: conv._id.toString(),
-      user_id: conv.user_id,
-      title: conv.title,
-      provider: conv.provider,
-      model: conv.model,
-      is_pinned: conv.is_pinned,
-      message_count: conv.message_count,
-      created_at: conv.created_at ? new Date(conv.created_at).toISOString() : undefined,
-      updated_at: conv.updated_at ? new Date(conv.updated_at).toISOString() : undefined
-    };
-  } catch {
-    return null;
+  const updateFields: Record<string, any> = {};
+  if (typeof updates.title === 'string' && updates.title.trim()) {
+    updateFields.title = updates.title.trim().slice(0, 200);
   }
+  if (typeof updates.is_pinned === 'boolean') {
+    updateFields.is_pinned = updates.is_pinned;
+  }
+
+  if (Object.keys(updateFields).length === 0) {
+    const existing: any = await AiConversation.findOne({ _id: id, user_id: userId }).lean();
+    return existing ? formatConversationDoc(existing) : null;
+  }
+
+  const conv: any = await AiConversation.findOneAndUpdate(
+    { _id: id, user_id: userId },
+    { $set: updateFields },
+    { returnDocument: 'after' }
+  ).lean();
+
+  if (!conv) return null;
+  return formatConversationDoc(conv);
 }
 
 export async function deleteConversation(id: string, userId: string): Promise<boolean> {
-  try {
-    const res = await AiConversation.deleteOne({ _id: id, user_id: userId });
-    await AiMessage.deleteMany({ conversation_id: id });
-    // Invalidate Redis hot cache
-    await invalidateConversationCache(id);
-    return (res.deletedCount || 0) > 0;
-  } catch {
+  if (!id || !mongoose.Types.ObjectId.isValid(id)) return false;
+
+  const res = await AiConversation.deleteOne({ _id: id, user_id: userId });
+  if ((res.deletedCount || 0) === 0) {
     return false;
   }
+
+  await AiMessage.deleteMany({ conversation_id: id });
+  await invalidateConversationCache(id);
+  return true;
 }
 
 export async function clearConversations(userId: string): Promise<number> {
-  try {
-    const convs: any[] = await AiConversation.find({ user_id: userId }).select('_id').lean();
-    const ids = convs.map(c => c._id.toString());
-    const res = await AiConversation.deleteMany({ user_id: userId });
-    if (ids.length > 0) {
-      await AiMessage.deleteMany({ conversation_id: { $in: ids } });
-      // Invalidate Redis hot cache for all user conversations
-      await invalidateManyConversationsCache(ids);
-    }
-    return res.deletedCount || 0;
-  } catch {
-    return 0;
+  const convs: any[] = await AiConversation.find({ user_id: userId }).select('_id').lean();
+  const ids = convs.map(c => c._id.toString());
+  const res = await AiConversation.deleteMany({ user_id: userId });
+  if (ids.length > 0) {
+    await AiMessage.deleteMany({ conversation_id: { $in: ids } });
+    await invalidateManyConversationsCache(ids);
   }
+  return res.deletedCount || 0;
 }
 
 export async function addMessage(
@@ -253,61 +269,84 @@ export async function addMessage(
   model?: string,
   tokensUsed?: number
 ): Promise<any> {
-  try {
-    const createData: any = {
-      conversation_id: conversationId,
-      role,
-      content,
-    };
-    if (provider) createData.provider = provider;
-    if (model) createData.model = model;
-    if (tokensUsed) createData.tokens_used = tokensUsed;
+  const createData: any = {
+    conversation_id: conversationId,
+    role,
+    content,
+  };
+  if (provider) createData.provider = provider;
+  if (model) createData.model = model;
+  if (typeof tokensUsed === 'number') createData.tokens_used = tokensUsed;
 
-    const msg: any = await AiMessage.create(createData);
+  const msg: any = await AiMessage.create(createData);
 
-    await AiConversation.updateOne(
-      { _id: conversationId },
-      { $inc: { message_count: 1 }, $set: { updated_at: new Date() } }
-    );
+  await AiConversation.updateOne(
+    { _id: conversationId },
+    { $inc: { message_count: 1 }, $set: { updated_at: new Date() } }
+  );
 
-    const formattedMsg = {
-      id: msg._id ? msg._id.toString() : randomUUID(),
-      conversation_id: msg.conversation_id,
-      role: msg.role,
-      content: msg.content,
-      provider: msg.provider,
-      model: msg.model,
-      tokens_used: msg.tokens_used,
-      created_at: msg.created_at ? new Date(msg.created_at).toISOString() : new Date().toISOString()
-    };
-
-    // Append to Redis hot cache
-    await appendCachedChatMessage(conversationId, formattedMsg);
-
-    return formattedMsg;
-  } catch {
-    const fallbackMsg = {
-      id: randomUUID(),
-      conversation_id: conversationId,
-      role,
-      content,
-      provider,
-      model,
-      tokens_used: tokensUsed,
-      created_at: new Date().toISOString()
-    };
-    // Append to Redis hot cache
-    await appendCachedChatMessage(conversationId, fallbackMsg);
-    return fallbackMsg;
-  }
+  const formattedMsg = formatMessageDoc(msg);
+  await appendCachedChatMessage(conversationId, formattedMsg);
+  return formattedMsg;
 }
 
-const activeStreams = new Map<string, AbortController>();
+async function rollbackMessage(conversationId: string, messageId: string): Promise<void> {
+  await AiMessage.deleteOne({ _id: messageId, conversation_id: conversationId });
+  await AiConversation.updateOne(
+    { _id: conversationId, message_count: { $gt: 0 } },
+    { $inc: { message_count: -1 }, $set: { updated_at: new Date() } }
+  );
+  await removeCachedChatMessage(conversationId, messageId);
+}
 
-export function stopGeneration(conversationId: string): boolean {
-  const controller = activeStreams.get(conversationId);
-  if (controller) {
-    controller.abort();
+/**
+ * Truncates the most recent user+assistant turn from a conversation (for Regenerate)
+ * so database, Redis cache, and UI stay aligned without duplicate user messages.
+ */
+export async function truncateLastTurn(
+  conversationId: string,
+  userId: string
+): Promise<{ removedCount: number; messageCount: number } | null> {
+  if (!conversationId || !mongoose.Types.ObjectId.isValid(conversationId)) return null;
+
+  const conv: any = await AiConversation.findOne({ _id: conversationId, user_id: userId }).lean();
+  if (!conv) return null;
+
+  const allMsgs: any[] = await AiMessage.find({ conversation_id: conversationId })
+    .sort({ created_at: 1 })
+    .lean();
+
+  let lastUserIdx = -1;
+  for (let i = allMsgs.length - 1; i >= 0; i--) {
+    if (allMsgs[i]?.role === 'user') {
+      lastUserIdx = i;
+      break;
+    }
+  }
+
+  if (lastUserIdx === -1) {
+    return { removedCount: 0, messageCount: allMsgs.length };
+  }
+
+  const idsToDelete = allMsgs.slice(lastUserIdx).map(m => m._id);
+  const res = await AiMessage.deleteMany({ _id: { $in: idsToDelete }, conversation_id: conversationId });
+  const remainingCount = Math.max(0, allMsgs.length - (res.deletedCount || 0));
+
+  await AiConversation.updateOne(
+    { _id: conversationId, user_id: userId },
+    { $set: { message_count: remainingCount, updated_at: new Date() } }
+  );
+  await invalidateConversationCache(conversationId);
+
+  return { removedCount: res.deletedCount || 0, messageCount: remainingCount };
+}
+
+const activeStreams = new Map<string, { userId: string; controller: AbortController }>();
+
+export function stopGeneration(conversationId: string, userId: string): boolean {
+  const active = activeStreams.get(conversationId);
+  if (active && active.userId === userId) {
+    active.controller.abort();
     activeStreams.delete(conversationId);
     return true;
   }
@@ -319,57 +358,58 @@ export async function* streamChat(
   request: ChatRequest
 ): AsyncGenerator<ChatChunk & { conversationId?: string }, void, unknown> {
   const provider = getProvider(request.provider);
+  if (!isValidModelId(request.model)) {
+    throw new Error(`Invalid model identifier: "${request.model}"`);
+  }
 
   let conversationId = request.conversationId;
-  if (!conversationId) {
-    const conv = await createConversation(
-      userId,
-      request.title || request.message.substring(0, 100),
-      request.provider,
-      request.model
-    );
+  if (conversationId) {
+    if (!mongoose.Types.ObjectId.isValid(conversationId)) {
+      throw new Error('Conversation not found');
+    }
+    const existingConv = await AiConversation.findOne({ _id: conversationId, user_id: userId }).lean();
+    if (!existingConv) {
+      throw new Error('Conversation not found');
+    }
+  } else {
+    const shortTitle =
+      request.title?.trim() ||
+      (request.message.length > 80 ? request.message.substring(0, 77) + '...' : request.message);
+    const conv = await createConversation(userId, shortTitle, request.provider, request.model);
     conversationId = conv.id;
     yield { content: '', done: false, conversationId };
   }
 
   const validConvId: string = conversationId!;
+  const savedUserMsg = await addMessage(validConvId, 'user', request.message);
 
-  await addMessage(validConvId, 'user', request.message);
+  let messages: ChatMessage[] = [];
+  const cachedHistory = await getCachedChatMessages(validConvId);
+  if (cachedHistory && cachedHistory.length > 0) {
+    messages = cachedHistory.map(m => ({ role: m.role, content: m.content }));
+  } else {
+    const history: any[] = await AiMessage.find({ conversation_id: validConvId })
+      .sort({ created_at: 1 })
+      .lean();
+    const formattedHistory = history.map(formatMessageDoc);
+    await setCachedChatMessages(validConvId, formattedHistory);
+    messages = formattedHistory.map(m => ({ role: m.role, content: m.content }));
+  }
 
-  let messages: Array<{ role: 'user' | 'assistant' | 'system'; content: string }> = [];
-
-  // Fast context loading: check Redis Hot Cache first, fallback to MongoDB
-  try {
-    const cachedHistory = await getCachedChatMessages(validConvId);
-    if (cachedHistory && cachedHistory.length > 0) {
-      messages = cachedHistory.map(m => ({ role: m.role, content: m.content }));
-    } else {
-      const history: any[] = await AiMessage.find({ conversation_id: validConvId }).sort({ created_at: 1 }).lean();
-      const formattedHistory = history.map(m => ({
-        id: m._id.toString(),
-        conversation_id: m.conversation_id,
-        role: m.role,
-        content: m.content,
-        provider: m.provider,
-        model: m.model,
-        tokens_used: m.tokens_used,
-        created_at: m.created_at ? new Date(m.created_at).toISOString() : undefined
-      }));
-      await setCachedChatMessages(validConvId, formattedHistory);
-      messages = formattedHistory.map(m => ({ role: m.role, content: m.content }));
+  // Inject persistent cross-conversation user memory if enabled
+  if (request.memoryEnabled !== false) {
+    const memories = await getUserMemories(userId, 50);
+    const memoryPrompt = buildMemorySystemPrompt(memories);
+    if (memoryPrompt) {
+      messages.unshift({ role: 'system', content: memoryPrompt });
     }
-  } catch {
-    messages = [{ role: 'user', content: request.message }];
   }
 
   const searchMode = request.searchMode || 'auto';
-  const searchOutcome = await executeWebSearch(
-    request.message,
-    searchMode,
-    request.tavilyApiKey
-  );
+  const searchOutcome = await executeWebSearch(request.message, searchMode, request.tavilyApiKey);
 
   if (searchOutcome.error) {
+    await rollbackMessage(validConvId, savedUserMsg.id);
     yield {
       content: '',
       done: true,
@@ -402,40 +442,43 @@ export async function* streamChat(
   const chatParams: ChatParams = {
     apiKey: request.apiKey,
     model: request.model,
-    messages: trimMessagesForProvider(messages, request.provider),
+    messages: trimMessagesForProvider(messages, request.provider, request.contextWindow),
   };
 
   let fullResponse = '';
   let tokensUsed: number | undefined;
+  let streamHadError = false;
 
   const abortController = new AbortController();
   chatParams.signal = abortController.signal;
-
-  activeStreams.set(validConvId, abortController);
+  activeStreams.set(validConvId, { userId, controller: abortController });
 
   try {
     for await (const chunk of provider.chat(chatParams)) {
+      if (chunk.error) {
+        streamHadError = true;
+      }
       if (chunk.content) {
         fullResponse += chunk.content;
       }
-      if (chunk.tokensUsed) {
+      if (typeof chunk.tokensUsed === 'number') {
         tokensUsed = chunk.tokensUsed;
       }
       yield { ...chunk, conversationId: validConvId };
     }
 
-    if (fullResponse) {
+    if (fullResponse.trim()) {
       await addMessage(validConvId, 'assistant', fullResponse, request.provider, request.model, tokensUsed);
+    } else if (streamHadError || abortController.signal.aborted) {
+      await rollbackMessage(validConvId, savedUserMsg.id);
     }
-
-    if (!request.conversationId) {
-      const shortTitle = request.message.length > 80
-        ? request.message.substring(0, 77) + '...'
-        : request.message;
-      try {
-        await AiConversation.updateOne({ _id: validConvId }, { $set: { title: shortTitle } });
-      } catch {}
+  } catch (err) {
+    if (fullResponse.trim()) {
+      await addMessage(validConvId, 'assistant', fullResponse, request.provider, request.model, tokensUsed);
+    } else {
+      await rollbackMessage(validConvId, savedUserMsg.id);
     }
+    throw err;
   } finally {
     activeStreams.delete(validConvId);
   }
@@ -445,17 +488,7 @@ export async function exportConversationPdf(id: string, userId: string): Promise
   const data = await getConversation(id, userId);
   if (!data) return null;
 
-  const PdfPrinter = require('pdfmake');
-  const fonts = {
-    Helvetica: {
-      normal: 'Helvetica',
-      bold: 'Helvetica-Bold',
-      italics: 'Helvetica-Oblique',
-      bolditalics: 'Helvetica-BoldOblique',
-    },
-  };
-
-  const printer = new PdfPrinter(fonts);
+  const { createPdfBufferFromDocDef } = await import('../accounting/pdf-export.utils');
 
   const content: any[] = [
     { text: data.conversation.title, style: 'header' },
@@ -471,11 +504,11 @@ export async function exportConversationPdf(id: string, userId: string): Promise
   ];
 
   for (const msg of data.messages) {
-    const roleLabel = msg.role === 'user' ? '👤 You' : '🤖 Assistant';
-    const timestamp = new Date(msg.created_at).toLocaleString();
+    const roleLabel = msg.role === 'user' ? 'You' : msg.role === 'system' ? 'System' : 'Assistant';
+    const timestamp = msg.created_at ? new Date(msg.created_at).toLocaleString() : '';
 
     content.push({
-      text: `${roleLabel}  •  ${timestamp}`,
+      text: timestamp ? `${roleLabel}  •  ${timestamp}` : roleLabel,
       style: msg.role === 'user' ? 'userLabel' : 'assistantLabel',
       margin: [0, 10, 0, 4],
     });
@@ -492,7 +525,7 @@ export async function exportConversationPdf(id: string, userId: string): Promise
   }
 
   const docDefinition = {
-    defaultStyle: { font: 'Helvetica' },
+    defaultStyle: { font: 'DejaVuSans' },
     content,
     styles: {
       header: { fontSize: 18, bold: true, margin: [0, 0, 0, 8] },
@@ -504,13 +537,5 @@ export async function exportConversationPdf(id: string, userId: string): Promise
     pageMargins: [40, 40, 40, 40],
   };
 
-  return new Promise<Buffer>((resolve, reject) => {
-    const pdfDoc = printer.createPdfKitDocument(docDefinition);
-    const chunks: Buffer[] = [];
-
-    pdfDoc.on('data', (chunk: Buffer) => chunks.push(chunk));
-    pdfDoc.on('end', () => resolve(Buffer.concat(chunks)));
-    pdfDoc.on('error', reject);
-    pdfDoc.end();
-  });
+  return createPdfBufferFromDocDef(docDefinition);
 }

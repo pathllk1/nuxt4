@@ -12,12 +12,12 @@
           :title="saveMessage"
         />
 
-        <!-- Provider Tabs -->
+        <!-- Provider & Memory Tabs -->
         <div class="flex border-b border-gray-200 dark:border-gray-800 pt-2 flex-wrap">
           <button
             v-for="p in allProvidersList"
             :key="p.id"
-            class="flex items-center gap-1.5 px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors cursor-pointer"
+            class="flex items-center gap-1.5 px-3 py-2 text-sm font-medium border-b-2 -mb-px transition-colors cursor-pointer"
             :class="[activeTab === p.id ? 'border-indigo-500 text-indigo-600 dark:text-indigo-400' : 'border-transparent text-gray-500 hover:text-gray-700 dark:hover:text-gray-300', p.id === 'tavily' ? 'ml-auto' : '']"
             @click="activeTab = p.id"
           >
@@ -25,10 +25,85 @@
             {{ p.name }}
             <span v-if="keys[p.id]?.saved" class="w-2 h-2 bg-emerald-500 rounded-full"></span>
           </button>
+          <button
+            class="flex items-center gap-1.5 px-3 py-2 text-sm font-medium border-b-2 -mb-px transition-colors cursor-pointer"
+            :class="activeTab === 'memory' ? 'border-indigo-500 text-indigo-600 dark:text-indigo-400' : 'border-transparent text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'"
+            @click="activeTab = 'memory'"
+          >
+            <span>🧠</span>
+            Memory ({{ memories.length }})
+          </button>
         </div>
 
         <!-- Key Form -->
         <div class="py-3 space-y-4">
+          <div v-if="activeTab === 'memory'" class="space-y-4">
+            <div class="flex items-center justify-between gap-2">
+              <p class="text-xs text-gray-500">
+                Saved facts and preferences injected across all your AI conversations.
+              </p>
+              <UButton
+                v-if="memories.length > 0"
+                color="error"
+                variant="ghost"
+                size="xs"
+                label="Clear All"
+                @click="handleClearMemories"
+              />
+            </div>
+
+            <div class="flex gap-2">
+              <select
+                v-model="newMemoryCategory"
+                class="bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg px-2 py-1.5 text-xs text-gray-700 dark:text-gray-300"
+              >
+                <option value="fact">Fact</option>
+                <option value="preference">Preference</option>
+                <option value="context">Context</option>
+                <option value="instruction">Instruction</option>
+              </select>
+              <UInput
+                v-model="newMemoryContent"
+                placeholder="e.g. Always respond in concise bullet points..."
+                class="flex-1"
+                size="xs"
+                @keydown.enter.prevent="handleAddMemory"
+              />
+              <UButton
+                color="primary"
+                size="xs"
+                :loading="savingMemory"
+                :disabled="!newMemoryContent.trim()"
+                label="Add"
+                @click="handleAddMemory"
+              />
+            </div>
+
+            <div v-if="memories.length === 0" class="py-6 text-center text-xs text-gray-400 border border-dashed border-gray-200 dark:border-gray-800 rounded-lg">
+              No saved memories yet. Add one above or use <code>/remember &lt;fact&gt;</code> in chat.
+            </div>
+
+            <div v-else class="max-h-60 overflow-y-auto space-y-2 pr-1">
+              <div
+                v-for="mem in memories"
+                :key="mem.id"
+                class="flex items-start justify-between gap-2 p-2.5 rounded-lg border border-gray-200 dark:border-gray-800 bg-gray-50/60 dark:bg-gray-900/40"
+              >
+                <div class="min-w-0 flex-1">
+                  <UBadge size="xs" variant="subtle" color="primary" :label="mem.category" class="mb-1" />
+                  <p class="text-xs text-gray-700 dark:text-gray-300 break-words">{{ mem.content }}</p>
+                </div>
+                <UButton
+                  color="error"
+                  variant="ghost"
+                  icon="i-heroicons-trash"
+                  size="xs"
+                  @click="emit('deleteMemoryEvent', mem.id)"
+                />
+              </div>
+            </div>
+          </div>
+
           <template v-for="p in allProvidersList" :key="p.id">
             <div v-if="activeTab === p.id" class="space-y-4">
               <p class="text-sm text-gray-500">{{ providerMeta[p.id]?.description || 'Configure API key' }}</p>
@@ -105,7 +180,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from 'vue';
 import { useAiKeys } from '../../../composables/useAiKeys';
-import type { ProviderInfo } from '../../../composables/useAiChat';
+import type { ProviderInfo, AiMemoryItem } from '../../../composables/useAiChat';
 import { api } from '../../../utils/api';
 
 interface KeyState {
@@ -118,15 +193,40 @@ interface KeyState {
 const props = withDefaults(defineProps<{
   open?: boolean;
   providers?: ProviderInfo[];
+  memories?: AiMemoryItem[];
 }>(), {
   open: false,
   providers: () => [],
+  memories: () => [],
 });
 
 const emit = defineEmits<{
   (e: 'closeEvent'): void;
   (e: 'keysChanged'): void;
+  (e: 'addMemoryEvent', payload: { content: string; category: 'preference' | 'fact' | 'context' | 'instruction' }): void;
+  (e: 'deleteMemoryEvent', id: string): void;
+  (e: 'clearMemoriesEvent'): void;
 }>();
+
+const newMemoryContent = ref('');
+const newMemoryCategory = ref<'preference' | 'fact' | 'context' | 'instruction'>('fact');
+const savingMemory = ref(false);
+
+const handleAddMemory = async () => {
+  const trimmed = newMemoryContent.value.trim();
+  if (!trimmed) return;
+  savingMemory.value = true;
+  try {
+    emit('addMemoryEvent', { content: trimmed, category: newMemoryCategory.value });
+    newMemoryContent.value = '';
+  } finally {
+    savingMemory.value = false;
+  }
+};
+
+const handleClearMemories = () => {
+  emit('clearMemoriesEvent');
+};
 
 const aiKeys = useAiKeys();
 const keys = ref<Record<string, KeyState>>({});
@@ -211,7 +311,7 @@ const handleSave = async (providerId: string) => {
   try {
     let valid = false;
     if (providerId === 'tavily') {
-      const result: any = await api.post('/ai-chat/validate-tavily-key', { apiKey: k.value }).catch(() => null);
+      const result: any = await api.post('/ai-chat/validate-tavily-key', { apiKey: k.value });
       valid = result?.data?.valid === true;
     } else {
       valid = await aiKeys.validateKey(providerId, k.value);

@@ -1,6 +1,7 @@
 import { defineEventHandler, createError, readBody } from 'h3';
 import { requireSuperAdmin } from '~~/server/utils/admin-guard';
 import { getProvider } from '~~/server/utils/ai-chat/providers';
+import { isValidModelId } from '~~/server/utils/ai-chat/providers/base';
 
 export default defineEventHandler(async (event) => {
   await requireSuperAdmin(event);
@@ -10,6 +11,9 @@ export default defineEventHandler(async (event) => {
 
     if (!payload || !provider || !model || !apiKey) {
       throw createError({ statusCode: 400, statusMessage: 'Payload, provider, model, and apiKey are required' });
+    }
+    if (!isValidModelId(String(model))) {
+      throw createError({ statusCode: 400, statusMessage: 'Valid AI model identifier is required' });
     }
 
     const p = getProvider(provider);

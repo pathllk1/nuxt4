@@ -1,7 +1,6 @@
 import {
-  parseOpenAIStream,
-  parseRateLimitError,
   sortModelsByPreference,
+  streamOpenAICompatibleChat,
   type AIProvider,
   type ChatParams,
   type ChatChunk,
@@ -63,40 +62,43 @@ export class CloudflareProvider implements AIProvider {
 
   async listModels(apiKey: string): Promise<ModelInfo[]> {
     const creds = parseCloudflareCredentials(apiKey);
-    if (!creds) return this.getDefaultModels();
-
-    try {
-      const res = await fetch(
-        `${this.baseUrl}/${creds.accountId}/ai/models/search?task=Text%20Generation&per_page=50`,
-        {
-          method: 'GET',
-          headers: { Authorization: `Bearer ${creds.apiToken}` },
-          signal: AbortSignal.timeout(15000),
-        }
-      );
-      if (!res.ok) return this.getDefaultModels();
-
-      const data = await res.json();
-      const models: ModelInfo[] = [];
-
-      for (const m of data.result || []) {
-        const id: string = m.name || '';
-        if (!id || !id.startsWith('@cf/')) continue;
-
-        models.push({
-          id,
-          name: this.formatModelName(id),
-          provider: this.name,
-          isFree: true,
-          description: m.description?.substring(0, 200),
-        });
-      }
-
-      if (models.length === 0) return this.getDefaultModels();
-      return sortModelsByPreference(models, PREFERRED_CLOUDFLARE_MODELS);
-    } catch {
-      return this.getDefaultModels();
+    if (!creds) {
+      if (!apiKey?.trim()) return this.getDefaultModels();
+      throw new Error('Cloudflare credentials must be formatted as ACCOUNT_ID:API_TOKEN');
     }
+
+    const res = await fetch(
+      `${this.baseUrl}/${creds.accountId}/ai/models/search?task=Text%20Generation&per_page=50`,
+      {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${creds.apiToken}` },
+        signal: AbortSignal.timeout(15000),
+      }
+    );
+    if (!res.ok) {
+      throw new Error(`Cloudflare models request failed (${res.status})`);
+    }
+
+    const data = await res.json();
+    const models: ModelInfo[] = [];
+
+    for (const m of data.result || []) {
+      const id: string = m.name || '';
+      if (!id || !id.startsWith('@cf/')) continue;
+
+      models.push({
+        id,
+        name: this.formatModelName(id),
+        provider: this.name,
+        isFree: true,
+        description: m.description?.substring(0, 200),
+      });
+    }
+
+    if (models.length === 0) {
+      throw new Error('No Text Generation models returned by Cloudflare');
+    }
+    return sortModelsByPreference(models, PREFERRED_CLOUDFLARE_MODELS);
   }
 
   async *chat(params: ChatParams): AsyncGenerator<ChatChunk, void, unknown> {
@@ -105,54 +107,16 @@ export class CloudflareProvider implements AIProvider {
       throw new Error('Cloudflare credentials must be formatted as ACCOUNT_ID:API_TOKEN');
     }
 
-    const body = JSON.stringify({
-      model: params.model,
-      messages: params.messages.map(m => ({ role: m.role, content: m.content })),
-      temperature: params.temperature ?? 0.7,
-      max_tokens: params.maxTokens || undefined,
-      stream: true,
+    yield* streamOpenAICompatibleChat({
+      providerId: this.name,
+      displayName: this.displayName,
+      endpointUrl: `${this.baseUrl}/${creds.accountId}/ai/v1/chat/completions`,
+      apiKey: creds.apiToken,
+      rateLimitMessage: (retryAfter) =>
+        `Cloudflare Workers AI daily Neuron limit or rate limit reached. Try again in ${retryAfter}s or switch to another provider.`,
+      extractErrorMessage: (errorBody) => errorBody?.errors?.[0]?.message || errorBody?.error?.message,
+      params,
     });
-
-    let response: Response;
-    try {
-      response = await fetch(`${this.baseUrl}/${creds.accountId}/ai/v1/chat/completions`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${creds.apiToken}`,
-        },
-        body,
-        signal: params.signal,
-      });
-    } catch (err: any) {
-      if (err.name === 'AbortError') {
-        yield { content: '', done: true };
-        return;
-      }
-      throw err;
-    }
-
-    if (!response.ok) {
-      const errorBody = await response.json().catch(() => ({}));
-      const retryAfter = parseRateLimitError(response.status, Object.fromEntries(response.headers.entries()), errorBody);
-      if (retryAfter !== null) {
-        yield {
-          content: '',
-          done: true,
-          error: JSON.stringify({
-            type: 'RATE_LIMITED',
-            provider: this.name,
-            retryAfter,
-            message: `Cloudflare Workers AI daily Neuron limit or rate limit reached. Try again in ${retryAfter}s or switch to another provider.`,
-          }),
-        };
-        return;
-      }
-      const cfMessage = errorBody?.errors?.[0]?.message || errorBody?.error?.message;
-      throw new Error(cfMessage || `Cloudflare Workers AI error: ${response.status}`);
-    }
-
-    yield* parseOpenAIStream(response, this.displayName);
   }
 
   private formatModelName(id: string): string {

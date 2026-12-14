@@ -14,7 +14,7 @@
       </div>
 
       <!-- Controls row -->
-      <div class="flex items-center justify-between px-2 pt-1 pb-0">
+      <div class="flex items-center gap-2 px-2 pt-1 pb-0">
         <UButton
           :color="searchMode === 'auto' ? 'primary' : searchMode === 'force' ? 'success' : 'neutral'"
           :variant="searchMode !== 'never' ? 'subtle' : 'ghost'"
@@ -25,6 +25,17 @@
           <span :class="{ 'opacity-50 grayscale': searchMode === 'never' }">🌐</span>
           {{ searchMode === 'auto' ? 'Auto Search' : searchMode === 'force' ? 'Search On' : 'Search Off' }}
         </UButton>
+
+        <UButton
+          :color="memoryEnabled ? 'primary' : 'neutral'"
+          :variant="memoryEnabled ? 'subtle' : 'ghost'"
+          size="xs"
+          title="Toggle Persistent Cross-Conversation Memory"
+          @click="emit('update:memoryEnabled', !memoryEnabled)"
+        >
+          <span :class="{ 'opacity-50 grayscale': !memoryEnabled }">🧠</span>
+          {{ memoryEnabled ? `Memory On${memoryCount ? ` (${memoryCount})` : ''}` : 'Memory Off' }}
+        </UButton>
       </div>
 
       <!-- Input area -->
@@ -32,7 +43,7 @@
         <textarea
           ref="textareaRef"
           v-model="input"
-          :placeholder="isStreaming ? 'Generating response...' : 'Type your message... (Shift+Enter for new line)'"
+          :placeholder="isStreaming ? 'Generating response...' : 'Type your message... (Shift+Enter for new line • /remember <fact> to save memory)'"
           :disabled="isStreaming || disabled"
           rows="1"
           class="flex-1 resize-none bg-transparent text-gray-800 dark:text-gray-200 placeholder-gray-400 dark:placeholder-gray-500 px-4 py-3.5 text-sm leading-relaxed focus:outline-none disabled:opacity-50 max-h-[200px]"
@@ -79,18 +90,23 @@ const props = withDefaults(defineProps<{
   provider?: string;
   model?: string;
   searchMode?: 'auto' | 'force' | 'never';
+  memoryEnabled?: boolean;
+  memoryCount?: number;
 }>(), {
   isStreaming: false,
   disabled: false,
   provider: '',
   model: '',
   searchMode: 'auto',
+  memoryEnabled: true,
+  memoryCount: 0,
 });
 
 const emit = defineEmits<{
   (e: 'sendEvent', content: string): void;
   (e: 'stopEvent'): void;
   (e: 'update:searchMode', mode: 'auto' | 'force' | 'never'): void;
+  (e: 'update:memoryEnabled', enabled: boolean): void;
 }>();
 
 const input = ref('');
