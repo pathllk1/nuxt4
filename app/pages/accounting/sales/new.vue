@@ -357,6 +357,7 @@ import OtherChargesModal from '@/components/accounting/OtherChargesModal.vue';
 import PrintConfigModal from '@/components/accounting/PrintConfigModal.vue';
 import EmailDocumentModal, { type EmailDocumentSendContext } from '@/components/accounting/EmailDocumentModal.vue';
 import { resolveEntityEmail } from '~~/shared/utils/email-validation';
+import { computeDocumentBoqSubtotal } from '~~/shared/utils/quotation-doc';
 import { api } from '@/utils/api';
 import { useKeyboardNavigation } from '@/composables/useKeyboardNavigation';
 import { useConfirm } from '@/composables/useConfirm';
@@ -411,6 +412,7 @@ const showHelpModal = ref(false);
 const createdBill = ref<any>(null);
 const isEditMode = ref(false);
 const originalQtyMap = ref<Record<string, number>>({});
+const sourceQuotationId = ref<string | null>(null);
 
 watch(showPartyModal, (isOpen) => {
   if (isOpen) {
@@ -961,6 +963,13 @@ onMounted(async () => {
     state.returnFromBillId = route.query.returnFrom as string;
     await loadExistingBill(state.returnFromBillId);
     await fetchNextBillNo('CREDIT_NOTE');
+  } else if (route.query.fromQuotation) {
+    const qId = String(route.query.fromQuotation);
+    sourceQuotationId.value = qId;
+    const targetBtype = String(route.query.targetType || '').toUpperCase() === 'PROFORMA' ? 'PROFORMA' : 'SALES';
+    state.meta.btype = targetBtype;
+    await fetchNextBillNo(targetBtype);
+    await loadFromQuotation(qId);
   } else {
     await fetchNextBillNo('SALES');
   }
@@ -1005,6 +1014,48 @@ const canSave = computed(() => {
     return item.item && (parseFloat(qty) || 0) > 0 && (parseFloat(item.rate) || 0) >= 0;
   });
 });
+
+async function loadFromQuotation(id: string) {
+  try {
+    const res = await api.get(`/quotations/${id}`);
+    if (!res?.success || !res.data) return;
+    const q = res.data;
+    state.meta.referenceNo = q.quotation_no || '';
+    state.meta.narration = q.subject || '';
+    if (q.party_id) {
+      const party = state.parties.find((p: any) => String(p._id) === String(q.party_id));
+      if (party) onPartySelect(party);
+    }
+    const boq = computeDocumentBoqSubtotal(q.body_doc || { type: 'doc', content: [] });
+    if (boq.extractedRows.length > 0) {
+      state.cart = boq.extractedRows.map(row => ({
+        item: row.desc,
+        hsn: '',
+        qty: row.qty,
+        uom: 'NOS',
+        rate: row.rate,
+        grate: q.summary_config?.gst_rate ?? 18,
+        disc: row.disc || 0,
+        itemType: 'SERVICE',
+      }));
+    } else if (q.computed_totals?.enabled && q.computed_totals.subtotal > 0) {
+      state.cart = [
+        {
+          item: `${q.subject || 'Quoted Scope'} (Ref: ${q.quotation_no})`,
+          hsn: '',
+          qty: 1,
+          uom: 'SRV',
+          rate: q.computed_totals.subtotal,
+          grate: q.summary_config?.gst_rate ?? 18,
+          disc: 0,
+          itemType: 'SERVICE',
+        },
+      ];
+    }
+  } catch (err) {
+    console.error('Failed to prefill from quotation', err);
+  }
+}
 
 async function loadExistingBill(id: string) {
   try {
@@ -1362,6 +1413,13 @@ async function saveInvoice() {
     if (res.success) {
       createdBill.value = res.data || { _id: route.params.id, bno: state.meta.billNo };
       createdPartyEmail.value = resolveEntityEmail(res.data) || resolveEntityEmail(state.selectedParty);
+      if (sourceQuotationId.value && createdBill.value?._id) {
+        await api.post(`/quotations/${sourceQuotationId.value}/convert`, {
+          targetType: state.meta.btype === 'PROFORMA' ? 'PROFORMA' : 'SALES',
+          targetId: createdBill.value._id,
+          targetNo: createdBill.value.bno,
+        }).catch(() => {});
+      }
       showPrintModal.value = true;
     }
   } catch (err: any) {

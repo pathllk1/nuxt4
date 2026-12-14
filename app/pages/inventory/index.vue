@@ -66,6 +66,15 @@
             />
           </div>
           <UButton
+            color="info"
+            variant="outline"
+            size="sm"
+            icon="i-lucide-file-spreadsheet"
+            label="Quotations"
+            class="font-bold text-xs h-8 cursor-pointer"
+            @click="$router.push('/quotations')"
+          />
+          <UButton
             color="primary"
             variant="outline"
             size="sm"

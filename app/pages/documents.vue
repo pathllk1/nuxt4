@@ -519,7 +519,9 @@
 
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, watch, computed, nextTick } from 'vue'
+import { useRoute } from 'vue-router'
 import { useAuth } from '../composables/useAuth'
+import { api } from '../utils/api'
 import { useDocuments, type DocumentDetailBundle, type DocumentItem } from '../composables/useDocuments'
 import { useConfirm } from '../composables/useConfirm'
 import { useToast } from '#imports'
@@ -546,6 +548,8 @@ definePageMeta({
 })
 
 const { selectedFirmId } = useAuth()
+const route = useRoute()
+const sourceQuotationId = ref<string | null>(null)
 const {
   loading,
   detailLoading,
@@ -898,6 +902,14 @@ const submitForm = async () => {
       : await createDocument(payload, fileToUpload.value)
 
     if (res.success) {
+      if (sourceQuotationId.value && !isEditMode.value) {
+        await api.post(`/quotations/${sourceQuotationId.value}/convert`, {
+          targetType: 'WORK_ORDER',
+          targetId: res.data?.id || res.data?._id || '',
+          targetNo: payload.referenceNumber,
+        }).catch(() => {})
+        sourceQuotationId.value = null
+      }
       toast.add({
         title: 'Success',
         description: isEditMode.value ? 'Record updated successfully' : 'Record added successfully',
@@ -1201,8 +1213,26 @@ watch(rawDocuments, () => {
   if (activeTab.value === 'dashboard') renderCharts()
 }, { deep: true })
 
-onMounted(() => {
-  fetchDocuments()
+onMounted(async () => {
+  await fetchDocuments()
+  if (route.query.fromQuotation) {
+    const qId = String(route.query.fromQuotation)
+    try {
+      const res = await api.get(`/quotations/${qId}`)
+      if (res?.success && res.data) {
+        const q = res.data
+        sourceQuotationId.value = qId
+        openAddModal()
+        form.value.docCategory = 'CLIENT_WO'
+        form.value.name = q.subject || ''
+        form.value.referenceNumber = q.quotation_no || ''
+        form.value.partyName = q.customer_snapshot?.company || q.customer_snapshot?.name || ''
+        form.value.startDate = q.issue_date || ''
+        form.value.baseValue = q.computed_totals?.enabled ? Number(q.computed_totals.subtotal || 0) : 0
+        form.value.description = `Converted from Quotation ${q.quotation_no}${q.revision_no > 0 ? ` (Rev ${q.revision_no})` : ''}`
+      }
+    } catch {}
+  }
 })
 
 onUnmounted(() => {
