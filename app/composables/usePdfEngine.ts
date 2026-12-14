@@ -16,7 +16,10 @@ import {
   AlignmentType,
   BorderStyle,
   Document,
+  Footer,
+  Header,
   HeadingLevel,
+  ImageRun,
   Packer,
   PageBreak,
   Paragraph,
@@ -37,7 +40,14 @@ import {
   sanitizeCsvCell,
   sanitizeFilename,
 } from '~~/shared/utils/pdf-studio';
-import { extractTextItems, getDocumentProxy } from '~/utils/pdfjs-client';
+import { extractPageGeometries, getDocumentProxy } from '~/utils/pdfjs-client';
+import {
+  analyzePageLayout,
+  extractRepeatingHeadersFooters,
+  isNearWhiteHex,
+  parseSmartSpreadsheetValue,
+  type StyledRun,
+} from '~~/shared/utils/pdf-layout-engine';
 
 export interface PdfMetadataSummary {
   numPages: number;
@@ -79,6 +89,9 @@ export interface PdfToExcelResult {
   rowCount: number;
   colCount: number;
   tableCount: number;
+  latticeTablesCount: number;
+  ocrPagesCount: number;
+  aiCleaned?: boolean;
   previewRows: (string | number)[][];
 }
 
@@ -88,6 +101,8 @@ export interface PdfToWordResult {
   paragraphsCount: number;
   tablesCount: number;
   headingsCount: number;
+  imagesCount: number;
+  ocrPagesCount: number;
 }
 
 export interface SplitPdfResult {
@@ -1359,194 +1374,42 @@ export function usePdfEngine() {
     }
   }
 
-  // --- Shared 2D Spatial Layout Parser ---
-  interface LayoutToken {
-    str: string;
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-    fontSize: number;
+  // --- Helper: Convert StyledRun[] to docx TextRun[] cleanly ---
+  function buildDocxRuns(runs: StyledRun[] | undefined, fallbackText: string, defaultSizePt = 11, forceBold = false): TextRun[] {
+    const list = runs && runs.length > 0 ? runs : [{ text: fallbackText }];
+    return list.map(r => new TextRun({
+      text: r.text,
+      bold: forceBold || Boolean(r.bold),
+      italics: Boolean(r.italic),
+      font: r.monospace ? 'Courier New' : undefined,
+      color: r.colorHex && /^#[0-9a-fA-F]{6}$/.test(r.colorHex) ? r.colorHex.slice(1) : undefined,
+      size: Math.round((r.fontSize || defaultSizePt) * 2),
+    }));
   }
 
-  interface VisualLine {
-    y: number;
-    fontSize: number;
-    tokens: { str: string; x: number; width: number; fontSize: number }[];
-    fullText: string;
+  function toDocxAlignment(align?: 'left' | 'center' | 'right') {
+    if (align === 'center') return AlignmentType.CENTER;
+    if (align === 'right') return AlignmentType.RIGHT;
+    return AlignmentType.LEFT;
   }
 
-  interface LayoutBlock {
-    type: 'heading' | 'paragraph' | 'table';
-    level?: 1 | 2;
-    text?: string;
-    rows?: (string | number)[][];
-    columnWidthRatios?: number[];
-  }
-
-  function buildVisualLine(rawTokens: LayoutToken[]): VisualLine {
-    rawTokens.sort((a, b) => a.x - b.x);
-    const merged: { str: string; x: number; width: number; fontSize: number }[] = [];
-    let current: { str: string; x: number; width: number; fontSize: number } | null = null;
-
-    for (const tok of rawTokens) {
-      if (!current) {
-        current = { str: tok.str, x: tok.x, width: tok.width, fontSize: tok.fontSize || 10 };
-      } else {
-        const gap = tok.x - (current.x + current.width);
-        const mergeThreshold = Math.max(current.fontSize, tok.fontSize || 10) * 0.65;
-        if (gap <= mergeThreshold) {
-          current.str += (gap > 0.5 ? ' ' : '') + tok.str;
-          current.width = tok.x + tok.width - current.x;
-        } else {
-          merged.push(current);
-          current = { str: tok.str, x: tok.x, width: tok.width, fontSize: tok.fontSize || 10 };
-        }
-      }
-    }
-    if (current) merged.push(current);
-
-    return {
-      y: rawTokens.reduce((sum, t) => sum + t.y, 0) / rawTokens.length,
-      fontSize: Math.max(...merged.map(m => m.fontSize), 10),
-      tokens: merged,
-      fullText: merged.map(m => m.str).join(' '),
-    };
-  }
-
-  function inferTableGrid(lines: VisualLine[]): { rows: (string | number)[][]; columnWidthRatios: number[] } {
-    const starts = lines.flatMap(l => l.tokens.map(t => t.x)).sort((a, b) => a - b);
-    const clusters: { center: number; items: number[] }[] = [];
-    for (const x of starts) {
-      const match = clusters.find(c => Math.abs(c.center - x) < 24);
-      if (match) {
-        match.items.push(x);
-        match.center = match.items.reduce((s, v) => s + v, 0) / match.items.length;
-      } else {
-        clusters.push({ center: x, items: [x] });
-      }
-    }
-    clusters.sort((a, b) => a.center - b.center);
-
-    const boundaries: number[] = [];
-    for (let i = 0; i < clusters.length - 1; i++) {
-      boundaries.push((clusters[i]!.center + clusters[i + 1]!.center) / 2);
-    }
-    const getColIndex = (x: number) => {
-      for (let b = 0; b < boundaries.length; b++) {
-        if (x < boundaries[b]!) return b;
-      }
-      return boundaries.length;
-    };
-
-    const numCols = Math.max(1, clusters.length);
-    const rawWidths: number[] = [];
-    let prevBound = (clusters[0]?.center || 50) - 10;
-    for (let i = 0; i < numCols; i++) {
-      const nextBound = i < boundaries.length ? boundaries[i]! : (clusters[numCols - 1]?.center || 500) + 60;
-      rawWidths.push(Math.max(30, nextBound - prevBound));
-      prevBound = nextBound;
-    }
-    const totalW = rawWidths.reduce((s, v) => s + v, 0) || 1;
-    const columnWidthRatios = rawWidths.map(w => Math.max(8, Math.round((w / totalW) * 100)));
-
-    const rows: (string | number)[][] = [];
-    for (const line of lines) {
-      const cells = new Array<string>(numCols).fill('');
-      for (const tok of line.tokens) {
-        const idx = getColIndex(tok.x);
-        cells[idx] = cells[idx] ? `${cells[idx]} ${tok.str}` : tok.str;
-      }
-      rows.push(
-        cells.map((raw) => {
-          const str = String(raw).trim();
-          const cleanNum = str.replace(/^(INR|Rs\.?|[₹$€£])\s*/i, '').replace(/^\((.+)\)$/, '-$1').replace(/,/g, '');
-          if (/^[-+]?\d+(\.\d+)?$/.test(cleanNum) && !Number.isNaN(Number(cleanNum))) {
-            return Number(cleanNum);
-          }
-          return str;
-        })
-      );
-    }
-
-    return { rows, columnWidthRatios };
-  }
-
-  function parseLayoutPage(rawItems: LayoutToken[]): LayoutBlock[] {
-    const items = rawItems.filter(it => it.str && it.str.trim());
-    if (items.length === 0) return [];
-
-    const fontSizes = items.map(it => it.fontSize || 10).sort((a, b) => a - b);
-    const medianFont = fontSizes[Math.floor(fontSizes.length / 2)] || 10;
-    items.sort((a, b) => b.y - a.y || a.x - b.x);
-
-    const lines: VisualLine[] = [];
-    let curLine: LayoutToken[] = [];
-    let curY: number | null = null;
-    for (const item of items) {
-      const thresh = Math.max(3.5, (item.fontSize || 10) * 0.45);
-      if (curY === null || Math.abs(item.y - curY) > thresh) {
-        if (curLine.length > 0) lines.push(buildVisualLine(curLine));
-        curLine = [item];
-        curY = item.y;
-      } else {
-        curLine.push(item);
-      }
-    }
-    if (curLine.length > 0) lines.push(buildVisualLine(curLine));
-
-    const blocks: LayoutBlock[] = [];
-    let tableBuf: VisualLine[] = [];
-    const flushTable = () => {
-      if (tableBuf.length === 0) return;
-      if (tableBuf.length === 1 && tableBuf[0]!.tokens.length === 1) {
-        blocks.push({ type: 'paragraph', text: tableBuf[0]!.fullText });
-      } else {
-        const { rows, columnWidthRatios } = inferTableGrid(tableBuf);
-        blocks.push({ type: 'table', rows, columnWidthRatios });
-      }
-      tableBuf = [];
-    };
-
-    for (let i = 0; i < lines.length; i++) {
-      const line = lines[i]!;
-      const isH1 = line.fontSize >= medianFont * 1.35;
-      const isH2 = line.fontSize >= medianFont * 1.18 && line.fontSize < medianFont * 1.35;
-      if (isH1 || isH2) {
-        flushTable();
-        blocks.push({ type: 'heading', level: isH1 ? 1 : 2, text: line.fullText });
-        continue;
-      }
-      if (line.tokens.length >= 2) {
-        tableBuf.push(line);
-        continue;
-      }
-      if (tableBuf.length >= 2 && lines[i + 1] && lines[i + 1]!.tokens.length >= 2) {
-        tableBuf.push(line);
-        continue;
-      }
-      flushTable();
-      const prev = blocks[blocks.length - 1];
-      if (prev && prev.type === 'paragraph' && prev.text) {
-        prev.text += ` ${line.fullText}`;
-      } else {
-        blocks.push({ type: 'paragraph', text: line.fullText });
-      }
-    }
-    flushTable();
-    return blocks;
-  }
-
-  // 13. PDF to Excel / CSV
+  // 13. Market-Grade PDF to Excel / CSV (Vector Lattice Borders + Col/RowSpan Merges + OCR + Optional AI Cleanup)
   async function pdfToExcel(
     file: File,
-    options?: { format?: 'xlsx' | 'csv'; sheetMode?: 'multi_sheet' | 'single_sheet'; tableOnly?: boolean },
+    options?: {
+      format?: 'xlsx' | 'csv';
+      sheetMode?: 'multi_sheet' | 'single_sheet';
+      tableOnly?: boolean;
+      ocrMode?: 'auto' | 'always' | 'never';
+      selectedPages?: number[];
+      aiConfig?: { provider: string; model: string; apiKey: string } | null;
+    },
     signal?: AbortSignal
   ): Promise<PdfToExcelResult> {
     isProcessing.value = true;
     errorMessage.value = null;
-    progressPercent.value = 10;
-    statusMessage.value = 'Extracting 2D spatial text coordinates...';
+    progressPercent.value = 8;
+    statusMessage.value = 'Analyzing vector table borders, cell spans & text geometry...';
 
     const baseName = sanitizeFilename(file.name);
     const format = options?.format || 'xlsx';
@@ -1554,11 +1417,25 @@ export function usePdfEngine() {
 
     try {
       const buffer = new Uint8Array(await file.arrayBuffer());
-      const extracted = await extractTextItems(buffer, signal);
+      const geo = await extractPageGeometries(buffer, {
+        ocrMode: options?.ocrMode || 'auto',
+        extractImages: false,
+        selectedPages: options?.selectedPages,
+        onProgress: (p, msg) => {
+          progressPercent.value = p;
+          statusMessage.value = msg;
+        },
+        signal,
+      });
+
+      const structuredPagesRaw = geo.pages.map(pg => analyzePageLayout(pg));
+      const { cleanedPages } = extractRepeatingHeadersFooters(structuredPagesRaw);
 
       let totalRows = 0;
       let maxCols = 0;
       let totalTables = 0;
+      let latticeTablesCount = 0;
+      let aiCleaned = false;
       const previewRows: (string | number)[][] = [];
       const allRows: (string | number)[][] = [];
 
@@ -1569,87 +1446,217 @@ export function usePdfEngine() {
       }
       let singleSheet: ExcelJS.Worksheet | null = null;
 
-      for (let p = 0; p < extracted.totalPages; p++) {
+      for (let p = 0; p < cleanedPages.length; p++) {
         throwIfAborted(signal);
-        const blocks = parseLayoutPage(extracted.items[p] || []);
+        if (p > 0 && p % 4 === 0) {
+          await new Promise(resolve => setTimeout(resolve, 0));
+        }
+        const pageLayout = cleanedPages[p]!;
         const sheet = workbook
           ? sheetMode === 'single_sheet'
             ? (singleSheet || (singleSheet = workbook.addWorksheet('Extracted Data')))
-            : workbook.addWorksheet(extracted.totalPages === 1 ? 'Extracted Data' : `Page ${p + 1}`)
+            : workbook.addWorksheet(cleanedPages.length === 1 ? 'Extracted Data' : `Page ${pageLayout.pageNumber}`)
           : null;
 
         if (sheet && p > 0 && sheetMode === 'single_sheet') {
           sheet.addRow([]);
-          const marker = sheet.addRow([`--- Page ${p + 1} ---`]);
+          const marker = sheet.addRow([`--- Page ${pageLayout.pageNumber} ---`]);
           marker.font = { bold: true, italic: true, color: { argb: 'FF64748B' } };
           sheet.addRow([]);
         }
 
-        for (const block of blocks) {
+        for (const block of pageLayout.blocks) {
           if ((block.type === 'heading' || block.type === 'paragraph') && !options?.tableOnly) {
             allRows.push([block.text || '']);
             if (sheet) {
               const r = sheet.addRow([block.text]);
               r.font = block.type === 'heading'
-                ? { bold: true, size: block.level === 1 ? 14 : 12, color: { argb: 'FF1E293B' } }
+                ? { bold: true, size: block.level === 1 ? 13 : 11.5, color: { argb: 'FF1E293B' } }
                 : { italic: true, size: 9.5, color: { argb: 'FF475569' } };
+              const textLen = (block.text || '').length;
+              if (textLen > 52) {
+                r.alignment = { wrapText: true, vertical: 'top' };
+                r.height = Math.min(240, Math.max(18, Math.ceil(textLen / 52) * 14.5));
+              }
             }
-          } else if (block.type === 'table' && block.rows && block.rows.length > 0) {
+          } else if (block.type === 'table' && block.table) {
+            const tbl = block.table;
             totalTables++;
-            maxCols = Math.max(maxCols, block.rows[0]?.length || 0);
-            totalRows += block.rows.length;
-            if (sheet) sheet.addRow([]);
+            if (tbl.hasExplicitBorders) latticeTablesCount++;
 
-            block.rows.forEach((row, rIdx) => {
+            // Optional BYOK AI Cleanup on noisy/borderless table matrix (preserves numeric precision)
+            let overrideMatrix: (string | number)[][] | null = null;
+            if (options?.aiConfig?.apiKey && options.aiConfig.provider && options.aiConfig.model && tbl.matrix.length >= 2) {
+              try {
+                statusMessage.value = `Running AI table alignment on Page ${p + 1}...`;
+                const res = await $fetch<{ success?: boolean; rows?: string[][]; aiApplied?: boolean }>('/api/pdf/ai-refine', {
+                  method: 'POST',
+                  body: {
+                    provider: options.aiConfig.provider,
+                    model: options.aiConfig.model,
+                    apiKey: options.aiConfig.apiKey,
+                    rows: tbl.matrix,
+                  },
+                });
+                if (res?.aiApplied && Array.isArray(res.rows) && res.rows.length > 0) {
+                  aiCleaned = true;
+                  overrideMatrix = res.rows.map(row => row.map((cellStr) => {
+                    const parsed = parseSmartSpreadsheetValue(cellStr);
+                    return parsed.numericValue !== undefined && !parsed.isPercent ? parsed.numericValue : parsed.display;
+                  }));
+                }
+              } catch {
+                // Keep exact geometric extraction if AI endpoint throttles or rejects payload size
+              }
+            }
+
+            if (overrideMatrix) {
+              maxCols = Math.max(maxCols, overrideMatrix[0]?.length || tbl.numCols);
+              totalRows += overrideMatrix.length;
+              if (sheet) sheet.addRow([]);
+              overrideMatrix.forEach((row, rIdx) => {
+                allRows.push(row);
+                if (previewRows.length < 10) previewRows.push(row);
+                if (sheet) {
+                  const added = sheet.addRow(row);
+                  const isHdr = rIdx === 0;
+                  added.font = isHdr ? { bold: true, color: { argb: 'FF1E293B' } } : { color: { argb: 'FF0F172A' } };
+                  added.fill = {
+                    type: 'pattern',
+                    pattern: 'solid',
+                    fgColor: { argb: isHdr ? 'FFE0E7FF' : rIdx % 2 === 0 ? 'FFF8FAFC' : 'FFFFFFFF' },
+                  };
+                  added.eachCell({ includeEmpty: true }, (cell) => {
+                    cell.border = {
+                      top: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+                      bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+                      left: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+                      right: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+                    };
+                    if (typeof cell.value === 'number') {
+                      cell.alignment = { horizontal: 'right', vertical: 'middle' };
+                      cell.numFmt = Number.isInteger(cell.value) ? '#,##0' : '#,##0.00';
+                    }
+                  });
+                }
+              });
+              if (sheet) sheet.addRow([]);
+              continue;
+            }
+
+            maxCols = Math.max(maxCols, tbl.numCols);
+            totalRows += tbl.numRows;
+
+            // Emit matrix into preview & CSV list
+            tbl.matrix.forEach((row) => {
               allRows.push(row);
               if (previewRows.length < 10) previewRows.push(row);
-              if (sheet) {
-                const added = sheet.addRow(row);
-                const isHeader = rIdx === 0;
-                added.height = isHeader ? 22 : 19;
-                added.font = isHeader
-                  ? { bold: true, color: { argb: 'FF1E293B' } }
-                  : { color: { argb: 'FF0F172A' } };
-                added.fill = {
+            });
+
+            if (sheet) {
+              sheet.addRow([]);
+              const baseExcelRow = sheet.rowCount + 1;
+
+              // Populate exact rows
+              for (let r = 0; r < tbl.numRows; r++) {
+                const rowCells: (string | number)[] = new Array(tbl.numCols).fill('');
+                sheet.addRow(rowCells);
+              }
+
+              // Apply rich values, merged spans, borders, fills, alignments
+              const rowHeights = new Map<number, number>();
+              for (const c of tbl.cells) {
+                const excelR = baseExcelRow + c.row;
+                const excelC = c.col + 1;
+                const cell = sheet.getRow(excelR).getCell(excelC);
+
+                if (c.numericValue !== undefined) {
+                  cell.value = c.numericValue;
+                  cell.numFmt = c.isPercent
+                    ? '0.00%'
+                    : Number.isInteger(c.numericValue)
+                      ? '#,##0'
+                      : '#,##0.00';
+                } else {
+                  cell.value = c.text;
+                  const explicitLines = (c.text || '').split('\n');
+                  const estLines = explicitLines.reduce(
+                    (sum, line) => sum + Math.max(1, Math.ceil(line.length / Math.max(14, 34 * c.colSpan))),
+                    0
+                  );
+                  if (estLines > 1) {
+                    const neededPerRow = Math.min(409, Math.max(18, (estLines * 14.5 + 6) / Math.max(1, c.rowSpan)));
+                    for (let rr = 0; rr < c.rowSpan; rr++) {
+                      const targetR = excelR + rr;
+                      rowHeights.set(targetR, Math.max(rowHeights.get(targetR) || 18, neededPerRow));
+                    }
+                  }
+                }
+
+                const customFill = c.fillColorHex && !isNearWhiteHex(c.fillColorHex) && /^#[0-9a-fA-F]{6}$/.test(c.fillColorHex)
+                  ? `FF${c.fillColorHex.slice(1).toUpperCase()}`
+                  : undefined;
+
+                cell.font = {
+                  bold: c.bold || c.isHeader,
+                  color: { argb: 'FF0F172A' },
+                };
+                cell.fill = {
                   type: 'pattern',
                   pattern: 'solid',
-                  fgColor: { argb: isHeader ? 'FFE0E7FF' : rIdx % 2 === 0 ? 'FFF8FAFC' : 'FFFFFFFF' },
+                  fgColor: {
+                    argb: customFill || (c.isHeader ? 'FFE0E7FF' : c.row % 2 === 1 ? 'FFF8FAFC' : 'FFFFFFFF'),
+                  },
                 };
-                added.eachCell({ includeEmpty: true }, (cell) => {
-                  cell.border = {
-                    top: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-                    bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-                    left: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-                    right: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-                  };
-                  if (typeof cell.value === 'number') {
-                    cell.alignment = { horizontal: 'right', vertical: 'middle' };
-                    cell.numFmt = Number.isInteger(cell.value) ? '#,##0' : '#,##0.00';
+                cell.alignment = {
+                  horizontal: c.align,
+                  vertical: 'middle',
+                  wrapText: c.text.includes('\n') || c.text.length > 35,
+                };
+                cell.border = {
+                  top: { style: tbl.hasExplicitBorders ? 'thin' : 'hair', color: { argb: tbl.hasExplicitBorders ? 'FFCBD5E1' : 'FFE2E8F0' } },
+                  bottom: { style: tbl.hasExplicitBorders ? 'thin' : 'hair', color: { argb: tbl.hasExplicitBorders ? 'FFCBD5E1' : 'FFE2E8F0' } },
+                  left: { style: tbl.hasExplicitBorders ? 'thin' : 'hair', color: { argb: tbl.hasExplicitBorders ? 'FFCBD5E1' : 'FFE2E8F0' } },
+                  right: { style: tbl.hasExplicitBorders ? 'thin' : 'hair', color: { argb: tbl.hasExplicitBorders ? 'FFCBD5E1' : 'FFE2E8F0' } },
+                };
+
+                if (c.rowSpan > 1 || c.colSpan > 1) {
+                  try {
+                    sheet.mergeCells(excelR, excelC, excelR + c.rowSpan - 1, excelC + c.colSpan - 1);
+                  } catch {
+                    // Ignore overlapping edge merge safely
                   }
-                });
+                }
               }
-            });
-            if (sheet) sheet.addRow([]);
+
+              for (const [excelR, rowH] of rowHeights.entries()) {
+                sheet.getRow(excelR).height = rowH;
+              }
+
+              sheet.addRow([]);
+            }
           }
         }
 
         if (sheet) {
           const colCount = sheet.actualColumnCount || sheet.columnCount || 1;
-          for (let c = 1; c <= colCount; c++) {
-            const col = sheet.getColumn(c);
+          for (let colIdx = 1; colIdx <= colCount; colIdx++) {
+            const col = sheet.getColumn(colIdx);
             let maxLen = 12;
             col.eachCell({ includeEmpty: false }, (cell) => {
               const s = cell.value ? String(cell.value) : '';
-              maxLen = Math.max(maxLen, Math.min(s.length, 55));
+              const longestLine = Math.max(...s.split('\n').map(l => l.length));
+              maxLen = Math.max(maxLen, Math.min(longestLine, 52));
             });
             col.width = maxLen + 4;
           }
         }
-        progressPercent.value = Math.round(15 + ((p + 1) / Math.max(1, extracted.totalPages)) * 75);
+
+        progressPercent.value = Math.round(65 + ((p + 1) / Math.max(1, cleanedPages.length)) * 25);
       }
 
       if (format === 'csv') {
-        statusMessage.value = 'Generating UTF-8 CSV with formula safety...';
+        statusMessage.value = 'Generating UTF-8 CSV with CWE-1236 formula protection...';
         const csv = `\uFEFF${allRows.map(r => r.map(sanitizeCsvCell).join(',')).join('\n')}`;
         progressPercent.value = 100;
         return {
@@ -1658,6 +1665,9 @@ export function usePdfEngine() {
           rowCount: totalRows,
           colCount: maxCols,
           tableCount: totalTables,
+          latticeTablesCount,
+          ocrPagesCount: geo.ocrPagesCount,
+          aiCleaned,
           previewRows,
         };
       }
@@ -1671,6 +1681,9 @@ export function usePdfEngine() {
         rowCount: totalRows,
         colCount: maxCols,
         tableCount: totalTables,
+        latticeTablesCount,
+        ocrPagesCount: geo.ocrPagesCount,
+        aiCleaned,
         previewRows,
       };
     } catch (err) {
@@ -1681,117 +1694,209 @@ export function usePdfEngine() {
     }
   }
 
-  // 14. PDF to Word (.docx)
+  // 14. Market-Grade PDF to Word (.docx with XY-Cut++, Borders, Spans, Typography, Embedded Images, Headers/Footers & OCR)
   async function pdfToWord(
     file: File,
-    options?: { preservePageBreaks?: boolean },
+    options?: {
+      preservePageBreaks?: boolean;
+      ocrMode?: 'auto' | 'always' | 'never';
+      includeImages?: boolean;
+      selectedPages?: number[];
+    },
     signal?: AbortSignal
   ): Promise<PdfToWordResult> {
     isProcessing.value = true;
     errorMessage.value = null;
-    progressPercent.value = 10;
-    statusMessage.value = 'Extracting document typography & tables...';
+    progressPercent.value = 8;
+    statusMessage.value = 'Extracting vector layout, fonts, embedded logos & tables...';
 
     const baseName = sanitizeFilename(file.name);
 
     try {
       const buffer = new Uint8Array(await file.arrayBuffer());
-      const extracted = await extractTextItems(buffer, signal);
+      const geo = await extractPageGeometries(buffer, {
+        ocrMode: options?.ocrMode || 'auto',
+        extractImages: options?.includeImages !== false,
+        selectedPages: options?.selectedPages,
+        onProgress: (p, msg) => {
+          progressPercent.value = p;
+          statusMessage.value = msg;
+        },
+        signal,
+      });
+
+      const structuredPagesRaw = geo.pages.map(pg => analyzePageLayout(pg));
+      const { headerText, footerText, cleanedPages } = extractRepeatingHeadersFooters(structuredPagesRaw);
+
       const docElements: (Paragraph | Table)[] = [];
       let totalParagraphs = 0;
       let totalTables = 0;
       let totalHeadings = 0;
 
-      for (let p = 0; p < extracted.totalPages; p++) {
+      for (let p = 0; p < cleanedPages.length; p++) {
         throwIfAborted(signal);
-        const blocks = parseLayoutPage(extracted.items[p] || []);
-        if (blocks.length === 0) continue;
+        if (p > 0 && p % 4 === 0) {
+          await new Promise(resolve => setTimeout(resolve, 0));
+        }
+        const pageLayout = cleanedPages[p]!;
+        if (pageLayout.blocks.length === 0) continue;
 
         if (docElements.length > 0 && options?.preservePageBreaks !== false) {
           docElements.push(new Paragraph({ children: [new PageBreak()] }));
         }
 
-        for (const block of blocks) {
+        for (const block of pageLayout.blocks) {
           if (block.type === 'heading') {
             totalHeadings++;
             docElements.push(
               new Paragraph({
-                text: block.text || '',
                 heading: block.level === 1 ? HeadingLevel.HEADING_1 : HeadingLevel.HEADING_2,
-                spacing: { before: 240, after: 120 },
+                alignment: toDocxAlignment(block.align),
+                spacing: { before: 220, after: 100 },
+                children: buildDocxRuns(block.runs, block.text || '', block.fontSize || 13, true),
               })
             );
           } else if (block.type === 'paragraph') {
             totalParagraphs++;
             docElements.push(
               new Paragraph({
-                children: [new TextRun({ text: block.text || '', size: 22 })],
-                spacing: { before: 80, after: 140, line: 276 },
+                alignment: toDocxAlignment(block.align),
+                spacing: { before: 70, after: 120, line: 276 },
+                children: buildDocxRuns(block.runs, block.text || '', block.fontSize || 11, false),
               })
             );
-          } else if (block.type === 'table' && block.rows && block.rows.length > 0) {
-            totalTables++;
-            const numCols = Math.max(1, block.rows[0]?.length || 1);
-            const widths = block.columnWidthRatios || new Array(numCols).fill(Math.round(100 / numCols));
-            const tableRows = block.rows.map((row, rIdx) => {
-              const isHeader = rIdx === 0;
-              return new TableRow({
-                tableHeader: isHeader,
-                children: row.map((val, cIdx) => new TableCell({
-                  width: { size: widths[cIdx] || Math.round(100 / numCols), type: WidthType.PERCENTAGE },
-                  shading: isHeader
-                    ? { fill: 'E0E7FF' }
-                    : rIdx % 2 === 1
-                      ? { fill: 'F8FAFC' }
-                      : undefined,
-                  margins: { top: 100, bottom: 100, left: 120, right: 120 },
-                  children: [
-                    new Paragraph({
-                      alignment: typeof val === 'number' ? AlignmentType.RIGHT : AlignmentType.LEFT,
-                      children: [
-                        new TextRun({
-                          text: String(val ?? ''),
-                          bold: isHeader,
-                          color: '1E293B',
-                          size: 20,
-                        }),
-                      ],
-                    }),
-                  ],
-                })),
-              });
-            });
-
+          } else if (block.type === 'image' && block.image?.pngBytes) {
+            const drawW = Math.min(460, Math.max(40, Math.round(block.image.width * 1.1)));
+            const aspect = block.image.height / Math.max(1, block.image.width);
+            const drawH = Math.min(540, Math.max(24, Math.round(drawW * aspect)));
             docElements.push(
-              new Table({
-                width: { size: 100, type: WidthType.PERCENTAGE },
-                rows: tableRows,
-                borders: {
-                  top: { style: BorderStyle.SINGLE, size: 4, color: 'CBD5E1' },
-                  bottom: { style: 'single' as any, size: 4, color: 'CBD5E1' },
-                  left: { style: BorderStyle.SINGLE, size: 4, color: 'CBD5E1' },
-                  right: { style: BorderStyle.SINGLE, size: 4, color: 'CBD5E1' },
-                  insideHorizontal: { style: BorderStyle.SINGLE, size: 2, color: 'E2E8F0' },
-                  insideVertical: { style: BorderStyle.SINGLE, size: 2, color: 'E2E8F0' },
-                },
+              new Paragraph({
+                spacing: { before: 80, after: 120 },
+                children: [
+                  new ImageRun({
+                    type: 'png',
+                    data: block.image.pngBytes,
+                    transformation: { width: drawW, height: drawH },
+                  }),
+                ],
               })
             );
+          } else if (block.type === 'table' && block.table) {
+            const tbl = block.table;
+            totalTables++;
+            const widths = tbl.columnWidthRatios;
+            const totalRatioSum = Math.max(1, widths.reduce((s, w) => s + w, 0));
+
+            // Build sparse TableRows respecting rowSpan / columnSpan cells
+            const rowsMap = new Map<number, TableCell[]>();
+            for (const c of tbl.cells) {
+              const rowArr = rowsMap.get(c.row) || [];
+              const fillHex = c.fillColorHex && !isNearWhiteHex(c.fillColorHex) && /^#[0-9a-fA-F]{6}$/.test(c.fillColorHex)
+                ? c.fillColorHex.slice(1).toUpperCase()
+                : c.isHeader
+                  ? 'E0E7FF'
+                  : c.row % 2 === 1
+                    ? 'F8FAFC'
+                    : undefined;
+
+              const rawSpan = widths
+                .slice(c.col, c.col + c.colSpan)
+                .reduce((s, w) => s + w, 0);
+              const spannedPct = Math.max(4, Math.round((rawSpan / totalRatioSum) * 100))
+                || Math.round((100 / tbl.numCols) * c.colSpan);
+
+              const lines = (c.text || '').split('\n');
+              rowArr.push(
+                new TableCell({
+                  columnSpan: c.colSpan > 1 ? c.colSpan : undefined,
+                  rowSpan: c.rowSpan > 1 ? c.rowSpan : undefined,
+                  width: { size: spannedPct, type: WidthType.PERCENTAGE },
+                  shading: fillHex ? { fill: fillHex } : undefined,
+                  margins: { top: 90, bottom: 90, left: 110, right: 110 },
+                  children: lines.map(lineText => new Paragraph({
+                    alignment: toDocxAlignment(c.align),
+                    spacing: { before: 20, after: 20 },
+                    children: [
+                      new TextRun({
+                        text: lineText,
+                        bold: c.bold || c.isHeader,
+                        color: '1E293B',
+                        size: 20,
+                      }),
+                    ],
+                  })),
+                })
+              );
+              rowsMap.set(c.row, rowArr);
+            }
+
+            const tableRows: TableRow[] = [];
+            for (let r = 0; r < tbl.numRows; r++) {
+              const cellsInRow = rowsMap.get(r);
+              if (cellsInRow && cellsInRow.length > 0) {
+                tableRows.push(new TableRow({ tableHeader: r === 0, children: cellsInRow }));
+              }
+            }
+
+            if (tableRows.length > 0) {
+              const borderColor = tbl.hasExplicitBorders ? '94A3B8' : 'E2E8F0';
+              const innerBorderColor = tbl.hasExplicitBorders ? 'CBD5E1' : 'F1F5F9';
+              docElements.push(
+                new Table({
+                  width: { size: 100, type: WidthType.PERCENTAGE },
+                  rows: tableRows,
+                  borders: {
+                    top: { style: BorderStyle.SINGLE, size: tbl.hasExplicitBorders ? 6 : 2, color: borderColor },
+                    bottom: { style: BorderStyle.SINGLE, size: tbl.hasExplicitBorders ? 6 : 2, color: borderColor },
+                    left: { style: BorderStyle.SINGLE, size: tbl.hasExplicitBorders ? 6 : 2, color: borderColor },
+                    right: { style: BorderStyle.SINGLE, size: tbl.hasExplicitBorders ? 6 : 2, color: borderColor },
+                    insideHorizontal: { style: BorderStyle.SINGLE, size: tbl.hasExplicitBorders ? 4 : 2, color: innerBorderColor },
+                    insideVertical: { style: BorderStyle.SINGLE, size: tbl.hasExplicitBorders ? 4 : 2, color: innerBorderColor },
+                  },
+                })
+              );
+            }
           }
         }
-        progressPercent.value = Math.round(15 + ((p + 1) / Math.max(1, extracted.totalPages)) * 75);
+
+        progressPercent.value = Math.round(65 + ((p + 1) / Math.max(1, cleanedPages.length)) * 25);
       }
 
-      statusMessage.value = 'Building Word DOCX file...';
+      statusMessage.value = 'Compiling Microsoft Word (.docx) OpenXML package...';
       const wordDoc = new Document({
         creator: 'BusinessPro PDF Studio',
         title: baseName,
         sections: [{
-          properties: {},
+          headers: headerText
+            ? {
+                default: new Header({
+                  children: [
+                    new Paragraph({
+                      alignment: AlignmentType.RIGHT,
+                      children: [new TextRun({ text: headerText, size: 18, color: '64748B' })],
+                    }),
+                  ],
+                }),
+              }
+            : undefined,
+          footers: footerText
+            ? {
+                default: new Footer({
+                  children: [
+                    new Paragraph({
+                      alignment: AlignmentType.CENTER,
+                      children: [new TextRun({ text: footerText, size: 18, color: '64748B' })],
+                    }),
+                  ],
+                }),
+              }
+            : undefined,
           children: docElements.length > 0
             ? docElements
-            : [new Paragraph({ text: 'No extractable text found (PDF may contain scanned images).' })],
+            : [new Paragraph({ text: 'No readable text or images found in this document.' })],
         }],
       });
+
       const blob = await Packer.toBlob(wordDoc);
       progressPercent.value = 100;
       return {
@@ -1800,6 +1905,8 @@ export function usePdfEngine() {
         paragraphsCount: totalParagraphs,
         tablesCount: totalTables,
         headingsCount: totalHeadings,
+        imagesCount: geo.imagesCount,
+        ocrPagesCount: geo.ocrPagesCount,
       };
     } catch (err) {
       errorMessage.value = err instanceof Error ? err.message : 'PDF to Word failed';

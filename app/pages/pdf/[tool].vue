@@ -301,7 +301,7 @@
           <!-- 5. PDF TO EXCEL -->
           <template v-else-if="toolId === 'pdf-to-excel'">
             <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs space-y-4">
-              <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
                 <div>
                   <label class="block text-xs font-bold text-slate-700 mb-1.5">Export Format</label>
                   <select v-model="excelOptions.format" class="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-800">
@@ -316,10 +316,43 @@
                     <option value="single_sheet">Consolidated Single Sheet</option>
                   </select>
                 </div>
-                <div class="flex items-end">
-                  <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer pb-2">
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1.5">Scanned PDF OCR</label>
+                  <select v-model="excelOptions.ocrMode" class="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-800">
+                    <option value="auto">Auto OCR (Digital + Scans)</option>
+                    <option value="always">Force Full OCR + Pixel Grid</option>
+                    <option value="never">Vector Borders Only (Fastest)</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1.5">
+                    Specific Pages
+                    <span v-if="(singleFileItem?.numPages || 0) >= 15" class="text-[10px] font-semibold text-indigo-600">({{ singleFileItem?.numPages }}p)</span>
+                  </label>
+                  <input
+                    v-model="excelOptions.rangeStr"
+                    type="text"
+                    placeholder="All pages, or e.g. 1-5"
+                    class="w-full text-xs font-mono px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-800"
+                  >
+                </div>
+                <div class="flex flex-col justify-end gap-2 pb-1">
+                  <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
                     <input v-model="excelOptions.tableOnly" type="checkbox" class="rounded border-slate-300 text-indigo-600">
-                    <span>Extract Tables Only (Skip paragraphs)</span>
+                    <span>Extract Tables Only</span>
+                  </label>
+                  <label
+                    class="flex items-center gap-2 text-xs font-semibold"
+                    :class="isAiConfigured ? 'text-indigo-700 cursor-pointer' : 'text-slate-400 cursor-not-allowed'"
+                    :title="isAiConfigured ? 'Clean noisy OCR or wrapped rows via configured AI' : 'Configure an AI key in AI Chat to enable AI Cleanup'"
+                  >
+                    <input
+                      v-model="excelOptions.useAiCleanup"
+                      type="checkbox"
+                      :disabled="!isAiConfigured"
+                      class="rounded border-slate-300 text-indigo-600 disabled:opacity-50"
+                    >
+                    <span>AI Table Cleanup</span>
                   </label>
                 </div>
               </div>
@@ -328,9 +361,16 @@
               <div v-if="excelResult" class="space-y-3 pt-2 border-t border-slate-100">
                 <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
                   <span>
-                    Detected <strong>{{ excelResult.tableCount }}</strong> tables •
+                    Detected <strong>{{ excelResult.tableCount }}</strong> tables
+                    <span v-if="excelResult.latticeTablesCount > 0">({{ excelResult.latticeTablesCount }} vector-bordered)</span> •
                     <strong>{{ excelResult.rowCount }}</strong> rows •
                     <strong>{{ excelResult.colCount }}</strong> columns
+                    <span v-if="excelResult.ocrPagesCount > 0" class="ml-1 px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 font-semibold">
+                      {{ excelResult.ocrPagesCount }} OCR page(s)
+                    </span>
+                    <span v-if="excelResult.aiCleaned" class="ml-1 px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 font-semibold">
+                      AI Refined
+                    </span>
                   </span>
                   <span class="font-mono text-emerald-700 font-bold">Saved as {{ excelResult.filename }}</span>
                 </div>
@@ -368,13 +408,39 @@
 
           <!-- 6. PDF TO WORD -->
           <template v-else-if="toolId === 'pdf-to-word'">
-            <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs space-y-3">
-              <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
-                <input v-model="wordPreserveBreaks" type="checkbox" class="rounded border-slate-300 text-indigo-600">
-                <span>Insert page breaks between original PDF pages</span>
-              </label>
+            <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs space-y-4">
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1.5">Scanned PDF OCR</label>
+                  <select v-model="wordOptions.ocrMode" class="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-800">
+                    <option value="auto">Auto OCR (Digital + Scans)</option>
+                    <option value="always">Force Full OCR</option>
+                    <option value="never">Digital Layout Only (Fastest)</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1.5">
+                    Specific Pages
+                    <span v-if="(singleFileItem?.numPages || 0) >= 15" class="text-[10px] font-semibold text-indigo-600">({{ singleFileItem?.numPages }}p)</span>
+                  </label>
+                  <input
+                    v-model="wordOptions.rangeStr"
+                    type="text"
+                    placeholder="All pages, or e.g. 1-5"
+                    class="w-full text-xs font-mono px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-800"
+                  >
+                </div>
+                <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer pb-2">
+                  <input v-model="wordOptions.includeImages" type="checkbox" class="rounded border-slate-300 text-indigo-600">
+                  <span>Embed Logos &amp; Graphics</span>
+                </label>
+                <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer pb-2">
+                  <input v-model="wordOptions.preservePageBreaks" type="checkbox" class="rounded border-slate-300 text-indigo-600">
+                  <span>Keep Original Page Breaks</span>
+                </label>
+              </div>
 
-              <div v-if="wordStats" class="grid grid-cols-3 gap-3 pt-2 border-t border-slate-100">
+              <div v-if="wordStats" class="grid grid-cols-2 sm:grid-cols-5 gap-3 pt-2 border-t border-slate-100">
                 <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
                   <div class="text-[11px] font-bold text-slate-500 uppercase">Headings</div>
                   <div class="text-lg font-black text-slate-900 font-mono">{{ wordStats.headingsCount }}</div>
@@ -386,6 +452,14 @@
                 <div class="p-3 rounded-xl bg-blue-50 border border-blue-200">
                   <div class="text-[11px] font-bold text-blue-700 uppercase">Tables</div>
                   <div class="text-lg font-black text-blue-800 font-mono">{{ wordStats.tablesCount }}</div>
+                </div>
+                <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+                  <div class="text-[11px] font-bold text-emerald-700 uppercase">Images</div>
+                  <div class="text-lg font-black text-emerald-800 font-mono">{{ wordStats.imagesCount }}</div>
+                </div>
+                <div class="p-3 rounded-xl bg-amber-50 border border-amber-200">
+                  <div class="text-[11px] font-bold text-amber-700 uppercase">OCR Pages</div>
+                  <div class="text-lg font-black text-amber-800 font-mono">{{ wordStats.ocrPagesCount }}</div>
                 </div>
               </div>
             </div>
@@ -653,6 +727,8 @@ import {
   type PdfToWordResult,
 } from '~/composables/usePdfEngine';
 import { usePdfStudioHandoff } from '~/composables/usePdfStudioHandoff';
+import { useMailAi } from '~/composables/useMailAi';
+import { useAiKeys } from '~/composables/useAiKeys';
 import { MAX_PDF_STUDIO_FILES, getPdfStudioTool, sanitizeFilename } from '~~/shared/utils/pdf-studio';
 import { verifyFileMagicSignature } from '~/utils/pdf-files';
 
@@ -660,6 +736,8 @@ const route = useRoute();
 const toast = useToast();
 const engine = usePdfEngine();
 const { consumeStagedFiles } = usePdfStudioHandoff();
+const { isAiConfigured, activeAiProvider, activeAiModel, refreshAiConfig } = useMailAi();
+const aiKeys = useAiKeys();
 
 const toolId = computed(() => String(route.params.tool || ''));
 const toolMeta = computed(() => getPdfStudioTool(toolId.value));
@@ -692,10 +770,18 @@ const excelOptions = reactive({
   format: 'xlsx' as 'xlsx' | 'csv',
   sheetMode: 'multi_sheet' as 'multi_sheet' | 'single_sheet',
   tableOnly: false,
+  ocrMode: 'auto' as 'auto' | 'always' | 'never',
+  rangeStr: '',
+  useAiCleanup: false,
 });
 const excelResult = ref<PdfToExcelResult | null>(null);
 
-const wordPreserveBreaks = ref(true);
+const wordOptions = reactive({
+  preservePageBreaks: true,
+  ocrMode: 'auto' as 'auto' | 'always' | 'never',
+  includeImages: true,
+  rangeStr: '',
+});
 const wordStats = ref<PdfToWordResult | null>(null);
 
 const imageExportOptions = reactive({
@@ -784,6 +870,7 @@ onBeforeUnmount(() => {
 });
 
 onMounted(async () => {
+  await refreshAiConfig();
   const staged = consumeStagedFiles();
   if (staged && staged.files.length > 0) {
     await handleFilesAdded(staged.files);
@@ -1136,9 +1223,30 @@ async function executeCurrentAction() {
       compressionStats.value = res.stats;
       engine.downloadBlob(res.blob, `${baseName}_compressed.pdf`);
     } else if (firstFile && toolId.value === 'pdf-to-excel') {
+      let aiConfig: { provider: string; model: string; apiKey: string } | null = null;
+      if (excelOptions.useAiCleanup && isAiConfigured.value && activeAiProvider.value && activeAiModel.value) {
+        const key = await aiKeys.getKey(activeAiProvider.value);
+        if (key) {
+          aiConfig = {
+            provider: activeAiProvider.value,
+            model: activeAiModel.value,
+            apiKey: key,
+          };
+        }
+      }
+      const selectedExcelPages = excelOptions.rangeStr.trim()
+        ? engine.parsePageRange(excelOptions.rangeStr, singleFileItem.value?.numPages || 1).map(i => i + 1)
+        : undefined;
       const res = await engine.pdfToExcel(
         firstFile,
-        { format: excelOptions.format, sheetMode: excelOptions.sheetMode, tableOnly: excelOptions.tableOnly },
+        {
+          format: excelOptions.format,
+          sheetMode: excelOptions.sheetMode,
+          tableOnly: excelOptions.tableOnly,
+          ocrMode: excelOptions.ocrMode,
+          selectedPages: selectedExcelPages,
+          aiConfig,
+        },
         signal
       );
       excelResult.value = res;
@@ -1150,7 +1258,19 @@ async function executeCurrentAction() {
         : new Blob([new Uint8Array(res.data)], { type: mime });
       engine.downloadBlob(blob, res.filename);
     } else if (firstFile && toolId.value === 'pdf-to-word') {
-      const res = await engine.pdfToWord(firstFile, { preservePageBreaks: wordPreserveBreaks.value }, signal);
+      const selectedWordPages = wordOptions.rangeStr.trim()
+        ? engine.parsePageRange(wordOptions.rangeStr, singleFileItem.value?.numPages || 1).map(i => i + 1)
+        : undefined;
+      const res = await engine.pdfToWord(
+        firstFile,
+        {
+          preservePageBreaks: wordOptions.preservePageBreaks,
+          ocrMode: wordOptions.ocrMode,
+          includeImages: wordOptions.includeImages,
+          selectedPages: selectedWordPages,
+        },
+        signal
+      );
       wordStats.value = res;
       engine.downloadBlob(res.blob, res.filename);
     } else if (firstFile && toolId.value === 'pdf-to-image') {
