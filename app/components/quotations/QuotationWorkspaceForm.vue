@@ -1136,13 +1136,18 @@ onUnmounted(() => {
               <span class="text-[9px] font-extrabold uppercase text-slate-500 dark:text-zinc-400">GSTIN</span>
               <input v-model="customer.gstin" type="text" placeholder="15-digit GSTIN" class="h-7 rounded-md border border-slate-300 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 px-2 font-mono text-[11px] font-bold uppercase text-slate-900 dark:text-zinc-100 outline-none focus:border-blue-600 focus:bg-white dark:focus:bg-zinc-900" />
             </label>
-            <label class="flex flex-col gap-0.5">
+            <label class="@2xs:col-span-2 flex flex-col gap-0.5">
               <span class="text-[9px] font-extrabold uppercase text-slate-500 dark:text-zinc-400">State</span>
               <input v-model="customer.state" type="text" placeholder="Auto from GSTIN" class="h-7 rounded-md border border-slate-300 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 px-2 text-[11px] font-bold text-slate-900 dark:text-zinc-100 outline-none focus:border-blue-600 focus:bg-white dark:focus:bg-zinc-900" />
             </label>
-            <label class="flex flex-col gap-0.5">
-              <span class="text-[9px] font-extrabold uppercase text-slate-500 dark:text-zinc-400">Address</span>
-              <input v-model="customer.address" type="text" placeholder="Billing / Site address" class="h-7 rounded-md border border-slate-300 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 px-2 text-[11px] font-bold text-slate-900 dark:text-zinc-100 outline-none focus:border-blue-600 focus:bg-white dark:focus:bg-zinc-900" />
+            <label class="@2xs:col-span-2 flex flex-col gap-0.5">
+              <span class="text-[9px] font-extrabold uppercase text-slate-500 dark:text-zinc-400">Address (Multi-line)</span>
+              <textarea
+                v-model="customer.address"
+                rows="2"
+                placeholder="Street / Area&#10;City - PIN, State"
+                class="w-full rounded-md border border-slate-300 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 px-2 py-1 text-[11px] font-bold text-slate-900 dark:text-zinc-100 outline-none focus:border-blue-600 focus:bg-white dark:focus:bg-zinc-900 resize-y"
+              />
             </label>
           </div>
 

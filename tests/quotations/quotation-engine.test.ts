@@ -182,7 +182,10 @@ describe('Dynamic Quotation PDF, DOCX & Excel Converters', () => {
     state: 'Maharashtra',
     pincode: '411018',
     gst_number: '27AABCU9603R1ZM',
+    pan_number: 'AABCU9603R',
     phone_number: '+91 9876543210',
+    email: 'sales@apexelectrical.example',
+    website: 'www.apexelectrical.example',
   };
 
   it('generates valid PDF, DOCX, and XLSX buffers for hierarchical Panel Board BOQ', async () => {
@@ -304,5 +307,88 @@ describe('Dynamic Quotation PDF, DOCX & Excel Converters', () => {
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(xlsxBuf as any);
     assert.equal(wb.getWorksheet('Quotation')?.getCell('A1').value, 'Apex Electrical Engineering');
+  });
+
+  it('safely handles PNG/GIF/malformed-SVG logos, 3-digit hex, codeBlock, links, and valid OOXML headers in PDF & DOCX', async () => {
+    const { getColoredBadgePngFallback } = await import('../../server/utils/quotations/quotation-letterhead.ts');
+    const pngLogo = `data:image/png;base64,${getColoredBadgePngFallback('#1D4ED8').toString('base64')}`;
+    const gifLogo = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+    const malformedSvgLogo = `data:image/svg+xml;base64,${Buffer.from('<svg><rect/></svg>').toString('base64')}`;
+
+    const edgeDoc = {
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          content: [
+            { type: 'text', text: 'ShortHex', marks: [{ type: 'textStyle', attrs: { color: '#abc', fontSize: '14px' } }] },
+            { type: 'text', text: 'InlineCode', marks: [{ type: 'code' }] },
+            { type: 'text', text: 'BothDeco', marks: [{ type: 'underline' }, { type: 'strike' }] },
+            { type: 'text', text: 'TelLink', marks: [{ type: 'link', attrs: { href: 'tel:+919876543210' } }] },
+          ],
+        },
+        {
+          type: 'codeBlock',
+          content: [{ type: 'text', text: 'SPEC: 415V 3-Phase' }],
+        },
+        {
+          type: 'orderedList',
+          attrs: { start: 3 },
+          content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Third item' }] }] }],
+        },
+        {
+          type: 'table',
+          attrs: { tableMode: 'plain' },
+          content: [
+            {
+              type: 'tableRow',
+              content: [
+                { type: 'tableHeader', attrs: { background: '#1e293b' }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'DarkHdr' }] }] },
+                { type: 'tableHeader', attrs: { background: '#def', textColor: '#123' }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'ShortHexHdr' }] }] },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    const baseQuote = {
+      quotation_no: 'QT/2026-27/0100',
+      doc_kind: 'PROPOSAL',
+      issue_date: '2026-12-15',
+      subject: 'Edge Case Audit Test',
+      customer_snapshot: { name: 'Tester', address: 'Line 1\nLine 2' },
+      body_doc: edgeDoc,
+      summary_config: { enabled: false, currency: 'INR', show_gst_breakdown: false, gst_mode: 'none', gst_rate: 18, subtotal_override: null, tax_amount: null, grand_total: null, amount_in_words: false },
+    };
+
+    const firmPng = { ...sampleFirm, logo_url: pngLogo, msme_number: 'UDYAM-MH-01-0001' };
+    const firmGif = { ...sampleFirm, logo_url: gifLogo };
+    const firmBadSvg = { ...sampleFirm, logo_url: malformedSvgLogo };
+
+    const [pdfPng, docxPng, pdfGif, pdfBadSvg, docxBadSvg] = await Promise.all([
+      exportQuotationToPdfBuffer(baseQuote, firmPng),
+      exportQuotationToDocxBuffer(baseQuote, firmPng),
+      exportQuotationToPdfBuffer(baseQuote, firmGif),
+      exportQuotationToPdfBuffer(baseQuote, firmBadSvg),
+      exportQuotationToDocxBuffer(baseQuote, firmBadSvg),
+    ]);
+
+    assert.equal(pdfPng.subarray(0, 5).toString('utf8'), '%PDF-');
+    assert.equal(pdfGif.subarray(0, 5).toString('utf8'), '%PDF-');
+    assert.equal(pdfBadSvg.subarray(0, 5).toString('utf8'), '%PDF-');
+    assert.equal(docxPng.subarray(0, 2).toString('utf8'), 'PK');
+    assert.equal(docxBadSvg.subarray(0, 2).toString('utf8'), 'PK');
+
+    const JSZip = (await import('jszip')).default;
+    const zip = await JSZip.loadAsync(docxPng);
+    const docXml = await zip.file('word/document.xml')?.async('string');
+    assert.ok(docXml?.includes('SPEC: 415V 3-Phase'), 'codeBlock content should be present in DOCX');
+    assert.ok(docXml?.includes('w:hyperlink'), 'link mark should emit ExternalHyperlink in DOCX');
+    const hdrFiles = Object.keys(zip.files).filter(f => /^word\/header\d+\.xml$/.test(f));
+    for (const f of hdrFiles) {
+      const xml = await zip.file(f)!.async('string');
+      assert.ok(xml.includes('<w:p'), `${f} must contain at least one paragraph for OOXML validity`);
+    }
   });
 });

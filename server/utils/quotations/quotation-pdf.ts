@@ -3,8 +3,21 @@ import pdfMake from 'pdfmake';
 import { dejavuVfs } from '../accounting/vfs-dejavu-fonts';
 import { registerPdfMakeFonts } from '../../../shared/utils/pdfmake-fonts';
 import { formatDate } from '../../../shared/utils/date-format';
-import { formatInrNumber, type ProseMirrorNode } from '../../../shared/utils/quotation-doc';
+import { formatInrNumber, isSafeLinkHref, type ProseMirrorNode } from '../../../shared/utils/quotation-doc';
 import { resolveQuotationTotals } from './quotation-summary';
+import {
+  buildBrandMonogramSvg,
+  buildCornerWatermarkSvg,
+  buildVectorIconSvg,
+  extractFirmLetterheadProfile,
+  extractSafeSvgLogoMarkup,
+  getKindTheme,
+  isDarkHexColor,
+  type FirmLetterheadProfile,
+  type FirmStatutoryBadge,
+  type LetterheadIconName,
+  type LetterheadTheme,
+} from './quotation-letterhead';
 
 async function createQuotationPdfBuffer(docDefinition: any): Promise<Buffer> {
   if (!docDefinition.defaultStyle) docDefinition.defaultStyle = {};
@@ -30,12 +43,13 @@ function inlineNodeToPdfRun(node: ProseMirrorNode): any {
   const text = node.text || '';
   const marks = node.marks || [];
   const run: any = { text };
+  const decorations = new Set<string>();
 
   for (const m of marks) {
     if (m.type === 'bold') run.bold = true;
     if (m.type === 'italic') run.italics = true;
-    if (m.type === 'underline') run.decoration = 'underline';
-    if (m.type === 'strike') run.decoration = 'lineThrough';
+    if (m.type === 'underline') decorations.add('underline');
+    if (m.type === 'strike') decorations.add('lineThrough');
     if (m.type === 'code') {
       run.background = '#F1F5F9';
       run.color = '#0F172A';
@@ -51,11 +65,17 @@ function inlineNodeToPdfRun(node: ProseMirrorNode): any {
         }
       }
     }
-    if (m.type === 'link' && m.attrs?.href) {
-      run.link = m.attrs.href;
-      run.color = '#2563EB';
-      run.decoration = 'underline';
+    if (m.type === 'link' && isSafeLinkHref(m.attrs?.href)) {
+      run.link = String(m.attrs!.href).trim();
+      if (!run.color) run.color = '#2563EB';
+      decorations.add('underline');
     }
+  }
+
+  if (decorations.size === 1) {
+    run.decoration = Array.from(decorations)[0];
+  } else if (decorations.size > 1) {
+    run.decoration = Array.from(decorations);
   }
   return run;
 }
@@ -67,22 +87,28 @@ function blockToPdfInlineRuns(node: ProseMirrorNode): any[] {
   return node.content.map(inlineNodeToPdfRun);
 }
 
-function renderListToPdf(listNode: ProseMirrorNode, ordered: boolean, depth = 0): any {
+function renderListToPdf(listNode: ProseMirrorNode, ordered: boolean, theme: LetterheadTheme, depth = 0): any {
   const items = (listNode.content || []).filter(n => n.type === 'listItem');
   const renderedItems = items.map((item) => {
-    const subBlocks = (item.content || []).map(child => {
-      if (child.type === 'bulletList') return renderListToPdf(child, false, depth + 1);
-      if (child.type === 'orderedList') return renderListToPdf(child, true, depth + 1);
-      return convertBlockNodeToPdf(child);
-    }).flat();
+    const subBlocks = (item.content || [])
+      .map((child) => {
+        if (child.type === 'bulletList') return renderListToPdf(child, false, theme, depth + 1);
+        if (child.type === 'orderedList') return renderListToPdf(child, true, theme, depth + 1);
+        return convertBlockNodeToPdf(child, theme);
+      })
+      .flat();
 
     if (subBlocks.length === 1) return subBlocks[0];
     return { stack: subBlocks, margin: [0, 1, 0, 2] };
   });
 
   if (ordered) {
+    const startNum = typeof listNode.attrs?.start === 'number' && listNode.attrs.start > 1
+      ? Math.floor(listNode.attrs.start)
+      : undefined;
     return {
       ol: renderedItems,
+      ...(startNum ? { start: startNum } : {}),
       margin: [depth > 0 ? 10 : 4, 2, 0, 4],
       type: depth % 2 === 1 ? 'lower-alpha' : 'decimal',
     };
@@ -93,18 +119,16 @@ function renderListToPdf(listNode: ProseMirrorNode, ordered: boolean, depth = 0)
   };
 }
 
-function renderTableToPdf(tableNode: ProseMirrorNode): any {
+function renderTableToPdf(tableNode: ProseMirrorNode, theme: LetterheadTheme): any {
   const rows = (tableNode.content || []).filter(n => n.type === 'tableRow');
   if (rows.length === 0) return { text: '' };
 
-  // Compute physical column count accounting for colspan on row 0
   let colCount = 0;
   for (const cell of rows[0]!.content || []) {
     colCount += Number(cell.attrs?.colspan || 1);
   }
   if (colCount <= 0) colCount = 1;
 
-  // Build proportional widths from stored colwidth or smart defaults
   const firstRowCells = rows[0]!.content || [];
   const rawWidths: Array<number | null> = [];
   for (const cell of firstRowCells) {
@@ -126,7 +150,6 @@ function renderTableToPdf(tableNode: ProseMirrorNode): any {
     if (widths.every(w => w === 'auto')) widths[0] = '*';
   }
 
-  // Track occupied grid slots for rowspan/colspan placeholder cells required by pdfmake
   const occupied: boolean[][] = Array.from({ length: rows.length }, () => Array(colCount).fill(false));
   const body: any[][] = [];
 
@@ -165,24 +188,35 @@ function renderTableToPdf(tableNode: ProseMirrorNode): any {
         }
       }
 
-      const cellStack = (cell.content || []).map(child => convertBlockNodeToPdf(child, true)).flat();
+      const cellStack = (cell.content || []).map(child => convertBlockNodeToPdf(child, theme, true)).flat();
       const alignAttr = cell.attrs?.textAlign || cell.content?.[0]?.attrs?.textAlign;
-      const customBg = typeof cell.attrs?.background === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(cell.attrs.background)
-        ? cell.attrs.background
-        : undefined;
-      const customTextColor = typeof cell.attrs?.textColor === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(cell.attrs.textColor)
-        ? cell.attrs.textColor
-        : undefined;
+      const customBg =
+        typeof cell.attrs?.background === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(cell.attrs.background)
+          ? cell.attrs.background
+          : undefined;
+      const customTextColor =
+        typeof cell.attrs?.textColor === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(cell.attrs.textColor)
+          ? cell.attrs.textColor
+          : undefined;
+
+      const isDarkCustomBg = isDarkHexColor(customBg);
+      const effectiveTextColor = customTextColor || (isDarkCustomBg ? '#FFFFFF' : undefined);
 
       const cellStyle: Record<string, any> = isHeader
-        ? { fillColor: '#0F172A', color: '#FFFFFF', bold: true, fontSize: 8.5 }
+        ? {
+            fillColor: customBg || theme.softBg,
+            color: effectiveTextColor || theme.deepAccent,
+            bold: true,
+            fontSize: 8.2,
+            characterSpacing: 0.25,
+          }
         : isSectionHeader
-          ? { fillColor: customBg || '#F1F5F9', bold: true, color: customTextColor || '#0F172A' }
+          ? { fillColor: customBg || '#F1F5F9', bold: true, color: effectiveTextColor || '#0F172A' }
           : isTotalRow
-            ? { fillColor: customBg || '#F8FAFC', bold: true, color: customTextColor || '#0F172A' }
+            ? { fillColor: customBg || theme.softBg, bold: true, color: effectiveTextColor || theme.deepAccent }
             : {
-                ...(customBg ? { fillColor: customBg } : {}),
-                ...(customTextColor ? { color: customTextColor } : {}),
+                ...(customBg ? { fillColor: customBg } : r % 2 === 0 ? { fillColor: theme.subtleBg } : {}),
+                ...(effectiveTextColor ? { color: effectiveTextColor } : {}),
               };
 
       const pdfCell: any = {
@@ -211,10 +245,10 @@ function renderTableToPdf(tableNode: ProseMirrorNode): any {
       body,
     },
     layout: {
-      hLineWidth: () => 0.6,
-      vLineWidth: () => 0.6,
-      hLineColor: () => '#CBD5E1',
-      vLineColor: () => '#CBD5E1',
+      hLineWidth: (i: number) => (i === 1 ? 1 : 0.45),
+      vLineWidth: (i: number, node: any) => (i === 0 || i === node.table.widths.length ? 0.5 : 0.35),
+      hLineColor: (i: number) => (i === 1 ? theme.strongBorder : '#E2E8F0'),
+      vLineColor: (i: number, node: any) => (i === 0 || i === node.table.widths.length ? '#CBD5E1' : '#F1F5F9'),
       paddingLeft: () => 2,
       paddingRight: () => 2,
       paddingTop: () => 2,
@@ -224,7 +258,7 @@ function renderTableToPdf(tableNode: ProseMirrorNode): any {
   };
 }
 
-function convertBlockNodeToPdf(node: ProseMirrorNode, insideCell = false): any[] {
+function convertBlockNodeToPdf(node: ProseMirrorNode, theme: LetterheadTheme, insideCell = false): any[] {
   switch (node.type) {
     case 'paragraph': {
       const align = node.attrs?.textAlign;
@@ -254,11 +288,11 @@ function convertBlockNodeToPdf(node: ProseMirrorNode, insideCell = false): any[]
       ];
     }
     case 'bulletList':
-      return [renderListToPdf(node, false)];
+      return [renderListToPdf(node, false, theme)];
     case 'orderedList':
-      return [renderListToPdf(node, true)];
+      return [renderListToPdf(node, true, theme)];
     case 'blockquote': {
-      const inner = (node.content || []).map(c => convertBlockNodeToPdf(c, true)).flat();
+      const inner = (node.content || []).map(c => convertBlockNodeToPdf(c, theme, true)).flat();
       return [
         {
           table: {
@@ -268,7 +302,7 @@ function convertBlockNodeToPdf(node: ProseMirrorNode, insideCell = false): any[]
           layout: {
             vLineWidth: (i: number) => (i === 0 ? 2.5 : 0),
             hLineWidth: () => 0,
-            vLineColor: () => '#64748B',
+            vLineColor: () => theme.highlight,
           },
           margin: [0, 4, 0, 6],
         },
@@ -290,61 +324,219 @@ function convertBlockNodeToPdf(node: ProseMirrorNode, insideCell = false): any[]
     case 'horizontalRule':
       return [
         {
-          canvas: [{ type: 'line', x1: 0, y1: 0, x2: 515, y2: 0, lineWidth: 0.75, lineColor: '#CBD5E1' }],
+          canvas: [{ type: 'line', x1: 0, y1: 0, x2: 531, y2: 0, lineWidth: 0.75, lineColor: '#CBD5E1' }],
           margin: [0, 6, 0, 6],
         },
       ];
     case 'pageBreak':
       return [{ text: '', pageBreak: 'before' }];
     case 'image': {
-      const src = node.attrs?.src;
-      if (typeof src === 'string' && src.startsWith('data:image/')) {
-        return [{ image: src, fit: [480, 260], margin: [0, 6, 0, 6] }];
+      const src = typeof node.attrs?.src === 'string' ? node.attrs.src.trim() : '';
+      const imgFit = insideCell ? [150, 95] : [480, 260];
+      if (/^data:image\/(png|jpeg|jpg);base64,/i.test(src)) {
+        return [{ image: src, fit: imgFit, margin: [0, 4, 0, 4] }];
       }
-      return [{ text: `[Image: ${node.attrs?.alt || src || 'Attached'}]`, italics: true, color: '#64748B', fontSize: 8.5 }];
+      const svgMatch = src.match(/^data:image\/svg\+xml;base64,([a-zA-Z0-9+/=\s]+)$/i);
+      if (svgMatch?.[1]) {
+        const safeSvg = extractSafeSvgLogoMarkup(svgMatch[1].replace(/\s+/g, ''));
+        if (safeSvg) {
+          return [{ svg: safeSvg, fit: imgFit, margin: [0, 4, 0, 4] }];
+        }
+      }
+      return [{ text: `[Image: ${node.attrs?.alt || 'Attached'}]`, italics: true, color: '#64748B', fontSize: 8.5 }];
     }
     case 'table':
-      return [renderTableToPdf(node)];
+      return [renderTableToPdf(node, theme)];
     default:
       return [];
   }
 }
 
-function getKindTitle(kind?: string): string {
-  const map: Record<string, string> = {
-    QUOTATION: 'QUOTATION',
-    ESTIMATE: 'ESTIMATE',
-    RATE_SCHEDULE: 'RATE SCHEDULE',
-    PROPOSAL: 'COMMERCIAL PROPOSAL',
+function buildPdfLogoNode(firmProfile: FirmLetterheadProfile, theme: LetterheadTheme) {
+  let inner: any = null;
+  if (firmProfile.logo) {
+    if (firmProfile.logo.ext === 'svg') {
+      const safeSvg = extractSafeSvgLogoMarkup(firmProfile.logo.base64);
+      if (safeSvg) {
+        inner = { svg: safeSvg, width: 42, height: 42 };
+      }
+    } else if (firmProfile.logo.ext === 'png' || firmProfile.logo.ext === 'jpg') {
+      inner = { image: firmProfile.logo.dataUri, fit: [42, 42] };
+    }
+  }
+  if (!inner) {
+    inner = {
+      svg: buildBrandMonogramSvg(firmProfile.initials, theme.accent, theme.highlight, theme.warmAccent),
+      width: 42,
+      height: 42,
+    };
+  }
+  return {
+    width: 52,
+    stack: [{ ...inner, margin: [0, 1, 0, 0] }],
   };
-  return map[String(kind || '').toUpperCase()] || 'QUOTATION';
+}
+
+function buildPdfStatutoryPill(badge: FirmStatutoryBadge, theme: LetterheadTheme) {
+  const palette =
+    badge.tone === 'amber'
+      ? { fill: theme.warmSoft, border: theme.warmBorder, labelColor: theme.warmInk, valColor: '#78350F' }
+      : badge.tone === 'cyan'
+        ? { fill: '#ECFEFF', border: '#A5F3FC', labelColor: '#0E7490', valColor: '#155E75' }
+        : { fill: '#FFFFFF', border: theme.strongBorder, labelColor: theme.accent, valColor: '#0F172A' };
+
+  return {
+    width: 'auto',
+    table: {
+      widths: ['auto'],
+      body: [
+        [
+          {
+            text: [
+              { text: `${badge.label}: `, bold: true, color: palette.labelColor },
+              { text: badge.value, bold: true, color: palette.valColor },
+            ],
+            fontSize: 6.9,
+            fillColor: palette.fill,
+            margin: [4, 1.5, 4, 1.5],
+          },
+        ],
+      ],
+    },
+    layout: {
+      hLineWidth: () => 0.5,
+      vLineWidth: () => 0.5,
+      hLineColor: () => palette.border,
+      vLineColor: () => palette.border,
+      paddingLeft: () => 1,
+      paddingRight: () => 1,
+      paddingTop: () => 0.5,
+      paddingBottom: () => 0.5,
+    },
+    margin: [0, 0, 5, 0],
+  };
+}
+
+function buildPdfStatutoryRows(badges: FirmStatutoryBadge[], theme: LetterheadTheme) {
+  if (badges.length === 0) return [];
+  const rows: any[] = [];
+  for (let i = 0; i < badges.length; i += 3) {
+    rows.push({
+      columns: badges.slice(i, i + 3).map(b => buildPdfStatutoryPill(b, theme)),
+      margin: [0, i === 0 ? 4 : 2.5, 0, 0],
+    });
+  }
+  return rows;
+}
+
+function pdfContactChip(icon: LetterheadIconName, text: string, iconColor: string, textColor = '#334155', bold = false) {
+  return {
+    width: 'auto',
+    columns: [
+      { svg: buildVectorIconSvg(icon, iconColor), width: 8.5, height: 8.5, margin: [0, 1, 3.5, 0] },
+      { text, fontSize: 7.5, color: textColor, bold, width: 'auto' },
+    ],
+    margin: [0, 0, 14, 0],
+  };
 }
 
 export async function exportQuotationToPdfBuffer(quotation: any, firm: any): Promise<Buffer> {
-  const firmName = String(firm?.name || firm?.legal_name || 'Company');
-  const activeLoc =
-    firm?.locations?.find((l: any) => l.gst_number && l.gst_number === quotation.firm_gstin) ||
-    firm?.locations?.find((l: any) => l.is_default) ||
-    firm?.locations?.[0];
-
-  const firmAddress = activeLoc?.address || firm?.address || '';
-  const firmCityState = [activeLoc?.city || firm?.city, activeLoc?.state || firm?.state, activeLoc?.pincode || firm?.pincode]
-    .filter(Boolean)
-    .join(', ');
-  const firmGstin = quotation.firm_gstin || activeLoc?.gst_number || firm?.gst_number || '';
-  const firmContact = [firm?.phone_number ? `Ph: ${firm.phone_number}` : '', firm?.email ? `Email: ${firm.email}` : '']
-    .filter(Boolean)
-    .join('  |  ');
+  const firmProfile = extractFirmLetterheadProfile(quotation, firm);
+  const firmName = firmProfile.firmName;
+  const kindTheme = getKindTheme(quotation.doc_kind);
 
   const cust = quotation.customer_snapshot || {};
   const issueDateStr = formatDate(quotation.issue_date, quotation.issue_date || '');
   const validUntilStr = quotation.valid_until ? formatDate(quotation.valid_until, quotation.valid_until) : '';
   const revLabel = quotation.revision_no > 0 ? ` (Rev ${quotation.revision_no})` : '';
 
+  const recipientPrimary = String(cust.company || cust.name || 'Valued Customer').trim();
+  const recipientAttn = cust.attention
+    ? String(cust.attention).trim()
+    : cust.company && cust.name && cust.company.trim() !== cust.name.trim()
+      ? String(cust.name).trim()
+      : '';
+  const addressLines = String(cust.address || '')
+    .split(/\r?\n/)
+    .map(l => l.trim())
+    .filter(Boolean);
+  if (
+    cust.state &&
+    !addressLines.some(l => l.toLowerCase().includes(String(cust.state).trim().toLowerCase()))
+  ) {
+    addressLines.push(String(cust.state).trim());
+  }
+  const recipientMetaLine = [
+    cust.phone ? `Ph: ${cust.phone}` : '',
+    cust.email ? `Email: ${cust.email}` : '',
+    cust.gstin ? `GSTIN: ${cust.gstin}` : '',
+  ]
+    .filter(Boolean)
+    .join('  •  ');
+
+  // 2-Row Overflow-Safe Contact Stack (Row 1: Full-width Address, Row 2: Direct Channels)
+  const directContactChips: any[] = [];
+  if (firmProfile.phone) {
+    directContactChips.push(pdfContactChip('phone', firmProfile.phone, kindTheme.iconColors.phone, '#0F172A', true));
+  }
+  if (firmProfile.email) {
+    directContactChips.push(pdfContactChip('mail', firmProfile.email, kindTheme.iconColors.mail, '#334155'));
+  }
+  if (firmProfile.website) {
+    directContactChips.push(pdfContactChip('globe', firmProfile.website, kindTheme.iconColors.globe, kindTheme.accent, true));
+  }
+
+  const contactStripStack: any[] = [];
+  if (firmProfile.fullAddress) {
+    contactStripStack.push({
+      columns: [
+        { svg: buildVectorIconSvg('pin', kindTheme.iconColors.pin), width: 8.5, height: 8.5, margin: [0, 1, 4, 0] },
+        { text: firmProfile.fullAddress, fontSize: 7.5, color: '#334155', width: '*', lineHeight: 1.25 },
+      ],
+      margin: [0, 0, 0, directContactChips.length > 0 ? 3 : 0],
+    });
+  }
+  if (directContactChips.length > 0) {
+    contactStripStack.push({
+      columns: directContactChips,
+    });
+  }
+
+  const rawSpecRows: Array<{ icon: LetterheadIconName; iconColor: string; label: string; value: string; valueColor: string; valueSize: number; valueBold: boolean }> = [
+    { icon: 'hash', iconColor: kindTheme.accent, label: 'REFERENCE', value: `${quotation.quotation_no || 'DRAFT'}${revLabel}`, valueColor: kindTheme.accent, valueSize: 8.5, valueBold: true },
+    { icon: 'calendar', iconColor: kindTheme.highlight, label: 'ISSUE DATE', value: issueDateStr, valueColor: '#0F172A', valueSize: 8.5, valueBold: true },
+  ];
+  if (validUntilStr) {
+    rawSpecRows.push({ icon: 'clock', iconColor: kindTheme.warmAccent, label: 'VALID UNTIL', value: validUntilStr, valueColor: '#334155', valueSize: 8.3, valueBold: true });
+  }
+  if (quotation.reference) {
+    rawSpecRows.push({ icon: 'doc', iconColor: '#475569', label: 'YOUR RFQ / REF', value: String(quotation.reference), valueColor: '#334155', valueSize: 8.2, valueBold: false });
+  }
+  const metaSpecRows: any[][] = rawSpecRows.map((row, idx) => {
+    const zebraFill = idx % 2 === 0 ? kindTheme.subtleBg : undefined;
+    return [
+      {
+        columns: [
+          { svg: buildVectorIconSvg(row.icon, row.iconColor), width: 7.5, height: 7.5, margin: [0, 1.5, 3, 0] },
+          { text: row.label, fontSize: 6.8, bold: true, color: '#64748B', characterSpacing: 0.5 },
+        ],
+        ...(zebraFill ? { fillColor: zebraFill } : {}),
+      },
+      {
+        text: row.value,
+        fontSize: row.valueSize,
+        bold: row.valueBold,
+        color: row.valueColor,
+        alignment: 'right',
+        ...(zebraFill ? { fillColor: zebraFill } : {}),
+      },
+    ];
+  });
+
   const bodyNodes: any[] = [];
   const docContent = quotation.body_doc?.content || [];
   for (const node of docContent) {
-    bodyNodes.push(...convertBlockNodeToPdf(node));
+    bodyNodes.push(...convertBlockNodeToPdf(node, kindTheme));
   }
 
   const resolvedTotals = resolveQuotationTotals(quotation.body_doc, quotation.summary_config);
@@ -353,29 +545,30 @@ export async function exportQuotationToPdfBuffer(quotation: any, firm: any): Pro
   if (resolvedTotals.enabled) {
     const curPrefix = resolvedTotals.currency === 'INR' ? '₹ ' : `${resolvedTotals.currency} `;
     const summaryBody: any[][] = [
-      [{ text: 'Taxable / Subtotal', bold: true }, { text: `${curPrefix}${formatInrNumber(resolvedTotals.subtotal)}`, alignment: 'right' }],
+      [{ text: 'Taxable / Subtotal', bold: true, color: '#334155' }, { text: `${curPrefix}${formatInrNumber(resolvedTotals.subtotal)}`, alignment: 'right', color: '#0F172A' }],
     ];
     if (resolvedTotals.cgst > 0 || resolvedTotals.sgst > 0) {
       summaryBody.push(
-        [{ text: 'CGST' }, { text: `${curPrefix}${formatInrNumber(resolvedTotals.cgst)}`, alignment: 'right' }],
-        [{ text: 'SGST' }, { text: `${curPrefix}${formatInrNumber(resolvedTotals.sgst)}`, alignment: 'right' }]
+        [{ text: 'CGST', color: '#475569' }, { text: `${curPrefix}${formatInrNumber(resolvedTotals.cgst)}`, alignment: 'right', color: '#0F172A' }],
+        [{ text: 'SGST', color: '#475569' }, { text: `${curPrefix}${formatInrNumber(resolvedTotals.sgst)}`, alignment: 'right', color: '#0F172A' }]
       );
     }
     if (resolvedTotals.igst > 0) {
-      summaryBody.push([{ text: 'IGST' }, { text: `${curPrefix}${formatInrNumber(resolvedTotals.igst)}`, alignment: 'right' }]);
+      summaryBody.push([{ text: 'IGST', color: '#475569' }, { text: `${curPrefix}${formatInrNumber(resolvedTotals.igst)}`, alignment: 'right', color: '#0F172A' }]);
     }
     summaryBody.push([
-      { text: 'Grand Total', bold: true, fillColor: '#0F172A', color: '#FFFFFF' },
-      { text: `${curPrefix}${formatInrNumber(resolvedTotals.grandTotal)}`, bold: true, alignment: 'right', fillColor: '#0F172A', color: '#FFFFFF' },
+      { text: 'Grand Total', bold: true, fillColor: kindTheme.softBg, color: kindTheme.deepAccent, fontSize: 9.5 },
+      { text: `${curPrefix}${formatInrNumber(resolvedTotals.grandTotal)}`, bold: true, alignment: 'right', fillColor: kindTheme.softBg, color: kindTheme.deepAccent, fontSize: 9.5 },
     ]);
 
     summaryNodes.push({
+      unbreakable: true,
       columns: [
         {
           width: '*',
           text: resolvedTotals.amountInWords ? `Amount in Words:\n${resolvedTotals.amountInWords}` : '',
           fontSize: 8.5,
-          color: '#334155',
+          color: '#475569',
           margin: [0, 4, 12, 0],
         },
         {
@@ -385,9 +578,9 @@ export async function exportQuotationToPdfBuffer(quotation: any, firm: any): Pro
             body: summaryBody,
           },
           layout: {
-            hLineWidth: () => 0.6,
-            vLineWidth: () => 0.6,
-            hLineColor: () => '#CBD5E1',
+            hLineWidth: (i: number, node: any) => (i === node.table.body.length - 1 || i === node.table.body.length ? 1 : 0.5),
+            vLineWidth: () => 0.5,
+            hLineColor: (i: number, node: any) => (i >= node.table.body.length - 1 ? kindTheme.accent : '#CBD5E1'),
             vLineColor: () => '#CBD5E1',
           },
         },
@@ -396,105 +589,296 @@ export async function exportQuotationToPdfBuffer(quotation: any, firm: any): Pro
     });
   }
 
+  // Option A Executive Tri-Tone Letterhead Card
+  const letterheadTableBody: any[][] = [
+    [
+      {
+        fillColor: kindTheme.softBg,
+        margin: [10, 9, 10, 8],
+        columns: [
+          buildPdfLogoNode(firmProfile, kindTheme),
+          {
+            width: '*',
+            stack: [
+              { text: firmName.toUpperCase(), fontSize: 16.5, bold: true, color: '#0F172A', characterSpacing: 0.45, lineHeight: 1.05 },
+              ...(firmProfile.tagline
+                ? [{ text: firmProfile.tagline, fontSize: 8.2, bold: true, color: kindTheme.accent, margin: [0, 2, 0, 0] }]
+                : []),
+              ...buildPdfStatutoryRows(firmProfile.statutoryBadges, kindTheme),
+            ],
+            margin: [0, 0, 8, 0],
+          },
+          {
+            width: 138,
+            table: {
+              widths: ['*'],
+              body: [
+                [
+                  {
+                    fillColor: '#FFFFFF',
+                    margin: [7, 5, 7, 5],
+                    alignment: 'right',
+                    stack: [
+                      { text: kindTheme.title, fontSize: 11.5, bold: true, color: kindTheme.accent, characterSpacing: 1.1 },
+                      { text: kindTheme.subtitle, fontSize: 6.2, bold: true, color: '#64748B', characterSpacing: 0.7, margin: [0, 1.5, 0, 3] },
+                      {
+                        canvas: [
+                          { type: 'rect', x: 34, y: 0, w: 62, h: 1.6, color: kindTheme.highlight },
+                          { type: 'rect', x: 96, y: 0, w: 26, h: 1.6, color: kindTheme.warmAccent },
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              ],
+            },
+            layout: {
+              hLineWidth: () => 0.6,
+              vLineWidth: (i: number) => (i === 0 ? 2.5 : 0.6),
+              hLineColor: () => kindTheme.border,
+              vLineColor: (i: number) => (i === 0 ? kindTheme.warmAccent : kindTheme.border),
+              paddingLeft: () => 0,
+              paddingRight: () => 0,
+              paddingTop: () => 0,
+              paddingBottom: () => 0,
+            },
+          },
+        ],
+      },
+    ],
+  ];
+
+  if (contactStripStack.length > 0) {
+    letterheadTableBody.push([
+      {
+        fillColor: '#FFFFFF',
+        margin: [10, 5.5, 10, 5.5],
+        stack: contactStripStack,
+      },
+    ]);
+  }
+
   const docDefinition = {
     pageSize: 'A4',
-    pageMargins: [36, 36, 36, 44],
-    defaultStyle: { font: 'DejaVuSans', fontSize: 9.5, color: '#1E293B' },
+    // 34pt top margin gives Page 2+ running header clean clearance above body text
+    pageMargins: [32, 34, 32, 44],
+    defaultStyle: { font: 'DejaVuSans', fontSize: 9.2, color: '#1E293B' },
+    background: (currentPage: number) => {
+      if (currentPage !== 1) return null;
+      return [
+        // Full-bleed Option A Tri-Tone Signature Ribbon (58% Cobalt · 27% Cyan · 15% Warm Amber)
+        {
+          canvas: [
+            { type: 'rect', x: 0, y: 0, w: 345, h: 4.5, color: kindTheme.accent },
+            { type: 'rect', x: 345, y: 0, w: 160, h: 4.5, color: kindTheme.highlight },
+            { type: 'rect', x: 505, y: 0, w: 91, h: 4.5, color: kindTheme.warmAccent },
+          ],
+        },
+        // Light Tri-Tone Geometric Corner Ribbon
+        {
+          svg: buildCornerWatermarkSvg(kindTheme.accent, kindTheme.highlight, kindTheme.warmAccent),
+          width: 170,
+          height: 84,
+          absolutePosition: { x: 426, y: 4.5 },
+        },
+      ];
+    },
+    header: (currentPage: number, pageCount: number) => {
+      if (currentPage === 1) return null;
+      return {
+        margin: [32, 9, 32, 0],
+        stack: [
+          {
+            columns: [
+              { text: `${firmName.toUpperCase()}  •  ${quotation.quotation_no}${revLabel}`, fontSize: 7.2, bold: true, color: kindTheme.accent, characterSpacing: 0.4 },
+              { text: `${recipientPrimary}  |  Page ${currentPage} of ${pageCount}`, alignment: 'right', fontSize: 7.2, color: '#64748B' },
+            ],
+          },
+          {
+            canvas: [
+              { type: 'line', x1: 0, y1: 3, x2: 531, y2: 3, lineWidth: 0.5, lineColor: '#CBD5E1' },
+              { type: 'line', x1: 0, y1: 3, x2: 96, y2: 3, lineWidth: 1.2, lineColor: kindTheme.accent },
+              { type: 'line', x1: 96, y1: 3, x2: 132, y2: 3, lineWidth: 1.2, lineColor: kindTheme.highlight },
+              { type: 'line', x1: 132, y1: 3, x2: 154, y2: 3, lineWidth: 1.2, lineColor: kindTheme.warmAccent },
+            ],
+          },
+        ],
+      };
+    },
     footer: (currentPage: number, pageCount: number) => ({
-      columns: [
-        { text: `${quotation.quotation_no}${revLabel}  •  ${firmName}`, fontSize: 7.5, color: '#64748B', margin: [36, 12, 0, 0] },
-        { text: `Page ${currentPage} of ${pageCount}`, alignment: 'right', fontSize: 7.5, color: '#64748B', margin: [0, 12, 36, 0] },
+      margin: [32, 8, 32, 0],
+      stack: [
+        {
+          canvas: [
+            { type: 'line', x1: 0, y1: 0, x2: 531, y2: 0, lineWidth: 0.45, lineColor: '#CBD5E1' },
+            { type: 'line', x1: 0, y1: 0, x2: 64, y2: 0, lineWidth: 1.3, lineColor: kindTheme.accent },
+            { type: 'line', x1: 64, y1: 0, x2: 92, y2: 0, lineWidth: 1.3, lineColor: kindTheme.highlight },
+            { type: 'line', x1: 92, y1: 0, x2: 108, y2: 0, lineWidth: 1.3, lineColor: kindTheme.warmAccent },
+          ],
+        },
+        {
+          columns: [
+            {
+              width: '*',
+              columns: [
+                { svg: buildVectorIconSvg('shield', kindTheme.accent), width: 7.5, height: 7.5, margin: [0, 1.5, 3, 0] },
+                {
+                  text: [firmName, firmProfile.gstin ? `GSTIN ${firmProfile.gstin}` : '', firmProfile.website || ''].filter(Boolean).join('  •  '),
+                  fontSize: 7.2,
+                  color: '#64748B',
+                },
+              ],
+            },
+            {
+              width: 'auto',
+              text: `${quotation.quotation_no}${revLabel}  |  Page ${currentPage} of ${pageCount}`,
+              alignment: 'right',
+              fontSize: 7.2,
+              color: '#64748B',
+            },
+          ],
+          margin: [0, 3.5, 0, 0],
+        },
       ],
     }),
     content: [
-      // Firm Letterhead Header
+      // 1. Enterprise Option A Executive Tri-Tone Letterhead Card
+      {
+        table: {
+          widths: ['*'],
+          body: letterheadTableBody,
+        },
+        layout: {
+          hLineWidth: (i: number, node: any) =>
+            i === 0 ? 0.6 : i === node.table.body.length ? 1.5 : 0.6,
+          vLineWidth: () => 0.6,
+          hLineColor: (i: number, node: any) =>
+            i === node.table.body.length ? kindTheme.accent : kindTheme.border,
+          vLineColor: () => kindTheme.border,
+          paddingLeft: () => 0,
+          paddingRight: () => 0,
+          paddingTop: () => 0,
+          paddingBottom: () => 0,
+        },
+        margin: [0, 0, 0, 10],
+      },
+      // 2. Executive Split Header: Business Letter "To," Left (58%) + Quotation Spec Grid Right (42%)
       {
         columns: [
           {
             width: '*',
             stack: [
-              { text: firmName.toUpperCase(), fontSize: 15, bold: true, color: '#0F172A' },
-              ...(firmAddress ? [{ text: firmAddress, fontSize: 8.5, color: '#475569', margin: [0, 2, 0, 0] }] : []),
-              ...(firmCityState ? [{ text: firmCityState, fontSize: 8.5, color: '#475569' }] : []),
-              ...(firmGstin ? [{ text: `GSTIN: ${firmGstin}`, fontSize: 8.5, bold: true, color: '#0F172A', margin: [0, 2, 0, 0] }] : []),
-              ...(firmContact ? [{ text: firmContact, fontSize: 8, color: '#64748B', margin: [0, 1, 0, 0] }] : []),
+              { text: 'TO,', fontSize: 7.5, bold: true, color: kindTheme.accent, characterSpacing: 0.8, margin: [0, 0, 0, 1.5] },
+              { text: recipientPrimary, fontSize: 10.2, bold: true, color: '#0F172A' },
+              ...addressLines.map(line => ({ text: line, fontSize: 8.6, color: '#334155', margin: [0, 1, 0, 0] })),
+              ...(recipientMetaLine
+                ? [{ text: recipientMetaLine, fontSize: 7.5, color: '#64748B', margin: [0, 2.5, 0, 0] }]
+                : []),
+              ...(recipientAttn
+                ? [
+                    {
+                      columns: [
+                        { svg: buildVectorIconSvg('user', kindTheme.accent), width: 7.8, height: 7.8, margin: [0, 1.5, 3, 0] },
+                        {
+                          text: [{ text: 'Kind Attn: ', bold: true, color: '#475569' }, { text: recipientAttn, bold: true, color: '#0F172A' }],
+                          fontSize: 8.5,
+                        },
+                      ],
+                      margin: [0, 3.5, 0, 0],
+                    },
+                  ]
+                : []),
             ],
+            margin: [0, 0, 14, 0],
           },
           {
-            width: 190,
-            alignment: 'right',
-            stack: [
-              { text: getKindTitle(quotation.doc_kind), fontSize: 14, bold: true, color: '#1D4ED8' },
-              { text: `${quotation.quotation_no}${revLabel}`, fontSize: 10.5, bold: true, color: '#0F172A', margin: [0, 2, 0, 0] },
-              { text: `Date: ${issueDateStr}`, fontSize: 8.5, color: '#475569', margin: [0, 2, 0, 0] },
-              ...(validUntilStr ? [{ text: `Valid Until: ${validUntilStr}`, fontSize: 8.5, color: '#475569' }] : []),
-              ...(quotation.reference ? [{ text: `Ref: ${quotation.reference}`, fontSize: 8, color: '#64748B' }] : []),
-            ],
+            width: 208,
+            table: {
+              widths: [78, '*'],
+              body: metaSpecRows,
+            },
+            layout: {
+              hLineWidth: (i: number, node: any) => (i === 0 || i === node.table.body.length ? 0.8 : 0.4),
+              vLineWidth: (i: number, node: any) => (i === 0 || i === node.table.widths.length ? 0.6 : 0),
+              hLineColor: (i: number, node: any) => (i === 0 || i === node.table.body.length ? kindTheme.strongBorder : '#E2E8F0'),
+              vLineColor: () => kindTheme.border,
+              paddingLeft: () => 5,
+              paddingRight: () => 5,
+              paddingTop: () => 3,
+              paddingBottom: () => 3,
+            },
           },
         ],
-        margin: [0, 0, 0, 8],
+        margin: [0, 0, 0, 9],
       },
-      {
-        canvas: [{ type: 'line', x1: 0, y1: 0, x2: 523, y2: 0, lineWidth: 1.5, lineColor: '#0F172A' }],
-        margin: [0, 0, 0, 10],
-      },
-      // Customer & Subject Box
-      {
-        table: {
-          widths: ['*'],
-          body: [
-            [
-              {
-                stack: [
-                  { text: 'TO,', fontSize: 7.5, bold: true, color: '#64748B' },
-                  { text: cust.company || cust.name || 'Valued Customer', fontSize: 10.5, bold: true, color: '#0F172A', margin: [0, 1, 0, 0] },
-                  ...(cust.attention ? [{ text: `Kind Attn: ${cust.attention}`, fontSize: 8.5, color: '#334155' }] : []),
-                  ...(cust.address ? [{ text: cust.address, fontSize: 8.5, color: '#475569' }] : []),
-                  ...([cust.state, cust.gstin ? `GSTIN: ${cust.gstin}` : '', cust.phone ? `Ph: ${cust.phone}` : '', cust.email ? `Email: ${cust.email}` : ''].filter(Boolean).length > 0
-                    ? [{
-                        text: [cust.state, cust.gstin ? `GSTIN: ${cust.gstin}` : '', cust.phone ? `Ph: ${cust.phone}` : '', cust.email ? `Email: ${cust.email}` : '']
-                          .filter(Boolean)
-                          .join('  |  '),
-                        fontSize: 8,
-                        color: '#64748B',
-                        margin: [0, 2, 0, 0],
-                      }]
-                    : []),
-                  {
-                    text: [{ text: 'Subject: ', bold: true }, { text: quotation.subject || '' }],
-                    fontSize: 9.5,
-                    color: '#0F172A',
-                    margin: [0, 5, 0, 0],
-                  },
+      // 3. Standalone Subject Anchor with Cobalt Left Accent Line + Soft Sky Wash
+      ...(quotation.subject
+        ? [
+            {
+              table: {
+                widths: ['*'],
+                body: [
+                  [
+                    {
+                      columns: [
+                        { svg: buildVectorIconSvg('doc', kindTheme.accent), width: 8.5, height: 8.5, margin: [0, 1.5, 4.5, 0] },
+                        {
+                          text: [
+                            { text: 'Sub: ', bold: true, color: kindTheme.accent },
+                            { text: quotation.subject, bold: true, color: '#0F172A' },
+                          ],
+                          fontSize: 9.3,
+                        },
+                      ],
+                      border: [true, false, false, false],
+                      fillColor: kindTheme.softBg,
+                      margin: [7, 3.5, 6, 3.5],
+                    },
+                  ],
                 ],
-                fillColor: '#F8FAFC',
-                margin: [8, 6, 8, 6],
               },
-            ],
-          ],
-        },
-        layout: {
-          hLineWidth: () => 0.6,
-          vLineWidth: () => 0.6,
-          hLineColor: () => '#CBD5E1',
-          vLineColor: () => '#CBD5E1',
-        },
-        margin: [0, 0, 0, 10],
-      },
-      // Dynamic Body
+              layout: {
+                vLineWidth: (i: number) => (i === 0 ? 2.2 : 0),
+                hLineWidth: () => 0,
+                vLineColor: () => kindTheme.accent,
+                paddingLeft: () => 2,
+                paddingRight: () => 0,
+                paddingTop: () => 1,
+                paddingBottom: () => 1,
+              },
+              margin: [0, 0, 0, 9],
+            },
+          ]
+        : []),
+      // 4. Dynamic Body
       ...bodyNodes,
-      // Optional Commercial Summary
+      // 5. Optional Commercial Summary
       ...summaryNodes,
-      // Signatory Block
+      // 6. Formal Letter Closing & Signatory Block
       {
+        unbreakable: true,
+        margin: [0, 14, 0, 0],
         columns: [
-          { width: '*', text: '' },
           {
-            width: 210,
+            width: '*',
+            text: 'Thanking you and assuring you of our best services at all times.',
+            fontSize: 8.5,
+            italics: true,
+            color: '#475569',
+            margin: [0, 4, 16, 0],
+          },
+          {
+            width: 185,
             alignment: 'right',
             stack: [
-              { text: `For ${firmName}`, bold: true, fontSize: 9, color: '#0F172A', margin: [0, 18, 0, 28] },
-              { text: 'Authorized Signatory', fontSize: 8.5, color: '#64748B' },
+              { text: `For ${firmName}`, bold: true, fontSize: 9.2, color: '#0F172A', margin: [0, 0, 0, 24] },
+              {
+                canvas: [
+                  { type: 'line', x1: 55, y1: 0, x2: 145, y2: 0, lineWidth: 0.9, lineColor: kindTheme.accent },
+                  { type: 'line', x1: 145, y1: 0, x2: 185, y2: 0, lineWidth: 0.9, lineColor: kindTheme.warmAccent },
+                ],
+              },
+              { text: 'Authorized Signatory', fontSize: 7.8, bold: true, color: '#64748B', margin: [0, 3, 0, 0] },
             ],
           },
         ],
