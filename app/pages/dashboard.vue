@@ -69,6 +69,8 @@ const activeFirmName = computed(() => {
   return activeFirm.value?.name || 'Selected Firm'
 })
 
+const isVaultModalOpen = ref(false)
+
 const activeFirmGrade = computed(() => {
   if (!selectedFirmId.value || !user.value) return null
   const f = user.value.firms?.find((x: any) => getFirmId(x.firm) === selectedFirmId.value)
@@ -390,6 +392,15 @@ const confirmDeleteMember = async (userId: string) => {
 
         <!-- Header Actions -->
         <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            class="inline-flex cursor-pointer items-center gap-1.5 rounded-2xl border border-emerald-300/50 border-t-emerald-200/80 bg-emerald-500/15 px-3.5 py-2 text-xs font-bold text-emerald-100 shadow-[0_8px_24px_rgba(0,0,0,0.2)] drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-200/80 hover:bg-emerald-500/25"
+            @click="isVaultModalOpen = true"
+          >
+            <UIcon name="i-heroicons-shield-check" class="h-4 w-4 text-emerald-300" />
+            <span>Password Vault</span>
+          </button>
+
           <div
             v-if="!selectedFirmId"
             class="animate-pulse rounded-full border border-amber-300/60 bg-transparent px-3.5 py-1.5 text-xs font-semibold text-amber-200 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]"
@@ -1151,6 +1162,8 @@ const confirmDeleteMember = async (userId: string) => {
           </div>
         </template>
       </USlideover>
+
+      <VaultPasswordVaultModal v-model:open="isVaultModalOpen" />
 
     </div>
   </div>
