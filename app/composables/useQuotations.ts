@@ -5,6 +5,7 @@ import type {
   QuotationKind,
   QuotationStatus,
   QuotationSummaryConfig,
+  QuotationTermsConfig,
 } from '~~/shared/utils/quotation-doc';
 
 export interface QuotationCustomerSnapshot {
@@ -33,6 +34,7 @@ export interface QuotationRevision {
   customer_snapshot?: QuotationCustomerSnapshot;
   body_doc: ProseMirrorNode;
   summary_config: QuotationSummaryConfig;
+  terms_config?: QuotationTermsConfig;
   computed_totals?: QuotationRecord['computed_totals'];
   created_at: string;
 }
@@ -53,6 +55,7 @@ export interface QuotationTemplate {
   doc_kind: QuotationKind;
   body_doc: ProseMirrorNode;
   summary_config?: Partial<QuotationSummaryConfig>;
+  terms_config?: QuotationTermsConfig;
   created_at?: string;
   updated_at?: string;
 }
@@ -73,6 +76,7 @@ export interface QuotationRecord {
   body_mode: 'DYNAMIC_DOC' | 'EXTERNAL_FILE';
   body_doc: ProseMirrorNode;
   summary_config: QuotationSummaryConfig;
+  terms_config?: QuotationTermsConfig;
   external_attachment?: QuotationExternalAttachment | null;
   internal_notes?: string;
   estimated_cost?: number | null;

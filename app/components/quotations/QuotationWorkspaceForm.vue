@@ -15,17 +15,22 @@ import QuotationEditor from '@/components/quotations/QuotationEditor.vue';
 import QuotationSummaryPanel from '@/components/quotations/QuotationSummaryPanel.vue';
 import QuotationAiModal from '@/components/quotations/QuotationAiModal.vue';
 import QuotationRevisionsModal from '@/components/quotations/QuotationRevisionsModal.vue';
+import QuotationTermsModal from '@/components/quotations/QuotationTermsModal.vue';
 import StockModal from '@/components/inventory/StockModal.vue';
 import EmailDocumentModal, { type EmailDocumentSendContext } from '@/components/accounting/EmailDocumentModal.vue';
 import { getTodayIstDate } from '~~/shared/utils/tax-calc';
 import {
+  createDefaultQuotationTermsConfig,
   createEmptyQuotationDoc,
   createMotorWindingRatePreset,
   createPanelBoardBoqPreset,
+  normalizeQuotationTermsConfig,
+  resolveActiveQuotationTerms,
   type ProseMirrorNode,
   type QuotationKind,
   type QuotationStatus,
   type QuotationSummaryConfig,
+  type QuotationTermsConfig,
 } from '~~/shared/utils/quotation-doc';
 
 const GST_STATE_CODES: Record<string, string> = {
@@ -87,6 +92,7 @@ const revising = ref(false);
 const savingTemplate = ref(false);
 const uploadingAttachment = ref(false);
 const sidebarCollapsed = ref(false);
+const zenMode = ref(false);
 const openHeaderMenu = ref<'export' | 'more' | null>(null);
 
 const currentId = ref<string | null>(props.quotationId || null);
@@ -125,6 +131,7 @@ const summaryConfig = ref<QuotationSummaryConfig>({
   grand_total: null,
   amount_in_words: true,
 });
+const termsConfig = ref<QuotationTermsConfig>(createDefaultQuotationTermsConfig());
 
 const externalAttachment = ref<QuotationExternalAttachment | null>(null);
 const internalNotes = ref('');
@@ -146,6 +153,7 @@ const showRevisionsModal = ref(false);
 const showEmailModal = ref(false);
 const showSaveTemplateModal = ref(false);
 const showReviseModal = ref(false);
+const showTermsModal = ref(false);
 const reviseNote = ref('');
 
 const newTemplateName = ref('');
@@ -170,6 +178,7 @@ function computeDraftSnapshot(): string {
     bodyMode: bodyMode.value,
     bodyDoc: bodyDoc.value,
     summaryConfig: summaryConfig.value,
+    termsConfig: termsConfig.value,
     internalNotes: internalNotes.value,
     estimatedCost: estimatedCost.value,
     estimatedMarginPct: estimatedMarginPct.value,
@@ -209,8 +218,11 @@ const anyModalOpen = computed(
     showRevisionsModal.value ||
     showEmailModal.value ||
     showSaveTemplateModal.value ||
-    showReviseModal.value
+    showReviseModal.value ||
+    showTermsModal.value
 );
+
+const activeTermsCount = computed(() => resolveActiveQuotationTerms(termsConfig.value).length);
 
 const filteredParties = computed(() => {
   const q = partySearch.value.trim().toLowerCase();
@@ -378,6 +390,7 @@ function applyLoadedRecord(q: QuotationRecord, asClone = false) {
     grand_total: null,
     amount_in_words: q.summary_config?.amount_in_words !== false,
   };
+  termsConfig.value = normalizeQuotationTermsConfig(q.terms_config);
   internalNotes.value = q.internal_notes || '';
   estimatedCost.value = q.estimated_cost ?? null;
   estimatedMarginPct.value = q.estimated_margin_pct ?? null;
@@ -418,6 +431,9 @@ async function initData() {
         bodyDoc.value = tpl.body_doc;
         if (tpl.summary_config) {
           summaryConfig.value = { ...summaryConfig.value, ...tpl.summary_config, tax_amount: null, grand_total: null };
+        }
+        if (tpl.terms_config) {
+          termsConfig.value = normalizeQuotationTermsConfig(tpl.terms_config);
         }
         subject.value = tpl.name;
       }
@@ -497,6 +513,7 @@ async function saveQuotation(): Promise<boolean> {
       body_mode: bodyMode.value,
       body_doc: bodyDoc.value,
       summary_config: summaryConfig.value,
+      terms_config: termsConfig.value,
       internal_notes: internalNotes.value,
       estimated_cost: estimatedCost.value,
       estimated_margin_pct: estimatedMarginPct.value,
@@ -578,6 +595,7 @@ async function createRevisionSnapshot() {
       customer_snapshot: customer.value,
       body_doc: bodyDoc.value,
       summary_config: summaryConfig.value,
+      terms_config: termsConfig.value,
       change_note: reviseNote.value,
     });
     if (res?.quotation) {
@@ -622,6 +640,7 @@ function handleRestoreRevision(rev: QuotationRevision) {
       grand_total: null,
     };
   }
+  termsConfig.value = normalizeQuotationTermsConfig(rev.terms_config);
   toast.add({
     title: `Loaded Rev ${rev.revision_no} into Editor`,
     description: 'Review changes and click Update (Ctrl+S) to persist.',
@@ -678,6 +697,7 @@ async function saveAsTemplate() {
       doc_kind: docKind.value,
       body_doc: bodyDoc.value,
       summary_config: summaryConfig.value,
+      terms_config: termsConfig.value,
     });
     templates.value = [created, ...templates.value];
     showSaveTemplateModal.value = false;
@@ -745,11 +765,20 @@ function getConvertedRefRoute(refItem: QuotationConvertedRef): string | null {
 }
 
 function handlePageKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape' && openHeaderMenu.value) {
-    openHeaderMenu.value = null;
-    return;
+  if (e.key === 'Escape') {
+    if (openHeaderMenu.value) {
+      openHeaderMenu.value = null;
+      return;
+    }
+    if (zenMode.value && !anyModalOpen.value) {
+      zenMode.value = false;
+      return;
+    }
   }
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+  if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'm') {
+    e.preventDefault();
+    zenMode.value = !zenMode.value;
+  } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
     e.preventDefault();
     if (!saving.value) saveQuotation();
   } else if ((e.ctrlKey || e.metaKey) && e.key === '\\') {
@@ -805,9 +834,12 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="h-auto lg:h-[calc(100vh-84px)] min-h-[calc(100vh-84px)] flex flex-col bg-slate-50 dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 border border-slate-300 dark:border-zinc-800 lg:overflow-hidden">
+  <div
+    class="flex flex-col bg-slate-50 dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 border border-slate-300 dark:border-zinc-800 lg:overflow-hidden"
+    :class="zenMode ? 'fixed inset-0 z-[9000] h-screen border-0' : 'h-auto lg:h-[calc(100vh-84px)] min-h-[calc(100vh-84px)]'"
+  >
     <!-- Top Workspace Command Header -->
-    <header class="relative z-40 shrink-0 bg-white dark:bg-zinc-900 border-b border-slate-200 dark:border-zinc-800 px-3 py-2 flex flex-wrap items-center gap-3">
+    <header v-show="!zenMode" class="relative z-40 shrink-0 bg-white dark:bg-zinc-900 border-b border-slate-200 dark:border-zinc-800 px-3 py-2 flex flex-wrap items-center gap-3">
       <!-- Title & Identity Block -->
       <div class="w-full lg:w-[328px] lg:shrink-0 lg:pr-3 lg:border-r border-slate-200 dark:border-zinc-800 space-y-0.5">
         <div class="flex items-center justify-between gap-2">
@@ -1082,7 +1114,7 @@ onUnmounted(() => {
     <main v-else class="flex-1 min-h-0 flex flex-col lg:flex-row lg:overflow-hidden">
       <!-- Collapsible Left Sidebar -->
       <aside
-        v-show="!sidebarCollapsed"
+        v-show="!zenMode && !sidebarCollapsed"
         class="@container w-full lg:w-[340px] lg:shrink-0 bg-white dark:bg-zinc-900 border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-zinc-800 flex flex-col lg:overflow-y-auto divide-y divide-slate-200 dark:divide-zinc-800"
       >
         <!-- Quote To / Party Section -->
@@ -1279,9 +1311,14 @@ onUnmounted(() => {
           v-model="bodyDoc"
           full-height
           :currency="summaryConfig.currency"
+          :show-terms-button="true"
+          :active-terms-count="activeTermsCount"
+          :zen-mode="zenMode"
           :templates="templates"
           @open-stock-picker="showStockModal = true"
           @open-ai-modal="showAiModal = true"
+          @open-terms="showTermsModal = !showTermsModal"
+          @toggle-zen="zenMode = !zenMode"
         />
 
         <!-- External Attachment Mode -->
@@ -1371,6 +1408,13 @@ onUnmounted(() => {
       v-model:open="showRevisionsModal"
       :revisions="revisions"
       @restore="handleRestoreRevision"
+    />
+
+    <!-- Terms & Conditions Modal -->
+    <QuotationTermsModal
+      v-model:open="showTermsModal"
+      :terms-config="termsConfig"
+      @update:terms-config="termsConfig = $event"
     />
 
     <!-- New Revision Modal -->

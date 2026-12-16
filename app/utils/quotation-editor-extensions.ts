@@ -1,6 +1,9 @@
 import { Extension, Mark, Node, mergeAttributes } from '@tiptap/core';
 import type { Editor } from '@tiptap/core';
+import Image from '@tiptap/extension-image';
 import type { Node as PmNode } from '@tiptap/pm/model';
+import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
+import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import {
   CellSelection,
   TableMap,
@@ -62,6 +65,22 @@ export const QUOTATION_TEXT_COLOR_PALETTE: PaletteSwatch[] = [
   { key: 'purple', label: 'Accent Purple', hex: '#6d28d9' },
   { key: 'white', label: 'White', hex: '#ffffff' },
 ];
+
+export const QUOTATION_HIGHLIGHT_PALETTE: PaletteSwatch[] = [
+  { key: 'none', label: 'No Highlight', hex: null },
+  { key: 'yellow', label: 'Yellow', hex: '#fef08a' },
+  { key: 'amber', label: 'Amber', hex: '#fde68a' },
+  { key: 'emerald', label: 'Green', hex: '#bbf7d0' },
+  { key: 'cyan', label: 'Cyan', hex: '#a5f3fc' },
+  { key: 'blue', label: 'Blue', hex: '#bfdbfe' },
+  { key: 'purple', label: 'Purple', hex: '#e9d5ff' },
+  { key: 'rose', label: 'Pink', hex: '#fecdd3' },
+  { key: 'slate', label: 'Gray', hex: '#e2e8f0' },
+];
+
+export type QuotationCalloutTone = 'info' | 'warning' | 'success' | 'danger';
+export type QuotationImageWidth = '25' | '50' | '75' | '100';
+export type QuotationImageAlign = 'left' | 'center' | 'right';
 
 export interface FontSizeOption {
   key: string;
@@ -214,6 +233,23 @@ export function resolveTextColorHex(hexOrKey: string | null | undefined): string
   return QUOTATION_TEXT_COLOR_PALETTE.find(p => p.key === key)?.hex || null;
 }
 
+export function resolveHighlightKey(hexOrKey: string | null | undefined): string | null {
+  if (!hexOrKey) return null;
+  const raw = String(hexOrKey).trim().toLowerCase();
+  const byKey = QUOTATION_HIGHLIGHT_PALETTE.find(p => p.key === raw);
+  if (byKey) return byKey.hex ? byKey.key : null;
+  const normalizedHex = normalizeColorToHex(raw);
+  if (!normalizedHex) return null;
+  const byHex = QUOTATION_HIGHLIGHT_PALETTE.find(p => p.hex?.toLowerCase() === normalizedHex);
+  return byHex ? byHex.key : null;
+}
+
+export function resolveHighlightHex(hexOrKey: string | null | undefined): string | null {
+  const key = resolveHighlightKey(hexOrKey);
+  if (!key) return null;
+  return QUOTATION_HIGHLIGHT_PALETTE.find(p => p.key === key)?.hex || null;
+}
+
 export function resolveFontSizeKey(sizeOrKey: string | null | undefined): string | null {
   if (!sizeOrKey) return null;
   const raw = String(sizeOrKey).trim().toLowerCase().replace(/px$/, '');
@@ -254,9 +290,15 @@ declare module '@tiptap/core' {
     quotationTextStyle: {
       setTextColor: (hexOrKey: string) => ReturnType;
       unsetTextColor: () => ReturnType;
+      setHighlight: (hexOrKey: string) => ReturnType;
+      unsetHighlight: () => ReturnType;
       setFontSize: (sizeOrKey: string) => ReturnType;
       unsetFontSize: () => ReturnType;
       removeEmptyTextStyle: () => ReturnType;
+    };
+    quotationCallout: {
+      insertQuotationCallout: (tone?: QuotationCalloutTone) => ReturnType;
+      setQuotationCalloutTone: (tone: QuotationCalloutTone) => ReturnType;
     };
     quotationTable: {
       setCellBackground: (hexOrKey: string | null) => ReturnType;
@@ -359,6 +401,15 @@ export const QuotationTextStyle = Mark.create({
           return key ? { 'data-text-color': key } : {};
         },
       },
+      highlight: {
+        default: null,
+        parseHTML: (el: HTMLElement) =>
+          resolveHighlightHex(el.getAttribute('data-highlight') || el.style.backgroundColor),
+        renderHTML: (attrs: Record<string, any>) => {
+          const key = resolveHighlightKey(attrs.highlight);
+          return key ? { 'data-highlight': key } : {};
+        },
+      },
       fontSize: {
         default: null,
         parseHTML: (el: HTMLElement) =>
@@ -379,8 +430,9 @@ export const QuotationTextStyle = Mark.create({
           if (typeof element === 'string') return false;
           const el = element as HTMLElement;
           const hasColor = Boolean(resolveTextColorHex(el.getAttribute('data-text-color') || el.style.color));
+          const hasHighlight = Boolean(resolveHighlightHex(el.getAttribute('data-highlight') || el.style.backgroundColor));
           const hasSize = Boolean(resolveFontSizePx(el.getAttribute('data-font-size') || el.style.fontSize));
-          return hasColor || hasSize ? {} : false;
+          return hasColor || hasHighlight || hasSize ? {} : false;
         },
       },
     ];
@@ -403,6 +455,17 @@ export const QuotationTextStyle = Mark.create({
         () =>
         ({ chain }) =>
           chain().setMark(this.name, { color: null }).removeEmptyTextStyle().run(),
+      setHighlight:
+        (hexOrKey: string) =>
+        ({ chain }) => {
+          const hex = resolveHighlightHex(hexOrKey);
+          if (!hex) return chain().unsetHighlight().run();
+          return chain().setMark(this.name, { highlight: hex }).run();
+        },
+      unsetHighlight:
+        () =>
+        ({ chain }) =>
+          chain().setMark(this.name, { highlight: null }).removeEmptyTextStyle().run(),
       setFontSize:
         (sizeOrKey: string) =>
         ({ chain }) => {
@@ -426,7 +489,7 @@ export const QuotationTextStyle = Mark.create({
           if (empty) {
             const stored = tr.storedMarks || state.selection.$from.marks();
             const found = stored.find(m => m.type === markType);
-            if (found && !found.attrs.color && !found.attrs.fontSize) {
+            if (found && !found.attrs.color && !found.attrs.highlight && !found.attrs.fontSize) {
               tr.removeStoredMark(markType);
               changed = true;
             }
@@ -437,7 +500,7 @@ export const QuotationTextStyle = Mark.create({
               state.doc.nodesBetween(rFrom, rTo, (node, pos) => {
                 if (!node.isText) return;
                 const found = node.marks.find(m => m.type === markType);
-                if (found && !found.attrs.color && !found.attrs.fontSize) {
+                if (found && !found.attrs.color && !found.attrs.highlight && !found.attrs.fontSize) {
                   tr.removeMark(Math.max(rFrom, pos), Math.min(rTo, pos + node.nodeSize), markType);
                   changed = true;
                 }
@@ -471,6 +534,94 @@ export const QuotationPageBreak = Node.create({
       }),
       ['span', {}, 'Page Break'],
     ];
+  },
+});
+
+const ALLOWED_CALLOUT_TONES = new Set<QuotationCalloutTone>(['info', 'warning', 'success', 'danger']);
+const ALLOWED_IMAGE_WIDTHS = new Set<QuotationImageWidth>(['25', '50', '75', '100']);
+const ALLOWED_IMAGE_ALIGNS = new Set<QuotationImageAlign>(['left', 'center', 'right']);
+
+export const QuotationCallout = Node.create({
+  name: 'callout',
+  group: 'block',
+  content: 'block+',
+  defining: true,
+
+  addAttributes() {
+    return {
+      tone: {
+        default: 'info',
+        parseHTML: (el: HTMLElement) => {
+          const t = String(el.getAttribute('data-callout') || 'info').toLowerCase() as QuotationCalloutTone;
+          return ALLOWED_CALLOUT_TONES.has(t) ? t : 'info';
+        },
+        renderHTML: (attrs: Record<string, any>) => {
+          const t = String(attrs.tone || 'info').toLowerCase() as QuotationCalloutTone;
+          return { 'data-callout': ALLOWED_CALLOUT_TONES.has(t) ? t : 'info' };
+        },
+      },
+    };
+  },
+
+  parseHTML() {
+    return [{ tag: 'div[data-callout]' }];
+  },
+
+  renderHTML({ HTMLAttributes }: { HTMLAttributes: Record<string, any> }) {
+    return ['div', mergeAttributes(HTMLAttributes, { class: 'quotation-callout' }), 0];
+  },
+
+  addCommands() {
+    return {
+      insertQuotationCallout:
+        (tone: QuotationCalloutTone = 'info') =>
+        ({ chain }) => {
+          const safeTone = ALLOWED_CALLOUT_TONES.has(tone) ? tone : 'info';
+          return chain()
+            .insertContent({
+              type: 'callout',
+              attrs: { tone: safeTone },
+              content: [{ type: 'paragraph' }],
+            })
+            .run();
+        },
+      setQuotationCalloutTone:
+        (tone: QuotationCalloutTone) =>
+        ({ commands }) => {
+          const safeTone = ALLOWED_CALLOUT_TONES.has(tone) ? tone : 'info';
+          return commands.updateAttributes('callout', { tone: safeTone });
+        },
+    };
+  },
+});
+
+export const QuotationImage = Image.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      widthPct: {
+        default: '100',
+        parseHTML: (el: HTMLElement) => {
+          const w = String(el.getAttribute('data-img-width') || '100') as QuotationImageWidth;
+          return ALLOWED_IMAGE_WIDTHS.has(w) ? w : '100';
+        },
+        renderHTML: (attrs: Record<string, any>) => {
+          const w = String(attrs.widthPct || '100') as QuotationImageWidth;
+          return { 'data-img-width': ALLOWED_IMAGE_WIDTHS.has(w) ? w : '100' };
+        },
+      },
+      align: {
+        default: 'left',
+        parseHTML: (el: HTMLElement) => {
+          const a = String(el.getAttribute('data-img-align') || 'left') as QuotationImageAlign;
+          return ALLOWED_IMAGE_ALIGNS.has(a) ? a : 'left';
+        },
+        renderHTML: (attrs: Record<string, any>) => {
+          const a = String(attrs.align || 'left') as QuotationImageAlign;
+          return { 'data-img-align': ALLOWED_IMAGE_ALIGNS.has(a) ? a : 'left' };
+        },
+      },
+    };
   },
 });
 
@@ -615,8 +766,16 @@ export const QuotationTable = Node.create({
                     markType.create({ ...(existing?.attrs || {}), color: hex })
                   );
                 } else if (existing) {
-                  if (existing.attrs.fontSize) {
-                    tr.addMark(from, to, markType.create({ color: null, fontSize: existing.attrs.fontSize }));
+                  if (existing.attrs.fontSize || existing.attrs.highlight) {
+                    tr.addMark(
+                      from,
+                      to,
+                      markType.create({
+                        color: null,
+                        fontSize: existing.attrs.fontSize || null,
+                        highlight: existing.attrs.highlight || null,
+                      })
+                    );
                   } else {
                     tr.removeMark(from, to, markType);
                   }
@@ -1311,4 +1470,299 @@ export function runTableAutoSum(
     totalSum: primaryTotal,
     columnTotals,
   };
+}
+
+/* ============================================================================
+ * 8. Search & Replace, Case Transform, Table Sort & Excel TSV Paste
+ * ============================================================================ */
+
+export interface QuotationSearchState {
+  query: string;
+  matchCase: boolean;
+  wholeWord: boolean;
+  useRegex: boolean;
+  activeIndex: number;
+  matches: Array<{ from: number; to: number }>;
+  error: string | null;
+}
+
+export const quotationSearchPluginKey = new PluginKey<QuotationSearchState>('quotationSearchHighlight');
+
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function buildQuotationSearchRegex(
+  query: string,
+  opts: { matchCase: boolean; wholeWord: boolean; useRegex: boolean }
+): { regex: RegExp | null; error: string | null } {
+  if (!query) return { regex: null, error: null };
+  try {
+    const core = opts.useRegex ? query : escapeRegExp(query);
+    const pattern = opts.wholeWord ? `\\b(?:${core})\\b` : core;
+    const flags = opts.matchCase ? 'g' : 'gi';
+    return { regex: new RegExp(pattern, flags), error: null };
+  } catch (err: any) {
+    return { regex: null, error: err?.message || 'Invalid regular expression' };
+  }
+}
+
+function scanQuotationDocMatches(
+  doc: PmNode,
+  query: string,
+  opts: { matchCase: boolean; wholeWord: boolean; useRegex: boolean }
+): { matches: Array<{ from: number; to: number }>; error: string | null } {
+  const { regex, error } = buildQuotationSearchRegex(query, opts);
+  if (error || !regex) return { matches: [], error };
+
+  const matches: Array<{ from: number; to: number }> = [];
+  doc.descendants((node, pos) => {
+    if (!node.isText || !node.text) return;
+    regex.lastIndex = 0;
+    let m: RegExpExecArray | null;
+    let guard = 0;
+    while ((m = regex.exec(node.text)) !== null && guard < 1000) {
+      guard++;
+      if (m[0].length === 0) {
+        regex.lastIndex++;
+        continue;
+      }
+      matches.push({ from: pos + m.index, to: pos + m.index + m[0].length });
+    }
+  });
+
+  return { matches, error: null };
+}
+
+export const QuotationSearchHighlight = Extension.create({
+  name: 'quotationSearchHighlight',
+
+  addProseMirrorPlugins() {
+    return [
+      new Plugin<QuotationSearchState>({
+        key: quotationSearchPluginKey,
+        state: {
+          init: (): QuotationSearchState => ({
+            query: '',
+            matchCase: false,
+            wholeWord: false,
+            useRegex: false,
+            activeIndex: 0,
+            matches: [],
+            error: null,
+          }),
+          apply(tr, prev, _oldState, newState): QuotationSearchState {
+            const meta = tr.getMeta(quotationSearchPluginKey) as Partial<QuotationSearchState> | undefined;
+            if (!meta && !tr.docChanged) return prev;
+
+            const query = meta?.query !== undefined ? meta.query : prev.query;
+            const matchCase = meta?.matchCase !== undefined ? meta.matchCase : prev.matchCase;
+            const wholeWord = meta?.wholeWord !== undefined ? meta.wholeWord : prev.wholeWord;
+            const useRegex = meta?.useRegex !== undefined ? meta.useRegex : prev.useRegex;
+
+            const { matches, error } = scanQuotationDocMatches(newState.doc, query, {
+              matchCase,
+              wholeWord,
+              useRegex,
+            });
+
+            let activeIndex = meta?.activeIndex !== undefined ? meta.activeIndex : prev.activeIndex;
+            if (matches.length === 0) activeIndex = -1;
+            else activeIndex = ((activeIndex % matches.length) + matches.length) % matches.length;
+
+            return { query, matchCase, wholeWord, useRegex, activeIndex, matches, error };
+          },
+        },
+        props: {
+          decorations(state) {
+            const pluginState = quotationSearchPluginKey.getState(state);
+            if (!pluginState || pluginState.matches.length === 0) return DecorationSet.empty;
+
+            const decos = pluginState.matches.map((m, idx) =>
+              Decoration.inline(m.from, m.to, {
+                class: idx === pluginState.activeIndex ? 'quotation-search-active' : 'quotation-search-match',
+              })
+            );
+            return DecorationSet.create(state.doc, decos);
+          },
+        },
+      }),
+    ];
+  },
+});
+
+export function updateQuotationSearch(editor: Editor, patch: Partial<QuotationSearchState>): QuotationSearchState {
+  const tr = editor.state.tr.setMeta(quotationSearchPluginKey, patch);
+  editor.view.dispatch(tr);
+  const next = quotationSearchPluginKey.getState(editor.state)!;
+
+  if (next.matches.length > 0 && next.activeIndex >= 0 && patch.activeIndex !== undefined) {
+    const target = next.matches[next.activeIndex]!;
+    const selTr = editor.state.tr
+      .setSelection(TextSelection.create(editor.state.doc, target.from, target.to))
+      .scrollIntoView();
+    editor.view.dispatch(selTr);
+  }
+  return next;
+}
+
+export function replaceActiveQuotationMatch(editor: Editor, replacement: string): QuotationSearchState {
+  const cur = quotationSearchPluginKey.getState(editor.state);
+  if (!cur || cur.matches.length === 0 || cur.activeIndex < 0) return cur!;
+  const target = cur.matches[cur.activeIndex]!;
+  const tr = editor.state.tr.insertText(replacement, target.from, target.to);
+  editor.view.dispatch(tr);
+  return updateQuotationSearch(editor, { activeIndex: cur.activeIndex });
+}
+
+export function replaceAllQuotationMatches(editor: Editor, replacement: string): number {
+  const cur = quotationSearchPluginKey.getState(editor.state);
+  if (!cur || cur.matches.length === 0) return 0;
+  const count = cur.matches.length;
+  const tr = editor.state.tr;
+  for (let i = cur.matches.length - 1; i >= 0; i--) {
+    const m = cur.matches[i]!;
+    tr.insertText(replacement, m.from, m.to);
+  }
+  editor.view.dispatch(tr);
+  return count;
+}
+
+export function transformQuotationSelectionCase(
+  editor: Editor,
+  mode: 'upper' | 'lower' | 'title' | 'sentence'
+): boolean {
+  const { from, to, empty } = editor.state.selection;
+  if (empty) return false;
+
+  const transform = (text: string) => {
+    if (mode === 'upper') return text.toUpperCase();
+    if (mode === 'lower') return text.toLowerCase();
+    if (mode === 'title') {
+      return text.toLowerCase().replace(/\b([a-z])/g, (_, ch) => ch.toUpperCase());
+    }
+    return text.toLowerCase().replace(/(^\s*[a-z]|[.!?]\s+[a-z])/g, s => s.toUpperCase());
+  };
+
+  const tr = editor.state.tr;
+  let changed = false;
+  const replacements: Array<{ from: number; to: number; text: string; marks: readonly any[] }> = [];
+
+  editor.state.doc.nodesBetween(from, to, (node, pos) => {
+    if (!node.isText || !node.text) return;
+    const start = Math.max(from, pos);
+    const end = Math.min(to, pos + node.nodeSize);
+    const slice = node.text.slice(start - pos, end - pos);
+    const next = transform(slice);
+    if (next !== slice) {
+      replacements.push({ from: start, to: end, text: next, marks: node.marks });
+    }
+  });
+
+  for (let i = replacements.length - 1; i >= 0; i--) {
+    const r = replacements[i]!;
+    tr.replaceWith(r.from, r.to, editor.state.schema.text(r.text, r.marks));
+    changed = true;
+  }
+
+  if (changed) {
+    tr.setSelection(TextSelection.create(tr.doc, from, to));
+    editor.view.dispatch(tr);
+  }
+  return changed;
+}
+
+export function sortActiveQuotationTableByColumn(editor: Editor, direction: 'asc' | 'desc'): { ok: boolean; message: string } {
+  const found = findTable(editor.state.selection.$from);
+  if (!found) return { ok: false, message: 'Place cursor inside a table column to sort.' };
+
+  const tableNode = found.node;
+  const tableStart = found.pos + 1;
+  const map = TableMap.get(tableNode);
+  const enclosing = findEnclosingCell(editor.state.selection.$from);
+  if (!enclosing) return { ok: false, message: 'Could not locate active column.' };
+
+  const colIdx = map.findCell(enclosing.pos - tableStart).left;
+
+  const headerRows: PmNode[] = [];
+  const dataRows: PmNode[] = [];
+  const footerRows: PmNode[] = [];
+
+  for (let r = 0; r < tableNode.childCount; r++) {
+    const row = tableNode.child(r);
+    if (row.attrs?.rowRole === 'section_header') {
+      return { ok: false, message: 'Sorting is disabled on tables with Section Header rows.' };
+    }
+    for (let c = 0; c < row.childCount; c++) {
+      const cell = row.child(c);
+      if (Number(cell.attrs?.rowspan || 1) > 1 || Number(cell.attrs?.colspan || 1) > 1) {
+        return { ok: false, message: 'Cannot sort tables with merged cells.' };
+      }
+    }
+    const isHeader =
+      row.childCount > 0 &&
+      Array.from({ length: row.childCount }, (_, i) => row.child(i)).every(c => c.type.name === 'tableHeader');
+    if (r === 0 && isHeader) {
+      headerRows.push(row);
+    } else if (row.attrs?.rowRole === 'total_row') {
+      footerRows.push(row);
+    } else {
+      dataRows.push(row);
+    }
+  }
+
+  if (dataRows.length < 2) {
+    return { ok: false, message: 'Need at least 2 data rows to sort.' };
+  }
+
+  const factor = direction === 'asc' ? 1 : -1;
+  const sorted = [...dataRows].sort((a, b) => {
+    const aText = (a.childCount > colIdx ? a.child(colIdx).textContent : '').trim();
+    const bText = (b.childCount > colIdx ? b.child(colIdx).textContent : '').trim();
+    const aNum = parseNumericCell(aText);
+    const bNum = parseNumericCell(bText);
+    if (aNum !== null && bNum !== null) return (aNum - bNum) * factor;
+    return aText.localeCompare(bText, undefined, { numeric: true, sensitivity: 'base' }) * factor;
+  });
+
+  const rebuilt = tableNode.type.create(tableNode.attrs, [...headerRows, ...sorted, ...footerRows]);
+  const tr = editor.state.tr.replaceWith(found.pos, found.pos + tableNode.nodeSize, rebuilt);
+  editor.view.dispatch(tr);
+
+  return { ok: true, message: `Sorted column ${colIdx + 1} (${direction === 'asc' ? 'A→Z / 0→9' : 'Z→A / 9→0'})` };
+}
+
+/**
+ * Converts pasted tab-separated (Excel / Google Sheets) text into an editable Tiptap table node.
+ */
+export function buildQuotationTableFromTabularText(rawText: string): Record<string, any> | null {
+  const lines = rawText
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .map(l => l.trimEnd())
+    .filter(l => l.trim().length > 0);
+  if (lines.length < 2) return null;
+
+  const hasTabs = lines.every(l => l.includes('\t'));
+  if (!hasTabs) return null;
+
+  const matrix = lines.map(l => l.split('\t').map(cell => cell.trim()));
+  const colCount = Math.max(...matrix.map(r => r.length));
+  if (colCount < 2 || colCount > 15) return null;
+
+  const rows = matrix.map((cells, rIdx) => ({
+    type: 'tableRow',
+    content: Array.from({ length: colCount }, (_, cIdx) => ({
+      type: rIdx === 0 ? 'tableHeader' : 'tableCell',
+      attrs: { colspan: 1, rowspan: 1, colwidth: null },
+      content: [
+        {
+          type: 'paragraph',
+          content: cells[cIdx] ? [{ type: 'text', text: cells[cIdx] }] : [],
+        },
+      ],
+    })),
+  }));
+
+  return { type: 'table', attrs: { tableMode: 'plain', showTotalRow: false }, content: rows };
 }

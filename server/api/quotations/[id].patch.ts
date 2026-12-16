@@ -2,7 +2,7 @@ import { defineEventHandler, getRouterParam, readBody, createError } from 'h3';
 import mongoose from 'mongoose';
 import Quotation from '../../models/Quotation';
 import { requireAuthSession } from '../../utils/auth';
-import { sanitizeQuotationDoc } from '~~/shared/utils/quotation-doc';
+import { sanitizeQuotationDoc, sanitizeQuotationTermsConfig } from '~~/shared/utils/quotation-doc';
 import { normalizeQuotationKind } from '../../utils/quotations/quotation-sequence';
 import { resolveQuotationTotals } from '../../utils/quotations/quotation-summary';
 
@@ -114,6 +114,9 @@ export default defineEventHandler(async (event) => {
           : null,
       amount_in_words: sc.amount_in_words !== false,
     };
+  }
+  if (body.terms_config !== undefined) {
+    updates.terms_config = body.terms_config ? sanitizeQuotationTermsConfig(body.terms_config) : undefined;
   }
   if (body.internal_notes !== undefined) {
     updates.internal_notes = typeof body.internal_notes === 'string' ? body.internal_notes : '';

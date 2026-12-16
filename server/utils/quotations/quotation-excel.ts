@@ -4,6 +4,7 @@ import {
   extractCellText,
   parseNumericCell,
   createDynamicTableNode,
+  resolveActiveQuotationTerms,
   type ProseMirrorNode,
   type TableColumnRoles,
 } from '../../../shared/utils/quotation-doc';
@@ -162,6 +163,31 @@ export async function exportQuotationToExcelBuffer(quotation: any, firm: any): P
     if (totals.igst > 0) overview.addRow(['IGST', totals.igst]);
     const grandRow = overview.addRow(['Grand Total', totals.grandTotal]);
     grandRow.font = { bold: true };
+  }
+
+  const activeTerms = resolveActiveQuotationTerms(quotation.terms_config);
+  if (activeTerms.length > 0) {
+    const termsHeading =
+      typeof quotation.terms_config?.heading === 'string' && quotation.terms_config.heading.trim()
+        ? quotation.terms_config.heading.trim()
+        : 'Terms & Conditions';
+    const mergeEndCol = Math.min(12, Math.max(4, overview.columnCount || 4));
+
+    overview.addRow([]);
+    const hdrRow = overview.addRow([termsHeading.toUpperCase()]);
+    hdrRow.font = { bold: true, size: 10, color: { argb: 'FF0F172A' } };
+    hdrRow.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
+    overview.mergeCells(hdrRow.number, 1, hdrRow.number, mergeEndCol);
+
+    activeTerms.forEach((term, idx) => {
+      const lineText = `${idx + 1}. ${term.formatted}`;
+      const row = overview.addRow([lineText]);
+      overview.mergeCells(row.number, 1, row.number, mergeEndCol);
+      row.font = { size: 10, color: { argb: 'FF334155' } };
+      row.alignment = { wrapText: true, vertical: 'top', horizontal: 'left' };
+      const estimatedLines = Math.max(1, Math.ceil(lineText.length / (mergeEndCol * 18)));
+      row.height = Math.max(18, estimatedLines * 15);
+    });
   }
 
   const arrBuf = await wb.xlsx.writeBuffer();

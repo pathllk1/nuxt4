@@ -35,6 +35,49 @@ export interface QuotationSummaryConfig {
   amount_in_words: boolean;
 }
 
+export interface QuotationTermField {
+  key: string;
+  label: string;
+  type: 'number' | 'text';
+  value: number | string;
+  unit?: string;
+  min?: number;
+  max?: number;
+}
+
+export interface QuotationPresetTermItem {
+  id: string;
+  title: string;
+  template: string;
+  enabled: boolean;
+  fields: QuotationTermField[];
+}
+
+export interface QuotationCustomTermItem {
+  id: string;
+  title?: string;
+  text: string;
+  enabled: boolean;
+}
+
+export interface QuotationTermsConfig {
+  heading: string;
+  presets: QuotationPresetTermItem[];
+  custom: QuotationCustomTermItem[];
+}
+
+export interface ResolvedQuotationTerm {
+  id: string;
+  title?: string;
+  text: string;
+  formatted: string;
+  isCustom: boolean;
+}
+
+export type QuotationTemplateSegment =
+  | { kind: 'text'; text: string }
+  | { kind: 'field'; field: QuotationTermField };
+
 export interface ProseMirrorNode {
   type: string;
   attrs?: Record<string, any>;
@@ -52,6 +95,7 @@ const ALLOWED_NODE_TYPES = new Set([
   'orderedList',
   'listItem',
   'blockquote',
+  'callout',
   'codeBlock',
   'hardBreak',
   'horizontalRule',
@@ -68,6 +112,8 @@ const ALLOWED_MARK_TYPES = new Set([
   'italic',
   'underline',
   'strike',
+  'superscript',
+  'subscript',
   'code',
   'link',
   'textStyle',
@@ -158,6 +204,9 @@ function sanitizeNodeAttrs(type: string, attrs: Record<string, any> | undefined)
       out.start = Math.floor(attrs.start);
     }
   }
+  if (type === 'callout') {
+    out.tone = ['info', 'warning', 'success', 'danger'].includes(attrs.tone) ? attrs.tone : 'info';
+  }
   if (type === 'image') {
     if (!isSafeImageSrc(attrs.src)) {
       throw new Error('Image source must be an https:// URL or a PNG/JPEG/WEBP/GIF data URI under 500 KB');
@@ -165,6 +214,12 @@ function sanitizeNodeAttrs(type: string, attrs: Record<string, any> | undefined)
     out.src = String(attrs.src).trim();
     if (typeof attrs.alt === 'string') out.alt = attrs.alt.slice(0, 300);
     if (typeof attrs.title === 'string') out.title = attrs.title.slice(0, 300);
+    if (['25', '50', '75', '100'].includes(String(attrs.widthPct))) {
+      out.widthPct = String(attrs.widthPct);
+    }
+    if (['left', 'center', 'right'].includes(attrs.align)) {
+      out.align = attrs.align;
+    }
   }
   if (type === 'table') {
     out.tableMode = attrs.tableMode === 'boq' ? 'boq' : 'plain';
@@ -241,6 +296,9 @@ function sanitizeMarks(marks: any): Array<{ type: string; attrs?: Record<string,
       const attrs: Record<string, any> = {};
       if (typeof m.attrs?.color === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(m.attrs.color)) {
         attrs.color = m.attrs.color;
+      }
+      if (typeof m.attrs?.highlight === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(m.attrs.highlight)) {
+        attrs.highlight = m.attrs.highlight;
       }
       const fontSize = sanitizeFontSizeAttr(m.attrs?.fontSize);
       if (fontSize) {
@@ -660,4 +718,256 @@ export function createMotorWindingRatePreset(): {
       amount_in_words: false,
     },
   };
+}
+
+export const DEFAULT_QUOTATION_TERM_PRESETS: readonly QuotationPresetTermItem[] = [
+  {
+    id: 'validity',
+    title: 'Validity',
+    template: '{days} days from the date of this quotation.',
+    enabled: false,
+    fields: [
+      { key: 'days', label: 'Validity Days', type: 'number', value: 30, unit: 'days', min: 1, max: 365 },
+    ],
+  },
+  {
+    id: 'payment',
+    title: 'Payment Terms',
+    template: '{advancePct}% advance with Purchase Order, {dispatchPct}% prior to dispatch, and balance {balancePct}% within {creditDays} days of delivery.',
+    enabled: false,
+    fields: [
+      { key: 'advancePct', label: 'Advance %', type: 'number', value: 40, unit: '%', min: 0, max: 100 },
+      { key: 'dispatchPct', label: 'Dispatch %', type: 'number', value: 50, unit: '%', min: 0, max: 100 },
+      { key: 'balancePct', label: 'Balance %', type: 'number', value: 10, unit: '%', min: 0, max: 100 },
+      { key: 'creditDays', label: 'Credit Days', type: 'number', value: 15, unit: 'days', min: 0, max: 365 },
+    ],
+  },
+  {
+    id: 'delivery',
+    title: 'Delivery Period',
+    template: 'Within {days} days ({weeks} weeks) from receipt of technically clear PO and advance.',
+    enabled: false,
+    fields: [
+      { key: 'days', label: 'Delivery Days', type: 'number', value: 21, unit: 'days', min: 1, max: 365 },
+      { key: 'weeks', label: 'Weeks', type: 'number', value: 3, unit: 'weeks', min: 1, max: 52 },
+    ],
+  },
+  {
+    id: 'taxes',
+    title: 'Taxes & Duties',
+    template: 'GST @ {gstPct}% and statutory levies extra as applicable at the time of invoicing.',
+    enabled: false,
+    fields: [
+      { key: 'gstPct', label: 'GST %', type: 'number', value: 18, unit: '%', min: 0, max: 100 },
+    ],
+  },
+  {
+    id: 'packing_freight',
+    title: 'Packing & Freight',
+    template: "Packing & forwarding @ {pfPct}% extra; freight and transit insurance to buyer's account.",
+    enabled: false,
+    fields: [
+      { key: 'pfPct', label: 'P&F %', type: 'number', value: 2, unit: '%', min: 0, max: 100 },
+    ],
+  },
+  {
+    id: 'warranty',
+    title: 'Warranty',
+    template: '{months} months from commissioning or {dispatchMonths} months from dispatch, whichever is earlier, against manufacturing defects.',
+    enabled: false,
+    fields: [
+      { key: 'months', label: 'Commissioning', type: 'number', value: 12, unit: 'months', min: 0, max: 120 },
+      { key: 'dispatchMonths', label: 'Dispatch', type: 'number', value: 18, unit: 'months', min: 0, max: 120 },
+    ],
+  },
+  {
+    id: 'late_interest',
+    title: 'Delayed Payment',
+    template: 'Payments delayed beyond {graceDays} days will attract interest @ {interestPct}% per annum.',
+    enabled: false,
+    fields: [
+      { key: 'graceDays', label: 'Grace Days', type: 'number', value: 15, unit: 'days', min: 0, max: 365 },
+      { key: 'interestPct', label: 'Interest %', type: 'number', value: 18, unit: '% p.a.', min: 0, max: 100 },
+    ],
+  },
+  {
+    id: 'jurisdiction',
+    title: 'Jurisdiction',
+    template: 'All disputes are subject to {city} jurisdiction only.',
+    enabled: false,
+    fields: [
+      { key: 'city', label: 'City', type: 'text', value: 'Local' },
+    ],
+  },
+];
+
+function cloneDefaultPresets(): QuotationPresetTermItem[] {
+  return DEFAULT_QUOTATION_TERM_PRESETS.map(p => ({
+    id: p.id,
+    title: p.title,
+    template: p.template,
+    enabled: p.enabled,
+    fields: p.fields.map(f => ({ ...f })),
+  }));
+}
+
+export function createDefaultQuotationTermsConfig(): QuotationTermsConfig {
+  return {
+    heading: 'Terms & Conditions',
+    presets: cloneDefaultPresets(),
+    custom: [],
+  };
+}
+
+function sanitizeTermFieldValue(canonical: QuotationTermField, rawValue: unknown): number | string {
+  if (canonical.type === 'number') {
+    const parsed = typeof rawValue === 'number' ? rawValue : Number(rawValue);
+    if (!Number.isFinite(parsed)) {
+      return canonical.value;
+    }
+    let val = parsed;
+    if (typeof canonical.min === 'number' && val < canonical.min) val = canonical.min;
+    if (typeof canonical.max === 'number' && val > canonical.max) val = canonical.max;
+    return Math.round(val * 100) / 100;
+  }
+  const str = typeof rawValue === 'string' ? rawValue.trim().slice(0, 80) : '';
+  return str || canonical.value;
+}
+
+export function normalizeQuotationTermsConfig(raw: any): QuotationTermsConfig {
+  const defaults = createDefaultQuotationTermsConfig();
+  if (!raw || typeof raw !== 'object') {
+    return defaults;
+  }
+
+  const rawHeading = typeof raw.heading === 'string' ? raw.heading.trim().slice(0, 120) : '';
+  const heading = rawHeading || defaults.heading;
+
+  const rawPresets = Array.isArray(raw.presets) ? raw.presets : [];
+  const rawPresetMap = new Map<string, any>();
+  for (const item of rawPresets) {
+    if (item && typeof item.id === 'string' && !rawPresetMap.has(item.id)) {
+      rawPresetMap.set(item.id, item);
+    }
+  }
+
+  const presets: QuotationPresetTermItem[] = defaults.presets.map((canonical) => {
+    const saved = rawPresetMap.get(canonical.id);
+    if (!saved) return canonical;
+
+    const savedFields = Array.isArray(saved.fields) ? saved.fields : [];
+    const savedFieldMap = new Map<string, any>();
+    for (const f of savedFields) {
+      if (f && typeof f.key === 'string' && !savedFieldMap.has(f.key)) {
+        savedFieldMap.set(f.key, f);
+      }
+    }
+
+    return {
+      id: canonical.id,
+      title: canonical.title,
+      template: canonical.template,
+      enabled: Boolean(saved.enabled),
+      fields: canonical.fields.map((cf) => {
+        const sf = savedFieldMap.get(cf.key);
+        return {
+          ...cf,
+          value: sf ? sanitizeTermFieldValue(cf, sf.value) : cf.value,
+        };
+      }),
+    };
+  });
+
+  const rawCustom = Array.isArray(raw.custom) ? raw.custom.slice(0, 50) : [];
+  const custom: QuotationCustomTermItem[] = rawCustom
+    .filter((item: any) => item && typeof item === 'object')
+    .map((item: any, idx: number) => ({
+      id: typeof item.id === 'string' && item.id.trim() ? item.id.trim().slice(0, 64) : `custom-${idx + 1}`,
+      title: typeof item.title === 'string' ? item.title.trim().slice(0, 120) : undefined,
+      text: typeof item.text === 'string' ? item.text.trim().slice(0, 1000) : '',
+      enabled: Boolean(item.enabled),
+    }));
+
+  return { heading, presets, custom };
+}
+
+export function sanitizeQuotationTermsConfig(raw: any): QuotationTermsConfig {
+  const normalized = normalizeQuotationTermsConfig(raw);
+  return {
+    ...normalized,
+    custom: normalized.custom.filter(item => item.text.length > 0 || Boolean(item.title && item.title.length > 0)),
+  };
+}
+
+export function formatPresetTermText(preset: QuotationPresetTermItem): string {
+  const fieldMap = new Map<string, string>();
+  for (const field of preset.fields || []) {
+    fieldMap.set(field.key, String(field.value ?? ''));
+  }
+  return preset.template.replace(/\{([a-zA-Z0-9_]+)\}/g, (_, key: string) => fieldMap.get(key) ?? '');
+}
+
+export function splitPresetTemplateSegments(preset: QuotationPresetTermItem): QuotationTemplateSegment[] {
+  const fieldMap = new Map<string, QuotationTermField>();
+  for (const field of preset.fields || []) {
+    fieldMap.set(field.key, field);
+  }
+  const segments: QuotationTemplateSegment[] = [];
+  const regex = /\{([a-zA-Z0-9_]+)\}/g;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(preset.template)) !== null) {
+    if (match.index > lastIndex) {
+      segments.push({ kind: 'text', text: preset.template.slice(lastIndex, match.index) });
+    }
+    const key = match[1]!;
+    const field = fieldMap.get(key);
+    if (field) {
+      segments.push({ kind: 'field', field });
+    } else {
+      segments.push({ kind: 'text', text: match[0] });
+    }
+    lastIndex = match.index + match[0].length;
+  }
+  if (lastIndex < preset.template.length) {
+    segments.push({ kind: 'text', text: preset.template.slice(lastIndex) });
+  }
+  return segments;
+}
+
+export function resolveActiveQuotationTerms(rawTerms: any): ResolvedQuotationTerm[] {
+  if (!rawTerms || typeof rawTerms !== 'object') {
+    return [];
+  }
+  const normalized = normalizeQuotationTermsConfig(rawTerms);
+  const out: ResolvedQuotationTerm[] = [];
+
+  for (const preset of normalized.presets) {
+    if (!preset.enabled) continue;
+    const text = formatPresetTermText(preset).trim();
+    if (!text) continue;
+    out.push({
+      id: preset.id,
+      title: preset.title,
+      text,
+      formatted: preset.title ? `${preset.title}: ${text}` : text,
+      isCustom: false,
+    });
+  }
+
+  for (const item of normalized.custom) {
+    if (!item.enabled) continue;
+    const text = item.text.trim();
+    if (!text) continue;
+    const title = item.title?.trim() || undefined;
+    out.push({
+      id: item.id,
+      title,
+      text,
+      formatted: title ? `${title}: ${text}` : text,
+      isCustom: true,
+    });
+  }
+
+  return out;
 }

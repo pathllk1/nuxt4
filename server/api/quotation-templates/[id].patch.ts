@@ -2,7 +2,7 @@ import { defineEventHandler, getRouterParam, readBody, createError } from 'h3';
 import mongoose from 'mongoose';
 import QuotationTemplate from '../../models/QuotationTemplate';
 import { requireAuthSession } from '../../utils/auth';
-import { sanitizeQuotationDoc } from '~~/shared/utils/quotation-doc';
+import { sanitizeQuotationDoc, sanitizeQuotationTermsConfig } from '~~/shared/utils/quotation-doc';
 
 export default defineEventHandler(async (event) => {
   const session = await requireAuthSession(event);
@@ -41,6 +41,9 @@ export default defineEventHandler(async (event) => {
   }
   if (body.summary_config !== undefined) {
     updates.summary_config = body.summary_config;
+  }
+  if (body.terms_config !== undefined) {
+    updates.terms_config = body.terms_config ? sanitizeQuotationTermsConfig(body.terms_config) : undefined;
   }
 
   const updated: any = await QuotationTemplate.findOneAndUpdate(

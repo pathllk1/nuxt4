@@ -1,5 +1,5 @@
 import mongoose, { Schema, Document } from 'mongoose';
-import type { QuotationKind, QuotationTemplateCategory } from '~~/shared/utils/quotation-doc';
+import type { QuotationKind, QuotationTemplateCategory, QuotationTermsConfig } from '~~/shared/utils/quotation-doc';
 
 export interface IQuotationTemplate extends Document {
   firm_id: mongoose.Types.ObjectId;
@@ -10,6 +10,7 @@ export interface IQuotationTemplate extends Document {
   doc_kind: QuotationKind;
   body_doc: Record<string, any>;
   summary_config?: Record<string, any>;
+  terms_config?: QuotationTermsConfig;
   created_by: string;
   updated_by?: string;
   created_at: Date;
@@ -38,6 +39,7 @@ const QuotationTemplateSchema = new Schema<IQuotationTemplate>(
     },
     body_doc: { type: Schema.Types.Mixed, required: true },
     summary_config: { type: Schema.Types.Mixed },
+    terms_config: { type: Schema.Types.Mixed, default: undefined },
     created_by: { type: String, required: true },
     updated_by: { type: String },
   },

@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 import Quotation from '../../../models/Quotation';
 import QuotationRevision from '../../../models/QuotationRevision';
 import { requireAuthSession } from '../../../utils/auth';
-import { sanitizeQuotationDoc } from '~~/shared/utils/quotation-doc';
+import { sanitizeQuotationDoc, sanitizeQuotationTermsConfig } from '~~/shared/utils/quotation-doc';
 
 export default defineEventHandler(async (event) => {
   const session = await requireAuthSession(event);
@@ -30,6 +30,9 @@ export default defineEventHandler(async (event) => {
   if (body.summary_config && typeof body.summary_config === 'object') {
     quotation.summary_config = { ...quotation.summary_config, ...body.summary_config };
   }
+  if (body.terms_config !== undefined) {
+    quotation.terms_config = body.terms_config ? sanitizeQuotationTermsConfig(body.terms_config) : undefined;
+  }
   if (body.customer_snapshot && typeof body.customer_snapshot === 'object') {
     quotation.customer_snapshot = { ...quotation.customer_snapshot, ...body.customer_snapshot };
   }
@@ -50,6 +53,7 @@ export default defineEventHandler(async (event) => {
     customer_snapshot: quotation.customer_snapshot,
     body_doc: quotation.body_doc,
     summary_config: quotation.summary_config,
+    ...(quotation.terms_config ? { terms_config: quotation.terms_config } : {}),
     change_note: typeof body.change_note === 'string' && body.change_note.trim()
       ? body.change_note.trim().slice(0, 500)
       : `Revision ${nextRev}`,

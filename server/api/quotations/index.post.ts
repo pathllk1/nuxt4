@@ -4,7 +4,7 @@ import Quotation from '../../models/Quotation';
 import QuotationRevision from '../../models/QuotationRevision';
 import { requireAuthSession } from '../../utils/auth';
 import { getTodayIstDate } from '~~/shared/utils/tax-calc';
-import { sanitizeQuotationDoc } from '~~/shared/utils/quotation-doc';
+import { sanitizeQuotationDoc, sanitizeQuotationTermsConfig } from '~~/shared/utils/quotation-doc';
 import { allocateNextQuotationNumber, normalizeQuotationKind } from '../../utils/quotations/quotation-sequence';
 import { resolveQuotationTotals } from '../../utils/quotations/quotation-summary';
 
@@ -72,6 +72,7 @@ export default defineEventHandler(async (event) => {
   };
 
   const userId = session._id.toString();
+  const termsConfig = body.terms_config ? sanitizeQuotationTermsConfig(body.terms_config) : undefined;
 
   const created = await Quotation.create({
     firm_id: session.firm_id,
@@ -98,6 +99,7 @@ export default defineEventHandler(async (event) => {
     body_mode: body.body_mode === 'EXTERNAL_FILE' ? 'EXTERNAL_FILE' : 'DYNAMIC_DOC',
     body_doc: bodyDoc,
     summary_config: summaryConfig,
+    ...(termsConfig ? { terms_config: termsConfig } : {}),
     internal_notes: typeof body.internal_notes === 'string' ? body.internal_notes : undefined,
     estimated_cost:
       body.estimated_cost !== null && body.estimated_cost !== undefined && body.estimated_cost !== ''
@@ -120,6 +122,7 @@ export default defineEventHandler(async (event) => {
     customer_snapshot: created.customer_snapshot,
     body_doc: created.body_doc,
     summary_config: created.summary_config,
+    ...(created.terms_config ? { terms_config: created.terms_config } : {}),
     change_note: 'Initial draft created',
     created_by: userId,
   });

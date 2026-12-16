@@ -1,7 +1,7 @@
 import { defineEventHandler, readBody, createError } from 'h3';
 import QuotationTemplate from '../../models/QuotationTemplate';
 import { requireAuthSession } from '../../utils/auth';
-import { sanitizeQuotationDoc, type QuotationTemplateCategory } from '~~/shared/utils/quotation-doc';
+import { sanitizeQuotationDoc, sanitizeQuotationTermsConfig, type QuotationTemplateCategory } from '~~/shared/utils/quotation-doc';
 import { normalizeQuotationKind } from '../../utils/quotations/quotation-sequence';
 
 const ALLOWED_CATEGORIES = new Set([
@@ -45,6 +45,7 @@ export default defineEventHandler(async (event) => {
     doc_kind: docKind,
     body_doc: bodyDoc,
     summary_config: body.summary_config || undefined,
+    ...(body.terms_config ? { terms_config: sanitizeQuotationTermsConfig(body.terms_config) } : {}),
     created_by: userId,
     updated_by: userId,
   });

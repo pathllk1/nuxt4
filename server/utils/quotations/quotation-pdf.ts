@@ -3,7 +3,7 @@ import pdfMake from 'pdfmake';
 import { dejavuVfs } from '../accounting/vfs-dejavu-fonts';
 import { registerPdfMakeFonts } from '../../../shared/utils/pdfmake-fonts';
 import { formatDate } from '../../../shared/utils/date-format';
-import { formatInrNumber, isSafeLinkHref, type ProseMirrorNode } from '../../../shared/utils/quotation-doc';
+import { formatInrNumber, isSafeLinkHref, resolveActiveQuotationTerms, type ProseMirrorNode } from '../../../shared/utils/quotation-doc';
 import { resolveQuotationTotals } from './quotation-summary';
 import {
   buildBrandMonogramSvg,
@@ -50,6 +50,8 @@ function inlineNodeToPdfRun(node: ProseMirrorNode): any {
     if (m.type === 'italic') run.italics = true;
     if (m.type === 'underline') decorations.add('underline');
     if (m.type === 'strike') decorations.add('lineThrough');
+    if (m.type === 'superscript') run.sup = true;
+    if (m.type === 'subscript') run.sub = true;
     if (m.type === 'code') {
       run.background = '#F1F5F9';
       run.color = '#0F172A';
@@ -57,6 +59,9 @@ function inlineNodeToPdfRun(node: ProseMirrorNode): any {
     if (m.type === 'textStyle') {
       if (m.attrs?.color) {
         run.color = m.attrs.color;
+      }
+      if (m.attrs?.highlight && !run.background) {
+        run.background = m.attrs.highlight;
       }
       if (m.attrs?.fontSize) {
         const px = Number.parseFloat(String(m.attrs.fontSize));
@@ -308,6 +313,46 @@ function convertBlockNodeToPdf(node: ProseMirrorNode, theme: LetterheadTheme, in
         },
       ];
     }
+    case 'callout': {
+      const tone = String(node.attrs?.tone || 'info');
+      const palette =
+        tone === 'warning'
+          ? { fill: '#FFFBEB', border: '#D97706' }
+          : tone === 'success'
+            ? { fill: '#ECFDF5', border: '#059669' }
+            : tone === 'danger'
+              ? { fill: '#FFF1F2', border: '#E11D48' }
+              : { fill: '#EFF6FF', border: '#2563EB' };
+      const inner = (node.content || []).map(c => convertBlockNodeToPdf(c, theme, true)).flat();
+      return [
+        {
+          table: {
+            widths: ['*'],
+            dontBreakRows: true,
+            body: [
+              [
+                {
+                  stack: inner.length > 0 ? inner : [{ text: ' ' }],
+                  fillColor: palette.fill,
+                  margin: [8, 5, 8, 5],
+                  border: [true, false, false, false],
+                },
+              ],
+            ],
+          },
+          layout: {
+            vLineWidth: (i: number) => (i === 0 ? 3 : 0),
+            hLineWidth: () => 0,
+            vLineColor: () => palette.border,
+            paddingLeft: () => 0,
+            paddingRight: () => 0,
+            paddingTop: () => 0,
+            paddingBottom: () => 0,
+          },
+          margin: [0, 4, 0, 6],
+        },
+      ];
+    }
     case 'codeBlock': {
       const codeText = (node.content || []).map(c => c.text || '').join('');
       return [
@@ -332,15 +377,23 @@ function convertBlockNodeToPdf(node: ProseMirrorNode, theme: LetterheadTheme, in
       return [{ text: '', pageBreak: 'before' }];
     case 'image': {
       const src = typeof node.attrs?.src === 'string' ? node.attrs.src.trim() : '';
-      const imgFit = insideCell ? [150, 95] : [480, 260];
+      const maxW = insideCell ? 150 : 490;
+      const maxH = insideCell ? 95 : 260;
+      const widthPct = Number(node.attrs?.widthPct);
+      const scaledW =
+        Number.isFinite(widthPct) && [25, 50, 75, 100].includes(widthPct)
+          ? Math.round((maxW * widthPct) / 100)
+          : maxW;
+      const imgFit = [scaledW, maxH];
+      const align = ['left', 'center', 'right'].includes(node.attrs?.align) ? node.attrs?.align : undefined;
       if (/^data:image\/(png|jpeg|jpg);base64,/i.test(src)) {
-        return [{ image: src, fit: imgFit, margin: [0, 4, 0, 4] }];
+        return [{ image: src, fit: imgFit, ...(align ? { alignment: align } : {}), margin: [0, 4, 0, 4] }];
       }
       const svgMatch = src.match(/^data:image\/svg\+xml;base64,([a-zA-Z0-9+/=\s]+)$/i);
       if (svgMatch?.[1]) {
         const safeSvg = extractSafeSvgLogoMarkup(svgMatch[1].replace(/\s+/g, ''));
         if (safeSvg) {
-          return [{ svg: safeSvg, fit: imgFit, margin: [0, 4, 0, 4] }];
+          return [{ svg: safeSvg, fit: imgFit, ...(align ? { alignment: align } : {}), margin: [0, 4, 0, 4] }];
         }
       }
       return [{ text: `[Image: ${node.attrs?.alt || 'Attached'}]`, italics: true, color: '#64748B', fontSize: 8.5 }];
@@ -586,6 +639,71 @@ export async function exportQuotationToPdfBuffer(quotation: any, firm: any): Pro
         },
       ],
       margin: [0, 10, 0, 10],
+    });
+  }
+
+  const activeTerms = resolveActiveQuotationTerms(quotation.terms_config);
+  const termsNodes: any[] = [];
+  if (activeTerms.length > 0) {
+    const termsHeading =
+      typeof quotation.terms_config?.heading === 'string' && quotation.terms_config.heading.trim()
+        ? quotation.terms_config.heading.trim()
+        : 'Terms & Conditions';
+
+    const termsHeaderNode = {
+      stack: [
+        {
+          text: termsHeading.toUpperCase(),
+          fontSize: 8.2,
+          bold: true,
+          color: kindTheme.accent,
+          characterSpacing: 0.6,
+          margin: [0, 0, 0, 2.5],
+        },
+        {
+          canvas: [
+            { type: 'line', x1: 0, y1: 0, x2: 531, y2: 0, lineWidth: 0.6, lineColor: kindTheme.border },
+          ],
+          margin: [0, 0, 0, 4],
+        },
+      ],
+    };
+
+    const makeTermItemNode = (term: (typeof activeTerms)[number], idx: number) => ({
+      unbreakable: true,
+      columns: [
+        {
+          width: 15,
+          text: `${idx + 1}.`,
+          fontSize: 8.1,
+          bold: true,
+          color: kindTheme.accent,
+        },
+        {
+          width: '*',
+          text: term.title
+            ? [
+                { text: `${term.title}: `, bold: true, color: '#0F172A' },
+                { text: term.text, color: '#334155' },
+              ]
+            : term.text,
+          fontSize: 8.1,
+          color: '#334155',
+          lineHeight: 1.28,
+        },
+      ],
+      margin: [0, 0, 0, 2.5],
+    });
+
+    termsNodes.push({
+      margin: [0, 8, 0, 4],
+      stack: [
+        {
+          unbreakable: true,
+          stack: [termsHeaderNode, makeTermItemNode(activeTerms[0]!, 0)],
+        },
+        ...activeTerms.slice(1).map((term, i) => makeTermItemNode(term, i + 1)),
+      ],
     });
   }
 
@@ -854,7 +972,9 @@ export async function exportQuotationToPdfBuffer(quotation: any, firm: any): Pro
       ...bodyNodes,
       // 5. Optional Commercial Summary
       ...summaryNodes,
-      // 6. Formal Letter Closing & Signatory Block
+      // 6. Selected Terms & Conditions
+      ...termsNodes,
+      // 7. Formal Letter Closing & Signatory Block
       {
         unbreakable: true,
         margin: [0, 14, 0, 0],

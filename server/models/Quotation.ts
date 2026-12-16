@@ -1,5 +1,5 @@
 import mongoose, { Schema, Document } from 'mongoose';
-import type { QuotationKind, QuotationStatus } from '~~/shared/utils/quotation-doc';
+import type { QuotationKind, QuotationStatus, QuotationTermsConfig } from '~~/shared/utils/quotation-doc';
 
 export interface IQuotation extends Document {
   firm_id: mongoose.Types.ObjectId;
@@ -36,6 +36,7 @@ export interface IQuotation extends Document {
     grand_total: number | null;
     amount_in_words: boolean;
   };
+  terms_config?: QuotationTermsConfig;
   external_attachment?: {
     filename: string;
     mime_type: string;
@@ -113,6 +114,7 @@ const QuotationSchema = new Schema<IQuotation>(
       grand_total: { type: Number, default: null },
       amount_in_words: { type: Boolean, default: true },
     },
+    terms_config: { type: Schema.Types.Mixed, default: undefined },
     external_attachment: {
       type: {
         filename: String,

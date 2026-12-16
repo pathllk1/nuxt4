@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { EditorContent, useEditor } from '@tiptap/vue-3';
 import StarterKit from '@tiptap/starter-kit';
-import Image from '@tiptap/extension-image';
 import Link from '@tiptap/extension-link';
 import Underline from '@tiptap/extension-underline';
+import Superscript from '@tiptap/extension-superscript';
+import Subscript from '@tiptap/extension-subscript';
+import { Placeholder } from '@tiptap/extensions';
 import { TextSelection } from '@tiptap/pm/state';
 import {
   TableMap,
@@ -22,26 +24,41 @@ import {
   toggleHeaderRow,
 } from '@tiptap/pm/tables';
 import {
-  QUOTATION_BUSINESS_SYMBOLS,
   QUOTATION_CELL_BG_PALETTE,
   QUOTATION_FONT_SIZES,
+  QUOTATION_HIGHLIGHT_PALETTE,
   QUOTATION_TEXT_COLOR_PALETTE,
+  QuotationCallout,
+  QuotationImage,
   QuotationPageBreak,
+  QuotationSearchHighlight,
   QuotationTable,
   QuotationTableCell,
   QuotationTableHeader,
   QuotationTableRow,
   QuotationTextAlign,
   QuotationTextStyle,
+  buildQuotationTableFromTabularText,
   getTableColumnHeaders,
   recalculateBoqTableInPlace,
+  replaceActiveQuotationMatch,
+  replaceAllQuotationMatches,
   resolveCellBgKey,
   resolveFontSizeKey,
+  resolveHighlightKey,
   resolveTextColorKey,
   runTableAutoSum,
+  sortActiveQuotationTableByColumn,
+  transformQuotationSelectionCase,
+  updateQuotationSearch,
+  type QuotationCalloutTone,
+  type QuotationImageAlign,
+  type QuotationImageWidth,
+  type QuotationSearchState,
   type QuotationTextAlignValue,
   type TableColumnHeaderInfo,
 } from '@/utils/quotation-editor-extensions';
+import { STUDIO_SYMBOL_GROUPS } from '@/utils/text-studio-catalog';
 import {
   createDynamicTableNode,
   createMotorWindingRatePreset,
@@ -59,12 +76,18 @@ const props = withDefaults(
     readonly?: boolean;
     fullHeight?: boolean;
     currency?: string;
+    showTermsButton?: boolean;
+    activeTermsCount?: number;
+    zenMode?: boolean;
     templates?: Array<{ id: string; name: string; scope: string; category?: string; body_doc: ProseMirrorNode }>;
   }>(),
   {
     readonly: false,
     fullHeight: false,
     currency: 'INR',
+    showTermsButton: false,
+    activeTermsCount: 0,
+    zenMode: false,
     templates: () => [],
   }
 );
@@ -73,12 +96,18 @@ const emit = defineEmits<{
   (e: 'update:modelValue', doc: ProseMirrorNode): void;
   (e: 'open-stock-picker'): void;
   (e: 'open-ai-modal'): void;
+  (e: 'open-terms'): void;
+  (e: 'toggle-zen'): void;
 }>();
 
 type PopoverKey =
   | 'table'
   | 'fontSize'
   | 'textColor'
+  | 'highlight'
+  | 'caseMenu'
+  | 'callouts'
+  | 'outline'
   | 'cellBg'
   | 'cellTextColor'
   | 'symbols'
@@ -108,12 +137,36 @@ function formatMoney(amount: number): string {
 }
 
 const toolbarRootRef = ref<HTMLElement | null>(null);
+const editorRootRef = ref<HTMLElement | null>(null);
 const excelInputRef = ref<HTMLInputElement | null>(null);
 const imageInputRef = ref<HTMLInputElement | null>(null);
 
 const activePopover = ref<PopoverKey>(null);
 const showColRoleBar = ref(false);
 const canvasZoom = ref<CanvasZoomMode>('100');
+
+// Inline Find & Replace state
+const showFindBar = ref(false);
+const findQuery = ref('');
+const replaceQuery = ref('');
+const findMatchCase = ref(false);
+const findWholeWord = ref(false);
+const findUseRegex = ref(false);
+const searchState = ref<QuotationSearchState>({
+  query: '',
+  matchCase: false,
+  wholeWord: false,
+  useRegex: false,
+  activeIndex: -1,
+  matches: [],
+  error: null,
+});
+
+// Slash Command Palette state
+const slashOpen = ref(false);
+const slashQuery = ref('');
+const slashRange = ref<{ from: number; to: number } | null>(null);
+const slashSelectedIndex = ref(0);
 
 // Visual 8x8 Table Grid Picker state
 const gridHoverRows = ref(0);
@@ -136,8 +189,19 @@ const autoRecalcBoq = ref(true);
 const activeAlign = ref<QuotationTextAlignValue | null>(null);
 const activeFontSizeKey = ref<string | null>(null);
 const activeTextColorKey = ref<string | null>(null);
+const activeHighlightKey = ref<string | null>(null);
 const activeCellBgKey = ref<string | null>(null);
 const activeCellTextColorKey = ref<string | null>(null);
+const hasTextSelection = ref(false);
+const selectedWordCount = ref(0);
+const inCalloutActive = ref(false);
+const activeCalloutTone = ref<QuotationCalloutTone>('info');
+const imageSelected = ref(false);
+const activeImageAttrs = ref<{ widthPct: QuotationImageWidth; align: QuotationImageAlign }>({
+  widthPct: '100',
+  align: 'left',
+});
+const outlineHeadings = ref<Array<{ pos: number; level: number; text: string }>>([]);
 const activeRowRole = ref<string>('normal');
 const activeTableHeaders = ref<TableColumnHeaderInfo[]>([]);
 const activeColRoles = ref<TableColumnRoles>({
@@ -195,9 +259,26 @@ function handleDocumentClick(e: MouseEvent) {
 }
 
 function handleGlobalKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape' && activePopover.value) {
-    activePopover.value = null;
-    return;
+  if (e.key === 'Escape') {
+    if (slashOpen.value) {
+      slashOpen.value = false;
+      return;
+    }
+    if (activePopover.value) {
+      activePopover.value = null;
+      return;
+    }
+    if (showFindBar.value) {
+      closeFindBar();
+      return;
+    }
+  }
+  if (!props.readonly && (e.ctrlKey || e.metaKey) && ['f', 'h'].includes(e.key.toLowerCase())) {
+    if (editor.value?.isFocused || showFindBar.value) {
+      e.preventDefault();
+      openFindBar();
+      return;
+    }
   }
   // Excel-standard Alt+= triggers AutoSum when editing inside a table
   if (e.altKey && (e.key === '=' || e.code === 'Equal') && !props.readonly && editor.value?.isFocused && inTableActive.value) {
@@ -232,20 +313,51 @@ function computeTelemetry(doc: any) {
   const trimmed = text.trim();
   wordCount.value = trimmed ? trimmed.split(/\s+/).length : 0;
   let tables = 0;
-  doc.descendants((node: any) => {
+  const headings: Array<{ pos: number; level: number; text: string }> = [];
+  doc.descendants((node: any, pos: number) => {
     if (node.type.name === 'table') tables++;
+    if (node.type.name === 'heading') {
+      const hText = node.textContent.trim();
+      if (hText) headings.push({ pos, level: Number(node.attrs?.level || 2), text: hText });
+    }
   });
   tableCount.value = tables;
+  outlineHeadings.value = headings;
 }
 
 function updateEditorContext(ed: any) {
   const state = ed?.state;
   if (!state) return;
 
-  // Text style marks (font size & text color)
+  // Text style marks (font size, color & highlight)
   const textStyleAttrs = ed.getAttributes('textStyle') || {};
   activeFontSizeKey.value = resolveFontSizeKey(textStyleAttrs.fontSize);
   activeTextColorKey.value = resolveTextColorKey(textStyleAttrs.color);
+  activeHighlightKey.value = resolveHighlightKey(textStyleAttrs.highlight);
+
+  // Selection telemetry
+  const { from, to, empty } = state.selection;
+  hasTextSelection.value = !empty;
+  if (!empty) {
+    const selText = state.doc.textBetween(from, to, ' ').trim();
+    selectedWordCount.value = selText ? selText.split(/\s+/).length : 0;
+  } else {
+    selectedWordCount.value = 0;
+  }
+
+  // Callout & Image contexts
+  inCalloutActive.value = ed.isActive('callout');
+  if (inCalloutActive.value) {
+    activeCalloutTone.value = (ed.getAttributes('callout')?.tone || 'info') as QuotationCalloutTone;
+  }
+  imageSelected.value = ed.isActive('image');
+  if (imageSelected.value) {
+    const imgAttrs = ed.getAttributes('image') || {};
+    activeImageAttrs.value = {
+      widthPct: (imgAttrs.widthPct || '100') as QuotationImageWidth,
+      align: (imgAttrs.align || 'left') as QuotationImageAlign,
+    };
+  }
 
   // Active alignment from paragraph, heading, or enclosing cell
   const paraAlign = ed.getAttributes('paragraph')?.textAlign;
@@ -339,22 +451,75 @@ const editor = useEditor({
       underline: false,
     }),
     Underline,
+    Superscript,
+    Subscript,
+    Placeholder.configure({
+      placeholder: 'Type / for commands, paste Excel cells, or start drafting your quotation…',
+    }),
     Link.configure({
       openOnClick: false,
       validate: href => isSafeLinkHref(href),
     }),
-    Image.configure({
+    QuotationImage.configure({
       inline: false,
       allowBase64: true,
     }),
     QuotationTextAlign,
     QuotationTextStyle,
     QuotationPageBreak,
+    QuotationCallout,
+    QuotationSearchHighlight,
     QuotationTable,
     QuotationTableRow,
     QuotationTableHeader,
     QuotationTableCell,
   ],
+  editorProps: {
+    handleKeyDown: (_view, event) => {
+      if (slashOpen.value && filteredSlashCommands.value.length > 0) {
+        if (event.key === 'ArrowDown') {
+          event.preventDefault();
+          slashSelectedIndex.value = (slashSelectedIndex.value + 1) % filteredSlashCommands.value.length;
+          return true;
+        }
+        if (event.key === 'ArrowUp') {
+          event.preventDefault();
+          slashSelectedIndex.value =
+            (slashSelectedIndex.value - 1 + filteredSlashCommands.value.length) % filteredSlashCommands.value.length;
+          return true;
+        }
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          const chosen = filteredSlashCommands.value[slashSelectedIndex.value];
+          if (chosen) executeSlashCommand(chosen.id);
+          return true;
+        }
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          slashOpen.value = false;
+          return true;
+        }
+      }
+      return false;
+    },
+    handlePaste: (view, event) => {
+      if (props.readonly || isInTable(view.state) || editor.value?.isActive('codeBlock')) {
+        return false;
+      }
+      const html = event.clipboardData?.getData('text/html') || '';
+      if (html.toLowerCase().includes('<table')) {
+        return false;
+      }
+      const rawText = event.clipboardData?.getData('text/plain') || '';
+      const tableJson = buildQuotationTableFromTabularText(rawText);
+      if (!tableJson) return false;
+
+      event.preventDefault();
+      editor.value?.chain().focus().insertContent([tableJson as any, { type: 'paragraph' }]).run();
+      showStatus('Pasted tabular data as an editable table', 'success');
+      return true;
+    },
+  },
   onCreate: ({ editor: ed }) => {
     computeTelemetry(ed.state.doc);
     updateEditorContext(ed);
@@ -365,10 +530,12 @@ const editor = useEditor({
     emit('update:modelValue', json);
     computeTelemetry(ed.state.doc);
     updateEditorContext(ed);
+    detectSlashTrigger(ed);
     scheduleAutoRecalc(ed);
   },
   onSelectionUpdate: ({ editor: ed }) => {
     updateEditorContext(ed);
+    detectSlashTrigger(ed);
   },
 });
 
@@ -439,6 +606,194 @@ function applyTextColor(key: string) {
   closePopovers();
 }
 
+function applyHighlight(key: string) {
+  const ed = editor.value;
+  if (!ed) return;
+  if (key === 'none') {
+    ed.chain().focus().unsetHighlight().run();
+  } else {
+    ed.chain().focus().setHighlight(key).run();
+  }
+  closePopovers();
+}
+
+function stepFontSize(dir: 1 | -1) {
+  const curKey = activeFontSizeKey.value || '13.5';
+  const idx = QUOTATION_FONT_SIZES.findIndex(s => s.key === curKey);
+  const next = QUOTATION_FONT_SIZES[Math.max(0, Math.min(QUOTATION_FONT_SIZES.length - 1, (idx >= 0 ? idx : 3) + dir))];
+  if (next) applyFontSize(next.key);
+}
+
+function applyCaseTransform(mode: 'upper' | 'lower' | 'title' | 'sentence') {
+  closePopovers();
+  if (!editor.value || !transformQuotationSelectionCase(editor.value, mode)) {
+    showStatus('Highlight text first to transform case.', 'info');
+  }
+}
+
+function handleTableSort(dir: 'asc' | 'desc') {
+  if (!editor.value) return;
+  const res = sortActiveQuotationTableByColumn(editor.value, dir);
+  showStatus(res.message, res.ok ? 'success' : 'warning');
+}
+
+function updateImageAttr(patch: Partial<{ widthPct: QuotationImageWidth; align: QuotationImageAlign }>) {
+  editor.value?.chain().focus().updateAttributes('image', patch).run();
+  activeImageAttrs.value = { ...activeImageAttrs.value, ...patch };
+}
+
+function jumpToHeadingPos(pos: number) {
+  closePopovers();
+  editor.value?.chain().focus().setTextSelection(pos + 1).scrollIntoView().run();
+}
+
+// Inline Live Find & Replace
+function syncSearch(activeIndexOverride?: number) {
+  if (!editor.value) return;
+  searchState.value = updateQuotationSearch(editor.value, {
+    query: findQuery.value,
+    matchCase: findMatchCase.value,
+    wholeWord: findWholeWord.value,
+    useRegex: findUseRegex.value,
+    ...(activeIndexOverride !== undefined ? { activeIndex: activeIndexOverride } : {}),
+  });
+}
+
+function stepSearch(delta: 1 | -1) {
+  if (!editor.value || searchState.value.matches.length === 0) return;
+  syncSearch(searchState.value.activeIndex < 0 ? 0 : searchState.value.activeIndex + delta);
+}
+
+function replaceOneMatch() {
+  if (!editor.value) return;
+  searchState.value = replaceActiveQuotationMatch(editor.value, replaceQuery.value);
+}
+
+function replaceAllMatches() {
+  if (!editor.value) return;
+  const count = replaceAllQuotationMatches(editor.value, replaceQuery.value);
+  syncSearch();
+  showStatus(count > 0 ? `Replaced ${count} match${count === 1 ? '' : 'es'}` : 'No matches found', count > 0 ? 'success' : 'warning');
+}
+
+function openFindBar() {
+  closePopovers();
+  showFindBar.value = true;
+  nextTick(() => {
+    const input = editorRootRef.value?.querySelector('[data-q-find-input]') as HTMLInputElement | null;
+    input?.focus();
+    input?.select();
+  });
+}
+
+function closeFindBar() {
+  showFindBar.value = false;
+  findQuery.value = '';
+  if (editor.value) {
+    searchState.value = updateQuotationSearch(editor.value, { query: '' });
+  }
+}
+
+watch([findQuery, findMatchCase, findWholeWord, findUseRegex], () => {
+  if (showFindBar.value) syncSearch(0);
+});
+
+// Slash Command Palette ("/")
+interface QuotationSlashCommand {
+  id: string;
+  label: string;
+  description: string;
+  icon: string;
+  keywords: string;
+}
+
+const SLASH_COMMANDS = computed<QuotationSlashCommand[]>(() => [
+  { id: 'h1', label: 'Heading 1', description: 'Large section title', icon: 'i-lucide-heading-1', keywords: 'h1 title heading' },
+  { id: 'h2', label: 'Heading 2', description: 'Medium subsection heading', icon: 'i-lucide-heading-2', keywords: 'h2 subtitle heading' },
+  { id: 'h3', label: 'Heading 3', description: 'Compact item heading', icon: 'i-lucide-heading-3', keywords: 'h3 small heading' },
+  { id: 'boqTable', label: 'BOQ Table (Qty × Rate)', description: 'Auto-calculating schedule table', icon: 'i-lucide-calculator', keywords: 'boq table price math schedule' },
+  { id: 'plainTable', label: 'Plain Grid Table (4 × 4)', description: 'Standard specification table', icon: 'i-lucide-table', keywords: 'table grid matrix' },
+  { id: 'panelPreset', label: 'Panel Board BOQ Preset', description: 'Insert hierarchical Panel BOQ', icon: 'i-lucide-layers', keywords: 'panel boq preset' },
+  { id: 'motorPreset', label: 'Motor RPM Matrix', description: 'Insert 3-speed rate table', icon: 'i-lucide-grid-2x2', keywords: 'motor rpm rate matrix' },
+  { id: 'calloutInfo', label: 'Info Note Box', description: 'Highlighted blue note callout', icon: 'i-lucide-info', keywords: 'callout info note box' },
+  { id: 'calloutWarn', label: 'Warning / Exclusion Box', description: 'Amber caution or exclusion note', icon: 'i-lucide-alert-triangle', keywords: 'callout warning exclusion caution' },
+  { id: 'calloutOk', label: 'Approved / Compliance Box', description: 'Green confirmation note', icon: 'i-lucide-check-circle-2', keywords: 'callout success approved' },
+  { id: 'bulletList', label: 'Bullet List', description: 'Unordered scope points', icon: 'i-lucide-list', keywords: 'bullet list ul' },
+  { id: 'orderedList', label: 'Numbered List', description: 'Numbered points (1, 2, 3)', icon: 'i-lucide-list-ordered', keywords: 'numbered list ol' },
+  { id: 'divider', label: 'Horizontal Divider', description: 'Section separator line', icon: 'i-lucide-minus', keywords: 'hr line divider' },
+  { id: 'pageBreak', label: 'Page Break', description: 'Start next PDF/DOCX page', icon: 'i-lucide-scissors-line-dashed', keywords: 'page break print' },
+  { id: 'stock', label: 'Insert Stock Item (F2)', description: 'Pick product from inventory', icon: 'i-lucide-package-plus', keywords: 'stock inventory item f2' },
+  { id: 'ai', label: 'AI Body Structurer', description: 'Convert notes to BOQ / clauses', icon: 'i-lucide-sparkles', keywords: 'ai generate format' },
+  ...(props.showTermsButton
+    ? [{ id: 'terms', label: 'Terms & Conditions', description: 'Select preset & custom T&C', icon: 'i-lucide-file-check-2', keywords: 'terms conditions tc validity warranty' }]
+    : []),
+]);
+
+const filteredSlashCommands = computed(() => {
+  const q = slashQuery.value.trim().toLowerCase();
+  const list = SLASH_COMMANDS.value;
+  if (!q) return list;
+  return list.filter(
+    c => c.label.toLowerCase().includes(q) || c.description.toLowerCase().includes(q) || c.keywords.includes(q)
+  );
+});
+
+function detectSlashTrigger(ed: any) {
+  if (props.readonly || !ed) {
+    slashOpen.value = false;
+    return;
+  }
+  const { from, empty } = ed.state.selection;
+  if (!empty || ed.isActive('codeBlock')) {
+    slashOpen.value = false;
+    return;
+  }
+  const $from = ed.state.selection.$from;
+  const textBefore = $from.parent.textBetween(0, $from.parentOffset, '\ufffc', '\ufffc');
+  const match = textBefore.match(/(?:^|\s)\/([a-z0-9 ]{0,20})$/i);
+  if (match) {
+    const tokenLen = match[1]!.length + 1;
+    slashQuery.value = match[1]!;
+    slashRange.value = { from: from - tokenLen, to: from };
+    slashSelectedIndex.value = 0;
+    slashOpen.value = true;
+  } else {
+    slashOpen.value = false;
+  }
+}
+
+function executeSlashCommand(id: string) {
+  const ed = editor.value;
+  if (!ed) return;
+  if (slashRange.value) {
+    ed.chain().focus().deleteRange(slashRange.value).run();
+  }
+  slashOpen.value = false;
+  slashRange.value = null;
+
+  if (id === 'h1') ed.chain().focus().toggleHeading({ level: 1 }).run();
+  else if (id === 'h2') ed.chain().focus().toggleHeading({ level: 2 }).run();
+  else if (id === 'h3') ed.chain().focus().toggleHeading({ level: 3 }).run();
+  else if (id === 'boqTable') {
+    newTableBoqMode.value = true;
+    insertCustomTable(4, 5);
+  } else if (id === 'plainTable') {
+    newTableBoqMode.value = false;
+    insertCustomTable(4, 4);
+  } else if (id === 'panelPreset') insertPanelBoqTable();
+  else if (id === 'motorPreset') insertMotorRateMatrix();
+  else if (id === 'calloutInfo') ed.chain().focus().insertQuotationCallout('info').run();
+  else if (id === 'calloutWarn') ed.chain().focus().insertQuotationCallout('warning').run();
+  else if (id === 'calloutOk') ed.chain().focus().insertQuotationCallout('success').run();
+  else if (id === 'bulletList') ed.chain().focus().toggleBulletList().run();
+  else if (id === 'orderedList') ed.chain().focus().toggleOrderedList().run();
+  else if (id === 'divider') ed.chain().focus().setHorizontalRule().run();
+  else if (id === 'pageBreak') ed.chain().focus().insertContent({ type: 'pageBreak' }).run();
+  else if (id === 'stock') emit('open-stock-picker');
+  else if (id === 'ai') emit('open-ai-modal');
+  else if (id === 'terms') emit('open-terms');
+}
+
 function applyCellBackground(key: string) {
   const ed = editor.value;
   if (!ed) return;
@@ -493,13 +848,13 @@ function insertSymbol(char: string) {
 
 const filteredSymbolGroups = computed(() => {
   const q = symbolSearch.value.trim().toLowerCase();
-  if (!q) return QUOTATION_BUSINESS_SYMBOLS;
-  return QUOTATION_BUSINESS_SYMBOLS.map(g => ({
+  if (!q) return STUDIO_SYMBOL_GROUPS;
+  return STUDIO_SYMBOL_GROUPS.map(g => ({
     ...g,
-    symbols: g.symbols.filter(
-      s => s.name.toLowerCase().includes(q) || s.char.toLowerCase().includes(q) || g.label.toLowerCase().includes(q)
+    items: g.items.filter(
+      s => s.name.toLowerCase().includes(q) || s.keywords.includes(q) || s.char.toLowerCase().includes(q) || g.label.toLowerCase().includes(q)
     ),
-  })).filter(g => g.symbols.length > 0);
+  })).filter(g => g.items.length > 0);
 });
 
 function insertCustomTable(rowsOverride?: number, colsOverride?: number) {
@@ -919,6 +1274,7 @@ defineExpose({
 
 <template>
   <div
+    ref="editorRootRef"
     :class="
       fullHeight
         ? 'flex-1 min-h-0 h-full bg-white dark:bg-zinc-900 flex flex-col'
@@ -941,52 +1297,60 @@ defineExpose({
           <UButton size="xs" :variant="editor.isActive('heading', { level: 3 }) ? 'solid' : 'ghost'" color="neutral" label="H3" class="font-bold cursor-pointer" @click="editor.chain().focus().toggleHeading({ level: 3 }).run()" />
         </div>
 
-        <!-- Font Size Dropdown -->
-        <div class="relative">
-          <button
-            type="button"
-            title="Font Size"
-            class="h-7 inline-flex items-center gap-1 rounded-md bg-white dark:bg-zinc-900 px-2 text-[11px] font-bold text-slate-700 dark:text-zinc-200 inset-ring-1 inset-ring-slate-200 dark:inset-ring-zinc-800 hover:bg-slate-100 dark:hover:bg-zinc-800 cursor-pointer tabular-nums"
-            @click="togglePopover('fontSize')"
-          >
-            <UIcon name="i-lucide-a-large-small" class="w-3.5 h-3.5 text-slate-500" />
-            <span>{{ activeFontSizeLabel }}</span>
-            <UIcon name="i-lucide-chevron-down" class="w-3 h-3 text-slate-400" />
-          </button>
+        <!-- Font Size Stepper & Dropdown -->
+        <div class="inline-flex items-center rounded-md bg-white dark:bg-zinc-900 inset-ring-1 inset-ring-slate-200 dark:inset-ring-zinc-800">
+          <button type="button" title="Decrease Font Size" class="h-7 w-5 inline-flex items-center justify-center rounded-l-md text-xs font-bold text-slate-600 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800 cursor-pointer" @click="stepFontSize(-1)">−</button>
+          <div class="relative">
+            <button
+              type="button"
+              title="Font Size"
+              class="h-7 inline-flex items-center gap-1 px-1.5 text-[11px] font-bold text-slate-700 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800 cursor-pointer tabular-nums"
+              @click="togglePopover('fontSize')"
+            >
+              <UIcon name="i-lucide-a-large-small" class="w-3.5 h-3.5 text-slate-500" />
+              <span>{{ activeFontSizeLabel }}</span>
+              <UIcon name="i-lucide-chevron-down" class="w-3 h-3 text-slate-400" />
+            </button>
 
-          <div
-            v-if="activePopover === 'fontSize'"
-            class="absolute left-0 mt-1.5 w-44 rounded-xl bg-white dark:bg-zinc-900 p-1.5 shadow-xl inset-ring-1 inset-ring-slate-200 dark:inset-ring-zinc-700 z-50 space-y-0.5"
-          >
-            <button
-              type="button"
-              class="w-full flex items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-slate-100 dark:hover:bg-zinc-800 cursor-pointer"
-              :class="!activeFontSizeKey ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 font-bold' : 'text-slate-600 dark:text-zinc-300'"
-              @click="applyFontSize(null)"
+            <div
+              v-if="activePopover === 'fontSize'"
+              class="absolute left-0 mt-1.5 w-44 rounded-xl bg-white dark:bg-zinc-900 p-1.5 shadow-xl inset-ring-1 inset-ring-slate-200 dark:inset-ring-zinc-700 z-50 space-y-0.5"
             >
-              <span>Reset Default</span>
-              <span class="text-[10px] font-mono opacity-70">13.5px</span>
-            </button>
-            <div class="my-1 border-t border-slate-100 dark:border-zinc-800" />
-            <button
-              v-for="sz in QUOTATION_FONT_SIZES"
-              :key="sz.key"
-              type="button"
-              class="w-full flex items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-slate-100 dark:hover:bg-zinc-800 cursor-pointer"
-              :class="activeFontSizeKey === sz.key ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 font-bold' : 'text-slate-700 dark:text-zinc-200'"
-              @click="applyFontSize(sz.key)"
-            >
-              <span>{{ sz.label }}</span>
-              <UIcon v-if="activeFontSizeKey === sz.key" name="i-lucide-check" class="w-3.5 h-3.5" />
-            </button>
+              <button
+                type="button"
+                class="w-full flex items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-slate-100 dark:hover:bg-zinc-800 cursor-pointer"
+                :class="!activeFontSizeKey ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 font-bold' : 'text-slate-600 dark:text-zinc-300'"
+                @click="applyFontSize(null)"
+              >
+                <span>Reset Default</span>
+                <span class="text-[10px] font-mono opacity-70">13.5px</span>
+              </button>
+              <div class="my-1 border-t border-slate-100 dark:border-zinc-800" />
+              <button
+                v-for="sz in QUOTATION_FONT_SIZES"
+                :key="sz.key"
+                type="button"
+                class="w-full flex items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-slate-100 dark:hover:bg-zinc-800 cursor-pointer"
+                :class="activeFontSizeKey === sz.key ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 font-bold' : 'text-slate-700 dark:text-zinc-200'"
+                @click="applyFontSize(sz.key)"
+              >
+                <span>{{ sz.label }}</span>
+                <UIcon v-if="activeFontSizeKey === sz.key" name="i-lucide-check" class="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
+          <button type="button" title="Increase Font Size" class="h-7 w-5 inline-flex items-center justify-center rounded-r-md text-xs font-bold text-slate-600 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800 cursor-pointer" @click="stepFontSize(1)">+</button>
         </div>
 
-        <!-- Inline Text Marks & Color Group -->
+        <!-- Inline Text Marks, Highlight, Case & Color Group -->
         <div class="inline-flex items-center rounded-md bg-white dark:bg-zinc-900 p-0.5 inset-ring-1 inset-ring-slate-200/90 dark:inset-ring-zinc-800">
           <UButton size="xs" :variant="editor.isActive('bold') ? 'solid' : 'ghost'" color="neutral" label="B" title="Bold (Ctrl+B)" class="font-black cursor-pointer" @click="editor.chain().focus().toggleBold().run()" />
           <UButton size="xs" :variant="editor.isActive('italic') ? 'solid' : 'ghost'" color="neutral" label="I" title="Italic (Ctrl+I)" class="italic font-serif cursor-pointer" @click="editor.chain().focus().toggleItalic().run()" />
           <UButton size="xs" :variant="editor.isActive('underline') ? 'solid' : 'ghost'" color="neutral" label="U" title="Underline (Ctrl+U)" class="underline cursor-pointer" @click="editor.chain().focus().toggleUnderline().run()" />
+          <UButton size="xs" :variant="editor.isActive('strike') ? 'solid' : 'ghost'" color="neutral" label="S" title="Strikethrough" class="line-through cursor-pointer" @click="editor.chain().focus().toggleStrike().run()" />
+          <UButton size="xs" :variant="editor.isActive('superscript') ? 'solid' : 'ghost'" color="neutral" label="X²" title="Superscript" class="text-[10px] font-bold cursor-pointer" @click="editor.chain().focus().toggleSuperscript().run()" />
+          <UButton size="xs" :variant="editor.isActive('subscript') ? 'solid' : 'ghost'" color="neutral" label="X₂" title="Subscript" class="text-[10px] font-bold cursor-pointer" @click="editor.chain().focus().toggleSubscript().run()" />
+          <UButton size="xs" :variant="editor.isActive('code') ? 'solid' : 'ghost'" color="neutral" label="</>" title="Inline Code" class="font-mono text-[10px] cursor-pointer" @click="editor.chain().focus().toggleCode().run()" />
 
           <!-- Text Color Swatch Popover -->
           <div class="relative">
@@ -1028,6 +1392,64 @@ defineExpose({
                   <UIcon v-if="sw.key === 'default'" name="i-lucide-ban" class="w-3.5 h-3.5 text-slate-400" />
                 </button>
               </div>
+            </div>
+          </div>
+
+          <!-- Text Highlight Popover -->
+          <div class="relative">
+            <button
+              type="button"
+              title="Highlight Text"
+              class="h-6 px-1.5 inline-flex flex-col items-center justify-center rounded hover:bg-slate-100 dark:hover:bg-zinc-800 cursor-pointer"
+              @click="togglePopover('highlight')"
+            >
+              <UIcon name="i-lucide-highlighter" class="w-3 h-3 text-slate-700 dark:text-zinc-200" />
+              <span class="swatch-bar mt-0.5 h-1 w-3.5 rounded-full" :data-swatch-hl="activeHighlightKey || 'none'" />
+            </button>
+
+            <div
+              v-if="activePopover === 'highlight'"
+              class="absolute left-0 mt-1.5 w-52 rounded-xl bg-white dark:bg-zinc-900 p-2.5 shadow-xl inset-ring-1 inset-ring-slate-200 dark:inset-ring-zinc-700 z-50 space-y-2"
+            >
+              <div class="flex items-center justify-between">
+                <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Highlight</span>
+                <button type="button" class="text-[10px] font-bold text-blue-600 hover:underline cursor-pointer" @click="applyHighlight('none')">None</button>
+              </div>
+              <div class="grid grid-cols-5 gap-1.5">
+                <button
+                  v-for="sw in QUOTATION_HIGHLIGHT_PALETTE"
+                  :key="sw.key"
+                  type="button"
+                  :title="sw.label"
+                  class="swatch-dot h-7 w-full rounded-md inset-ring-1 inset-ring-slate-300 dark:inset-ring-zinc-600 hover:scale-105 transition-transform cursor-pointer flex items-center justify-center"
+                  :class="{ 'ring-2 ring-blue-500 ring-offset-1 dark:ring-offset-zinc-900': (activeHighlightKey || 'none') === sw.key }"
+                  :data-swatch-hl="sw.key"
+                  @click="applyHighlight(sw.key)"
+                >
+                  <UIcon v-if="sw.key === 'none'" name="i-lucide-ban" class="w-3.5 h-3.5 text-slate-400" />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Case Transform Popover -->
+          <div class="relative">
+            <button
+              type="button"
+              title="Transform Case (Selection)"
+              class="h-6 px-1.5 inline-flex items-center justify-center rounded text-[10px] font-extrabold text-slate-700 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800 cursor-pointer"
+              @click="togglePopover('caseMenu')"
+            >
+              Aa
+            </button>
+            <div
+              v-if="activePopover === 'caseMenu'"
+              class="absolute left-0 mt-1.5 w-40 rounded-xl bg-white dark:bg-zinc-900 p-1.5 shadow-xl inset-ring-1 inset-ring-slate-200 dark:inset-ring-zinc-700 z-50 space-y-0.5 text-xs"
+            >
+              <button type="button" class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 font-semibold cursor-pointer" @click="applyCaseTransform('upper')">UPPERCASE</button>
+              <button type="button" class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 font-semibold cursor-pointer" @click="applyCaseTransform('lower')">lowercase</button>
+              <button type="button" class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 font-semibold cursor-pointer" @click="applyCaseTransform('title')">Title Case</button>
+              <button type="button" class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 font-semibold cursor-pointer" @click="applyCaseTransform('sentence')">Sentence case</button>
             </div>
           </div>
 
@@ -1196,7 +1618,7 @@ defineExpose({
                 <p class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">{{ group.label }}</p>
                 <div class="grid grid-cols-6 gap-1">
                   <button
-                    v-for="sym in group.symbols"
+                    v-for="sym in group.items"
                     :key="`${group.id}-${sym.char}`"
                     type="button"
                     :title="`${sym.name} (${sym.char})`"
@@ -1214,11 +1636,55 @@ defineExpose({
           </div>
         </div>
 
-        <!-- Excel, Image, Stock, AI, Snippets -->
-        <UButton size="xs" variant="soft" color="success" icon="i-lucide-file-spreadsheet" label="Excel" title="Import .xlsx / .xls as editable table" class="cursor-pointer font-bold" @click="excelInputRef?.click()" />
+        <!-- Callout Box Popover -->
+        <div class="relative">
+          <UButton
+            size="xs"
+            :variant="activePopover === 'callouts' || inCalloutActive ? 'solid' : 'outline'"
+            color="neutral"
+            icon="i-lucide-message-square-warning"
+            title="Insert Callout / Note Box"
+            class="cursor-pointer"
+            @click="togglePopover('callouts')"
+          />
+          <div
+            v-if="activePopover === 'callouts'"
+            class="absolute left-0 mt-1.5 w-48 rounded-xl bg-white dark:bg-zinc-900 p-1.5 shadow-xl inset-ring-1 inset-ring-slate-200 dark:inset-ring-zinc-700 z-50 space-y-0.5 text-xs"
+          >
+            <button type="button" class="w-full text-left px-2.5 py-1.5 rounded-lg text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/40 font-semibold cursor-pointer" @click="editor.chain().focus().insertQuotationCallout('info').run(); closePopovers()">Info Note</button>
+            <button type="button" class="w-full text-left px-2.5 py-1.5 rounded-lg text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/40 font-semibold cursor-pointer" @click="editor.chain().focus().insertQuotationCallout('warning').run(); closePopovers()">Warning / Exclusion</button>
+            <button type="button" class="w-full text-left px-2.5 py-1.5 rounded-lg text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 font-semibold cursor-pointer" @click="editor.chain().focus().insertQuotationCallout('success').run(); closePopovers()">Approved / Compliance</button>
+            <button type="button" class="w-full text-left px-2.5 py-1.5 rounded-lg text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 font-semibold cursor-pointer" @click="editor.chain().focus().insertQuotationCallout('danger').run(); closePopovers()">Critical Notice</button>
+          </div>
+        </div>
+
+        <!-- Excel, Image, Stock, AI, Snippets, Outline, Find -->
+        <UButton size="xs" variant="soft" color="success" icon="i-lucide-file-spreadsheet" label="Excel" title="Import .xlsx / .xls (or Ctrl+V paste cells directly)" class="cursor-pointer font-bold" @click="excelInputRef?.click()" />
         <UButton size="xs" variant="ghost" color="neutral" icon="i-lucide-image" title="Insert Image (max 480 KB)" class="cursor-pointer" @click="imageInputRef?.click()" />
         <UButton size="xs" variant="soft" color="info" icon="i-lucide-package-plus" label="Stock (F2)" class="cursor-pointer font-bold" @click="emit('open-stock-picker')" />
         <UButton size="xs" variant="soft" color="secondary" icon="i-lucide-sparkles" label="AI" title="AI Structure Notes" class="cursor-pointer font-bold" @click="emit('open-ai-modal')" />
+
+        <div v-if="outlineHeadings.length > 0" class="relative">
+          <UButton size="xs" :variant="activePopover === 'outline' ? 'solid' : 'outline'" color="neutral" icon="i-lucide-list-tree" title="Jump to Heading (Document Outline)" class="cursor-pointer" @click="togglePopover('outline')" />
+          <div
+            v-if="activePopover === 'outline'"
+            class="absolute right-0 sm:left-0 mt-1.5 w-60 rounded-xl bg-white dark:bg-zinc-900 p-1.5 shadow-xl inset-ring-1 inset-ring-slate-200 dark:inset-ring-zinc-700 z-50 space-y-0.5 max-h-64 overflow-y-auto text-xs"
+          >
+            <p class="px-2 py-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Document Outline</p>
+            <button
+              v-for="h in outlineHeadings"
+              :key="h.pos"
+              type="button"
+              class="w-full text-left px-2 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 truncate cursor-pointer"
+              :class="h.level === 1 ? 'font-bold text-slate-900 dark:text-white' : h.level === 2 ? 'pl-4 font-semibold text-slate-700 dark:text-zinc-300' : 'pl-6 text-slate-500 dark:text-zinc-400'"
+              @click="jumpToHeadingPos(h.pos)"
+            >
+              {{ h.text }}
+            </button>
+          </div>
+        </div>
+
+        <UButton size="xs" :variant="showFindBar ? 'solid' : 'ghost'" color="neutral" icon="i-lucide-search" title="Find & Replace (Ctrl+F)" class="cursor-pointer" @click="showFindBar ? closeFindBar() : openFindBar()" />
 
         <div v-if="snippetTemplates.length > 0" class="relative">
           <UButton size="xs" :variant="activePopover === 'snippets' ? 'solid' : 'outline'" color="neutral" icon="i-lucide-bookmark" label="Snippets" class="cursor-pointer" @click="togglePopover('snippets')" />
@@ -1265,6 +1731,8 @@ defineExpose({
         <UButton size="xs" variant="ghost" color="neutral" label="Merge" title="Merge Selected Cells" class="cursor-pointer" @click="runPmCommand(mergeCells)" />
         <UButton size="xs" variant="ghost" color="neutral" label="Split" title="Split Merged Cell" class="cursor-pointer" @click="runPmCommand(splitCell)" />
         <UButton size="xs" variant="ghost" color="neutral" label="Header" title="Toggle Header Row" class="cursor-pointer" @click="runPmCommand(toggleHeaderRow)" />
+        <UButton size="xs" variant="ghost" color="neutral" label="Sort ↑" title="Sort Column Ascending" class="cursor-pointer" @click="handleTableSort('asc')" />
+        <UButton size="xs" variant="ghost" color="neutral" label="Sort ↓" title="Sort Column Descending" class="cursor-pointer" @click="handleTableSort('desc')" />
 
         <span class="h-4 w-px bg-slate-200 dark:bg-zinc-700 mx-0.5" />
 
@@ -1477,6 +1945,68 @@ defineExpose({
         </div>
       </div>
 
+      <!-- Contextual Selection Mini-Bar -->
+      <div
+        v-if="hasTextSelection && !inTableActive && !imageSelected"
+        class="flex flex-wrap items-center gap-1 pt-1.5 border-t border-slate-200/80 dark:border-zinc-800 text-[11px]"
+      >
+        <span class="text-[10px] font-black uppercase tracking-wider text-cyan-600 dark:text-cyan-400 mr-1">Selection ({{ selectedWordCount }}w):</span>
+        <UButton size="xs" variant="soft" color="neutral" label="Bold" class="cursor-pointer" @click="editor.chain().focus().toggleBold().run()" />
+        <UButton size="xs" variant="soft" color="neutral" label="Italic" class="cursor-pointer" @click="editor.chain().focus().toggleItalic().run()" />
+        <UButton size="xs" variant="soft" color="neutral" label="Highlight" class="cursor-pointer" @click="applyHighlight('yellow')" />
+        <UButton size="xs" variant="soft" color="neutral" label="UPPER" class="cursor-pointer" @click="applyCaseTransform('upper')" />
+        <UButton size="xs" variant="soft" color="neutral" label="Title" class="cursor-pointer" @click="applyCaseTransform('title')" />
+        <UButton size="xs" variant="soft" color="neutral" label="Link" class="cursor-pointer" @click="togglePopover('link')" />
+      </div>
+
+      <!-- Contextual Image Bar -->
+      <div
+        v-if="imageSelected"
+        class="flex flex-wrap items-center gap-1 pt-1.5 border-t border-slate-200/80 dark:border-zinc-800 text-[11px]"
+      >
+        <span class="text-[10px] font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400 mr-1">Image:</span>
+        <UButton
+          v-for="w in (['25', '50', '75', '100'] as QuotationImageWidth[])"
+          :key="`iw-${w}`"
+          size="xs"
+          :variant="activeImageAttrs.widthPct === w ? 'solid' : 'soft'"
+          :color="activeImageAttrs.widthPct === w ? 'primary' : 'neutral'"
+          :label="`${w}%`"
+          class="cursor-pointer"
+          @click="updateImageAttr({ widthPct: w })"
+        />
+        <span class="h-3.5 w-px bg-slate-300 dark:bg-zinc-700 mx-0.5" />
+        <UButton
+          v-for="al in (['left', 'center', 'right'] as QuotationImageAlign[])"
+          :key="`ia-${al}`"
+          size="xs"
+          :variant="activeImageAttrs.align === al ? 'solid' : 'soft'"
+          :color="activeImageAttrs.align === al ? 'primary' : 'neutral'"
+          :label="al.charAt(0).toUpperCase() + al.slice(1)"
+          class="cursor-pointer"
+          @click="updateImageAttr({ align: al })"
+        />
+        <UButton size="xs" variant="ghost" color="error" icon="i-lucide-trash-2" label="Remove" class="ml-auto cursor-pointer" @click="editor.chain().focus().deleteSelection().run()" />
+      </div>
+
+      <!-- Contextual Callout Switcher -->
+      <div
+        v-if="inCalloutActive && !inTableActive && !imageSelected"
+        class="flex flex-wrap items-center gap-1 pt-1.5 border-t border-slate-200/80 dark:border-zinc-800 text-[11px]"
+      >
+        <span class="text-[10px] font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400 mr-1">Callout Style:</span>
+        <UButton
+          v-for="t in (['info', 'warning', 'success', 'danger'] as QuotationCalloutTone[])"
+          :key="`ct-${t}`"
+          size="xs"
+          :variant="activeCalloutTone === t ? 'solid' : 'soft'"
+          :color="activeCalloutTone === t ? 'primary' : 'neutral'"
+          :label="t.charAt(0).toUpperCase() + t.slice(1)"
+          class="cursor-pointer"
+          @click="editor.chain().focus().setQuotationCalloutTone(t).run()"
+        />
+      </div>
+
       <!-- Inline Feedback Banner -->
       <p
         v-if="statusHint"
@@ -1500,12 +2030,78 @@ defineExpose({
 
     <!-- Paper-Fidelity Document Canvas -->
     <div
+      class="relative"
       :class="
         fullHeight
           ? 'p-4 md:p-6 bg-slate-100/85 dark:bg-zinc-950/75 flex-1 min-h-0 overflow-y-auto'
           : 'p-4 md:p-6 bg-slate-100/75 dark:bg-zinc-950/50 flex-1 overflow-y-auto'
       "
     >
+      <!-- Inline Live Regex Find & Replace Bar -->
+      <div
+        v-if="!readonly && showFindBar"
+        class="sticky top-2 ml-auto mb-3 z-30 w-84 max-w-full rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white/95 dark:bg-zinc-900/95 backdrop-blur-md p-3 shadow-xl space-y-2 text-xs"
+      >
+        <div class="flex items-center gap-1.5">
+          <input
+            v-model="findQuery"
+            data-q-find-input
+            type="text"
+            placeholder="Find in quotation…"
+            class="h-7 flex-1 rounded-lg border border-slate-300 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 px-2 text-xs outline-none focus:border-blue-600"
+            @keydown.enter.prevent="stepSearch(1)"
+          />
+          <span class="font-mono text-[10px] font-bold text-slate-500 min-w-11 text-center tabular-nums">
+            {{ searchState.matches.length > 0 ? `${searchState.activeIndex + 1}/${searchState.matches.length}` : '0/0' }}
+          </span>
+          <button type="button" title="Previous match" class="h-7 px-2 rounded-md border border-slate-200 dark:border-zinc-700 hover:bg-slate-100 dark:hover:bg-zinc-800 cursor-pointer" @click="stepSearch(-1)">↑</button>
+          <button type="button" title="Next match" class="h-7 px-2 rounded-md border border-slate-200 dark:border-zinc-700 hover:bg-slate-100 dark:hover:bg-zinc-800 cursor-pointer" @click="stepSearch(1)">↓</button>
+          <button type="button" title="Close" class="h-7 px-2 rounded-md border border-slate-200 dark:border-zinc-700 hover:bg-slate-100 dark:hover:bg-zinc-800 cursor-pointer" @click="closeFindBar">✕</button>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <input
+            v-model="replaceQuery"
+            type="text"
+            placeholder="Replace with…"
+            class="h-7 flex-1 rounded-lg border border-slate-300 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 px-2 text-xs outline-none focus:border-blue-600"
+            @keydown.enter.prevent="replaceOneMatch"
+          />
+          <button type="button" class="h-7 px-2.5 rounded-md bg-slate-100 dark:bg-zinc-800 font-bold hover:bg-slate-200 dark:hover:bg-zinc-700 cursor-pointer" @click="replaceOneMatch">One</button>
+          <button type="button" class="h-7 px-2.5 rounded-md bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-bold hover:bg-emerald-100 cursor-pointer" @click="replaceAllMatches">All</button>
+        </div>
+        <div class="flex items-center gap-1.5 text-[10px] font-bold">
+          <button type="button" class="px-2 py-0.5 rounded border cursor-pointer" :class="findMatchCase ? 'bg-blue-600 text-white border-blue-600' : 'border-slate-200 dark:border-zinc-700 text-slate-600 dark:text-zinc-300'" title="Match Case" @click="findMatchCase = !findMatchCase">Aa</button>
+          <button type="button" class="px-2 py-0.5 rounded border cursor-pointer" :class="findWholeWord ? 'bg-blue-600 text-white border-blue-600' : 'border-slate-200 dark:border-zinc-700 text-slate-600 dark:text-zinc-300'" title="Whole Word" @click="findWholeWord = !findWholeWord">W</button>
+          <button type="button" class="px-2 py-0.5 rounded border font-mono cursor-pointer" :class="findUseRegex ? 'bg-blue-600 text-white border-blue-600' : 'border-slate-200 dark:border-zinc-700 text-slate-600 dark:text-zinc-300'" title="Regular Expression" @click="findUseRegex = !findUseRegex">.*</button>
+          <span v-if="searchState.error" class="text-rose-600 truncate">{{ searchState.error }}</span>
+        </div>
+      </div>
+
+      <!-- Slash Command Palette ("/") -->
+      <div
+        v-if="!readonly && slashOpen && filteredSlashCommands.length > 0"
+        class="sticky top-2 z-30 w-76 max-w-full max-h-72 overflow-y-auto rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-1.5 shadow-2xl space-y-0.5 mb-2"
+      >
+        <div class="flex items-center justify-between px-2 py-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+          <span>Slash Commands {{ slashQuery ? `/${slashQuery}` : '' }}</span>
+          <span>↑↓ ↵</span>
+        </div>
+        <button
+          v-for="(cmd, idx) in filteredSlashCommands"
+          :key="cmd.id"
+          type="button"
+          class="w-full flex items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left transition cursor-pointer"
+          :class="idx === slashSelectedIndex ? 'bg-blue-600 text-white' : 'hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-800 dark:text-zinc-100'"
+          @mousedown.prevent="executeSlashCommand(cmd.id)"
+        >
+          <UIcon :name="cmd.icon" class="w-4 h-4 shrink-0" :class="idx === slashSelectedIndex ? 'text-white' : 'text-blue-600 dark:text-blue-400'" />
+          <div class="min-w-0 flex-1">
+            <p class="text-xs font-bold truncate">{{ cmd.label }}</p>
+            <p class="text-[10px] truncate" :class="idx === slashSelectedIndex ? 'text-blue-100' : 'text-slate-500 dark:text-zinc-400'">{{ cmd.description }}</p>
+          </div>
+        </button>
+      </div>
+
       <div :class="sheetClasses">
         <EditorContent :editor="editor" class="quotation-prosemirror flex-1 flex flex-col" />
       </div>
@@ -1532,9 +2128,59 @@ defineExpose({
           {{ currentTableIsBoq ? (autoRecalcBoq ? 'BOQ Auto-Math ON' : 'BOQ Manual Math') : 'Plain / Rate Table' }}
         </span>
         <span v-if="inTableActive" class="hidden md:inline text-slate-400">Tip: Select rows &amp; press <kbd class="px-1 rounded bg-slate-200 dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 font-mono">Alt+=</kbd> for AutoSum</span>
+
+        <button
+          v-if="showTermsButton"
+          type="button"
+          title="Configure Terms & Conditions (prints in PDF, DOCX & Excel)"
+          class="inline-flex items-center gap-1.5 rounded px-2 py-0.5 transition-colors cursor-pointer"
+          :class="
+            activeTermsCount > 0
+              ? 'bg-blue-50 text-blue-700 hover:bg-blue-100 dark:bg-blue-950/60 dark:text-blue-300 dark:hover:bg-blue-900/60 inset-ring-1 inset-ring-blue-200 dark:inset-ring-blue-800/70'
+              : 'text-slate-600 hover:bg-slate-200/80 dark:text-zinc-300 dark:hover:bg-zinc-800'
+          "
+          @click="emit('open-terms')"
+        >
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            class="w-3.5 h-3.5 shrink-0"
+            aria-hidden="true"
+          >
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+            <polyline points="14 2 14 8 20 8" />
+            <path d="m9 15 2 2 4-4" />
+          </svg>
+          <span class="font-bold">T&amp;C</span>
+          <span
+            class="rounded-full px-1.5 py-0 text-[9px] font-extrabold tabular-nums"
+            :class="
+              activeTermsCount > 0
+                ? 'bg-blue-600 text-white'
+                : 'bg-slate-200 text-slate-600 dark:bg-zinc-800 dark:text-zinc-400'
+            "
+          >
+            {{ activeTermsCount }}
+          </span>
+        </button>
       </div>
 
-      <div class="inline-flex items-center gap-0.5">
+      <div class="inline-flex items-center gap-1">
+        <button
+          v-if="fullHeight"
+          type="button"
+          title="Toggle Zen Focus Mode"
+          class="px-2 py-0.5 rounded text-[10px] font-bold transition-colors cursor-pointer mr-1"
+          :class="zenMode ? 'bg-cyan-500 text-slate-950' : 'text-slate-500 hover:bg-slate-200/80 dark:text-zinc-400 dark:hover:bg-zinc-800'"
+          @click="emit('toggle-zen')"
+        >
+          {{ zenMode ? 'Exit Zen' : 'Zen' }}
+        </button>
         <button
           v-for="z in (['85', '100', '115', 'wide'] as CanvasZoomMode[])"
           :key="z"
@@ -1597,6 +2243,25 @@ defineExpose({
 .swatch-bar[data-swatch-text='purple'] { background: #6d28d9; }
 .swatch-dot[data-swatch-text='white'],
 .swatch-bar[data-swatch-text='white'] { background: #ffffff; }
+
+.swatch-dot[data-swatch-hl='none'],
+.swatch-bar[data-swatch-hl='none'] { background: #cbd5e1; }
+.swatch-dot[data-swatch-hl='yellow'],
+.swatch-bar[data-swatch-hl='yellow'] { background: #fef08a; }
+.swatch-dot[data-swatch-hl='amber'],
+.swatch-bar[data-swatch-hl='amber'] { background: #fde68a; }
+.swatch-dot[data-swatch-hl='emerald'],
+.swatch-bar[data-swatch-hl='emerald'] { background: #bbf7d0; }
+.swatch-dot[data-swatch-hl='cyan'],
+.swatch-bar[data-swatch-hl='cyan'] { background: #a5f3fc; }
+.swatch-dot[data-swatch-hl='blue'],
+.swatch-bar[data-swatch-hl='blue'] { background: #bfdbfe; }
+.swatch-dot[data-swatch-hl='purple'],
+.swatch-bar[data-swatch-hl='purple'] { background: #e9d5ff; }
+.swatch-dot[data-swatch-hl='rose'],
+.swatch-bar[data-swatch-hl='rose'] { background: #fecdd3; }
+.swatch-dot[data-swatch-hl='slate'],
+.swatch-bar[data-swatch-hl='slate'] { background: #e2e8f0; }
 
 /* ProseMirror Document Typography & Layout */
 .quotation-prosemirror {
@@ -1829,5 +2494,76 @@ defineExpose({
   height: auto;
   border-radius: 6px;
   margin: 0.5rem 0;
+}
+.quotation-prosemirror :deep(img[data-img-width='25']) { width: 25%; }
+.quotation-prosemirror :deep(img[data-img-width='50']) { width: 50%; }
+.quotation-prosemirror :deep(img[data-img-width='75']) { width: 75%; }
+.quotation-prosemirror :deep(img[data-img-width='100']) { width: 100%; }
+.quotation-prosemirror :deep(img[data-img-align='center']) { display: block; margin-left: auto; margin-right: auto; }
+.quotation-prosemirror :deep(img[data-img-align='right']) { display: block; margin-left: auto; }
+
+/* Highlight Marks, Code, Placeholder, Callouts & Search Highlights */
+.quotation-prosemirror :deep([data-highlight='yellow']) { background: #fef08a; color: #0f172a; padding: 0 2px; border-radius: 2px; }
+.quotation-prosemirror :deep([data-highlight='amber']) { background: #fde68a; color: #0f172a; padding: 0 2px; border-radius: 2px; }
+.quotation-prosemirror :deep([data-highlight='emerald']) { background: #bbf7d0; color: #0f172a; padding: 0 2px; border-radius: 2px; }
+.quotation-prosemirror :deep([data-highlight='cyan']) { background: #a5f3fc; color: #0f172a; padding: 0 2px; border-radius: 2px; }
+.quotation-prosemirror :deep([data-highlight='blue']) { background: #bfdbfe; color: #0f172a; padding: 0 2px; border-radius: 2px; }
+.quotation-prosemirror :deep([data-highlight='purple']) { background: #e9d5ff; color: #0f172a; padding: 0 2px; border-radius: 2px; }
+.quotation-prosemirror :deep([data-highlight='rose']) { background: #fecdd3; color: #0f172a; padding: 0 2px; border-radius: 2px; }
+.quotation-prosemirror :deep([data-highlight='slate']) { background: #e2e8f0; color: #0f172a; padding: 0 2px; border-radius: 2px; }
+
+.quotation-prosemirror :deep(code) {
+  background: #f1f5f9;
+  color: #0f172a;
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.9em;
+}
+.dark .quotation-prosemirror :deep(code) {
+  background: #27272a;
+  color: #e4e4e7;
+}
+
+.quotation-prosemirror :deep(.quotation-callout) {
+  border-left: 4px solid #2563eb;
+  background: #eff6ff;
+  border-radius: 0.5rem;
+  padding: 0.6rem 0.85rem;
+  margin: 0.5rem 0;
+}
+.quotation-prosemirror :deep(.quotation-callout[data-callout='warning']) {
+  border-left-color: #d97706;
+  background: #fffbeb;
+}
+.quotation-prosemirror :deep(.quotation-callout[data-callout='success']) {
+  border-left-color: #059669;
+  background: #ecfdf5;
+}
+.quotation-prosemirror :deep(.quotation-callout[data-callout='danger']) {
+  border-left-color: #e11d48;
+  background: #fff1f2;
+}
+.dark .quotation-prosemirror :deep(.quotation-callout) { background: rgba(30, 58, 138, 0.28); }
+.dark .quotation-prosemirror :deep(.quotation-callout[data-callout='warning']) { background: rgba(120, 53, 15, 0.28); }
+.dark .quotation-prosemirror :deep(.quotation-callout[data-callout='success']) { background: rgba(6, 78, 59, 0.28); }
+.dark .quotation-prosemirror :deep(.quotation-callout[data-callout='danger']) { background: rgba(136, 19, 55, 0.28); }
+
+.quotation-prosemirror :deep(.quotation-search-match) {
+  background: #fde047;
+  color: #0f172a;
+  border-radius: 2px;
+}
+.quotation-prosemirror :deep(.quotation-search-active) {
+  background: #f97316;
+  color: #ffffff;
+  border-radius: 2px;
+}
+.quotation-prosemirror :deep(p.is-editor-empty:first-child::before) {
+  content: attr(data-placeholder);
+  float: left;
+  color: #94a3b8;
+  pointer-events: none;
+  height: 0;
 }
 </style>

@@ -21,7 +21,7 @@ import {
   WidthType,
 } from 'docx';
 import { formatDate } from '../../../shared/utils/date-format';
-import { formatInrNumber, isSafeLinkHref, type ProseMirrorNode } from '../../../shared/utils/quotation-doc';
+import { formatInrNumber, isSafeLinkHref, resolveActiveQuotationTerms, type ProseMirrorNode } from '../../../shared/utils/quotation-doc';
 import { resolveQuotationTotals } from './quotation-summary';
 import {
   buildBrandMonogramSvg,
@@ -136,8 +136,11 @@ function inlineNodesToDocxRuns(
     const linkMark = marks.find(m => m.type === 'link' && isSafeLinkHref(m.attrs?.href));
     const underline = marks.some(m => m.type === 'underline') || Boolean(linkMark);
     const strike = marks.some(m => m.type === 'strike');
+    const superScript = marks.some(m => m.type === 'superscript');
+    const subScript = !superScript && marks.some(m => m.type === 'subscript');
     const textStyleMark = marks.find(m => m.type === 'textStyle');
     const styleHex = normalizeHex6(textStyleMark?.attrs?.color);
+    const highlightHex = normalizeHex6(textStyleMark?.attrs?.highlight);
     const colorHex = styleHex || (linkMark ? '2563EB' : isCode ? '0F172A' : safeDefaultHex);
     const rawPx = textStyleMark?.attrs?.fontSize ? Number.parseFloat(String(textStyleMark.attrs.fontSize)) : NaN;
     const sizeHalfPoints =
@@ -148,7 +151,13 @@ function inlineNodesToDocxRuns(
       bold,
       italics,
       strike,
-      ...(isCode ? { font: 'Consolas', shading: { type: ShadingType.CLEAR, fill: 'F1F5F9' } } : {}),
+      ...(superScript ? { superScript: true } : {}),
+      ...(subScript ? { subScript: true } : {}),
+      ...(isCode
+        ? { font: 'Consolas', shading: { type: ShadingType.CLEAR, fill: 'F1F5F9' } }
+        : highlightHex
+          ? { shading: { type: ShadingType.CLEAR, fill: highlightHex } }
+          : {}),
       ...(underline ? { underline: {} } : {}),
       ...(colorHex ? { color: colorHex } : {}),
       ...(sizeHalfPoints ? { size: sizeHalfPoints } : {}),
@@ -280,6 +289,52 @@ function blockNodesToDocxChildren(
         }
         break;
       }
+      case 'callout': {
+        const tone = String(node.attrs?.tone || 'info');
+        const palette =
+          tone === 'warning'
+            ? { fill: 'FFFBEB', border: 'D97706' }
+            : tone === 'success'
+              ? { fill: 'ECFDF5', border: '059669' }
+              : tone === 'danger'
+                ? { fill: 'FFF1F2', border: 'E11D48' }
+                : { fill: 'EFF6FF', border: '2563EB' };
+        const innerChildren = blockNodesToDocxChildren(
+          node.content || [{ type: 'paragraph' }],
+          theme,
+          true,
+          defaultColorHex,
+          false,
+          defaultSizeHalfPts,
+          listDepth
+        );
+        out.push(
+          new Table({
+            width: { size: 100, type: WidthType.PERCENTAGE },
+            borders: NO_TABLE_BORDERS,
+            rows: [
+              new TableRow({
+                children: [
+                  new TableCell({
+                    shading: { type: ShadingType.CLEAR, fill: palette.fill },
+                    borders: {
+                      ...NO_BORDERS,
+                      left: { style: BorderStyle.SINGLE, size: 18, color: palette.border },
+                    },
+                    margins: { top: 90, bottom: 90, left: 140, right: 120 },
+                    children:
+                      innerChildren.length > 0
+                        ? innerChildren
+                        : [new Paragraph({ children: [new TextRun({ text: '' })] })],
+                  }),
+                ],
+              }),
+            ],
+          })
+        );
+        out.push(new Paragraph({ spacing: { after: 60 }, children: [new TextRun({ text: '' })] }));
+        break;
+      }
       case 'codeBlock': {
         const codeText = (node.content || []).map(c => c.text || '').join('');
         out.push(
@@ -318,13 +373,20 @@ function blockNodesToDocxChildren(
           const imgTypeRaw = match[1]!.toLowerCase();
           const imgType = imgTypeRaw === 'jpeg' ? 'jpg' : (imgTypeRaw as 'png' | 'jpg' | 'gif');
           if (imgType === 'png' || imgType === 'jpg' || imgType === 'gif') {
+            const widthPct = Number(node.attrs?.widthPct);
+            const width =
+              Number.isFinite(widthPct) && [25, 50, 75, 100].includes(widthPct)
+                ? Math.round((460 * widthPct) / 100)
+                : 420;
+            const height = Math.round(width * 0.57);
             out.push(
               new Paragraph({
+                alignment: mapAlignment(node.attrs?.align),
                 spacing: { before: 80, after: 80 },
                 children: [
                   new ImageRun({
                     data: Buffer.from(match[2], 'base64'),
-                    transformation: { width: 420, height: 240 },
+                    transformation: { width, height },
                     type: imgType,
                   }),
                 ],
@@ -1091,6 +1153,47 @@ export async function exportQuotationToDocxBuffer(quotation: any, firm: any): Pr
     });
 
     children.push(summaryGrid);
+  }
+
+  // Selected Terms & Conditions (Matching PDF, placed before Closing & Signatory)
+  const activeTerms = resolveActiveQuotationTerms(quotation.terms_config);
+  if (activeTerms.length > 0) {
+    const termsHeading =
+      typeof quotation.terms_config?.heading === 'string' && quotation.terms_config.heading.trim()
+        ? quotation.terms_config.heading.trim()
+        : 'Terms & Conditions';
+
+    children.push(
+      new Paragraph({
+        keepNext: true,
+        border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: borderHex, space: 3 } },
+        spacing: { before: 200, after: 80 },
+        children: [
+          new TextRun({
+            text: termsHeading.toUpperCase(),
+            bold: true,
+            size: 17,
+            color: accentHex,
+          }),
+        ],
+      })
+    );
+
+    activeTerms.forEach((term, idx) => {
+      children.push(
+        new Paragraph({
+          spacing: { after: 55 },
+          indent: { left: 260, hanging: 260 },
+          children: [
+            new TextRun({ text: `${idx + 1}. `, bold: true, size: 17, color: accentHex }),
+            ...(term.title
+              ? [new TextRun({ text: `${term.title}: `, bold: true, size: 17, color: '0F172A' })]
+              : []),
+            new TextRun({ text: term.text, size: 17, color: '334155' }),
+          ],
+        })
+      );
+    });
   }
 
   // Formal Closing & Signatory Block (Matching PDF)
