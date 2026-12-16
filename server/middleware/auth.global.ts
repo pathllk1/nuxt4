@@ -157,6 +157,14 @@ export default defineEventHandler(async (event) => {
         statusMessage: 'Unauthorized: User not found'
       });
     }
+
+    const currentTokenVersion = user.tokenVersion ?? 0;
+    if (currentTokenVersion > 0 && decoded.tokenVersion !== currentTokenVersion) {
+      throw createError({
+        statusCode: 401,
+        statusMessage: 'Unauthorized: Session invalidated due to security change'
+      });
+    }
     
     if (user.role !== 'superadmin') {
       await assertNotInMaintenanceForUser(user.role, path);

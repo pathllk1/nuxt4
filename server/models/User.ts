@@ -28,6 +28,7 @@ export interface IUser extends Document {
   password: string;
   role: 'superadmin' | 'standard';
   status: 'pending' | 'active' | 'suspended';
+  tokenVersion?: number;
   firms: IUserFirm[];
   securitySettings: ISecuritySettings;
   firebaseUid?: string;
@@ -57,6 +58,7 @@ const UserSchema: Schema = new Schema({
     default: 'pending',
     index: true
   },
+  tokenVersion: { type: Number, default: 0 },
   firms: [
     {
       firm: { type: Schema.Types.ObjectId, ref: Firm, required: true },

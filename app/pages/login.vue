@@ -51,6 +51,9 @@
           <div v-if="error" class="bg-red-500/30 backdrop-blur-md text-white p-3.5 rounded-xl border border-red-500/50 text-sm font-medium text-center">
             {{ error }}
           </div>
+          <div v-else-if="notice" class="bg-emerald-500/30 backdrop-blur-md text-white p-3.5 rounded-xl border border-emerald-400/50 text-sm font-medium text-center">
+            {{ notice }}
+          </div>
 
           <!-- Submit Button -->
           <UButton
@@ -79,7 +82,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
+import { useRoute } from '#app';
 import { useAuth } from '../composables/useAuth';
 import AppSidebar from '../components/AppSidebar.vue';
 
@@ -87,10 +91,17 @@ definePageMeta({
   layout: 'default'
 });
 
+const route = useRoute();
 const email = ref('');
 const password = ref('');
 const loading = ref(false);
 const error = ref<string | null>(null);
+const notice = computed(() => {
+  if (route.query.reason === 'password_changed') {
+    return 'Your password was updated and all sessions were signed out. Please log in with your new password.';
+  }
+  return null;
+});
 
 const { login } = useAuth();
 

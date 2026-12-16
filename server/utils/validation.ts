@@ -22,6 +22,14 @@ export const signupSchema = z.object({
   firmId: z.string().min(1, 'Firm selection is required')
 });
 
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, 'Current password is required').max(128),
+  newPassword: z.string()
+    .min(8, 'New password must be at least 8 characters')
+    .max(128, 'New password must be 128 characters or fewer'),
+  logoutAllDevices: z.boolean().optional().default(false)
+});
+
 /** Master Roll schemas */
 export const masterRollSchema = z.object({
   employee_name: z.string().min(1).max(200).trim(),

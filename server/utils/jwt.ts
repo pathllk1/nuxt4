@@ -60,6 +60,7 @@ export const generateAccessToken = (
     role: user.role,
     firmId: firmId || (user.firms.length > 0 ? (user.firms[0].firm as any)._id?.toString() || user.firms[0].firm.toString() : null),
     grade: grade || (user.firms.length > 0 ? user.firms[0].grade : null),
+    tokenVersion: user.tokenVersion ?? 0,
     deviceFingerprint,
     jti: crypto.randomBytes(16).toString('hex')
   };

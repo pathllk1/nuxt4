@@ -70,6 +70,15 @@ const activeFirmName = computed(() => {
 })
 
 const isVaultModalOpen = ref(false)
+const isChangePasswordModalOpen = ref(false)
+
+const onPasswordChanged = (payload: { loggedOutAllDevices: boolean }) => {
+  if (!payload.loggedOutAllDevices) {
+    api.get('/auth/security-logs?limit=5').then(res => {
+      activity.value = res.logs || []
+    }).catch(() => {})
+  }
+}
 
 const activeFirmGrade = computed(() => {
   if (!selectedFirmId.value || !user.value) return null
@@ -392,6 +401,15 @@ const confirmDeleteMember = async (userId: string) => {
 
         <!-- Header Actions -->
         <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            class="inline-flex cursor-pointer items-center gap-1.5 rounded-2xl border border-indigo-300/50 border-t-indigo-200/80 bg-indigo-500/15 px-3.5 py-2 text-xs font-bold text-indigo-100 shadow-[0_8px_24px_rgba(0,0,0,0.2)] drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-200/80 hover:bg-indigo-500/25"
+            @click="isChangePasswordModalOpen = true"
+          >
+            <UIcon name="i-heroicons-key" class="h-4 w-4 text-indigo-200" />
+            <span>Change Password</span>
+          </button>
+
           <button
             type="button"
             class="inline-flex cursor-pointer items-center gap-1.5 rounded-2xl border border-emerald-300/50 border-t-emerald-200/80 bg-emerald-500/15 px-3.5 py-2 text-xs font-bold text-emerald-100 shadow-[0_8px_24px_rgba(0,0,0,0.2)] drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-200/80 hover:bg-emerald-500/25"
@@ -1164,6 +1182,7 @@ const confirmDeleteMember = async (userId: string) => {
       </USlideover>
 
       <VaultPasswordVaultModal v-model:open="isVaultModalOpen" />
+      <AuthChangePasswordModal v-model:open="isChangePasswordModalOpen" @changed="onPasswordChanged" />
 
     </div>
   </div>

@@ -153,6 +153,9 @@ export default defineEventHandler(async (event) => {
     if (path.includes('/login')) {
       // Login limit: 10 attempts per 15 minutes, ban after 20 failed logins
       limitCheck = await checkRateLimit(ip, 'login', 10, 15 * 60 * 1000, 20, 15 * 60 * 1000);
+    } else if (path.includes('/change-password')) {
+      // Change-password limit: 10 attempts per 15 minutes, ban after 20 attempts
+      limitCheck = await checkRateLimit(ip, 'change-password', 10, 15 * 60 * 1000, 20, 15 * 60 * 1000);
     } else if (path.includes('/signup')) {
       // Signup limit: 5 attempts per hour
       limitCheck = await checkRateLimit(ip, 'signup', 5, 60 * 60 * 1000);
