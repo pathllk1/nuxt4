@@ -45,9 +45,10 @@ import { useAppLayout } from '../composables/useAppLayout';
 const route = useRoute();
 const { isSidebarCollapsed } = useAppLayout();
 
-// Check if current route is an Auth page (Login / Signup)
+// Check if current route is a standalone Auth page (Signup keeps full-screen layout; Login uses AppHeader/AppFooter/AppSidebar)
 const isAuthPage = computed(() => {
-  return ['/login', '/signup'].includes(route.path);
+  const normalizedPath = route.path.replace(/\/+$/, '') || '/';
+  return normalizedPath === '/signup';
 });
 
 // Check if current route is a Subcontractor Portal page

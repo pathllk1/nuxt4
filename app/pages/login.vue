@@ -1,13 +1,13 @@
 <template>
-  <div class="fixed inset-0 flex items-center justify-center overflow-hidden bg-[url('https://images.unsplash.com/photo-1475924156734-496f6cac6ec1?ixlib=rb-1.2.1&auto=format&fit=crop&w=1920&q=80')] bg-cover bg-center z-50">
+  <div class="relative flex min-h-[calc(100vh-5rem)] w-full items-center justify-center px-4 py-6">
+    <!-- Full-Bleed Background Layer (behind AppHeader, AppSidebar, and AppFooter) -->
+    <div
+      aria-hidden="true"
+      class="pointer-events-none fixed inset-0 z-0 bg-[url('/images/photo-1475924156734-496f6cac6ec1.jpg')] bg-cover bg-center"
+    />
 
-    <!-- Sidebar -->
-    <ClientOnly>
-      <AppSidebar />
-    </ClientOnly>
-
-    <!-- Login Card with width 800px on medium and up -->
-    <div class="relative z-50 w-full md:w-[800px] px-4 animate-fadeIn">
+    <!-- Login Card with max width 800px on medium and up -->
+    <div class="relative z-10 w-full max-w-[800px] animate-fadeIn">
       <div class="bg-white/15 backdrop-blur-xl rounded-2xl p-9 shadow-2xl border-2 border-white/30">
         
         <!-- Card Header -->
@@ -85,7 +85,6 @@
 import { computed, ref } from 'vue';
 import { useRoute } from '#app';
 import { useAuth } from '../composables/useAuth';
-import AppSidebar from '../components/AppSidebar.vue';
 
 definePageMeta({
   layout: 'default'
